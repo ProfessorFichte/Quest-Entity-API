@@ -19,7 +19,7 @@ public record SetNameFunction(Component name) implements ItemFunction {
     );
 
     @Override
-    public ItemStack apply(ItemStack stack, ServerPlayer player) {
+    public ItemStack apply(ItemStack stack, ServerPlayer player, net.minecraft.core.HolderLookup.Provider registries) {
         stack.set(DataComponents.CUSTOM_NAME, name);
         return stack;
     }

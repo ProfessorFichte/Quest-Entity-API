@@ -5,6 +5,7 @@ import com.mojang.serialization.JsonOps;
 import com.qeapi.QuestAPI;
 import com.qeapi.data.EntityQuestAssignment;
 import com.qeapi.data.EntityQuestAssignment.VillagerMatcher;
+import com.qeapi.data.MarkerTextureOverrides;
 import net.minecraft.data.CachedOutput;
 import net.minecraft.data.DataProvider;
 import net.minecraft.data.PackOutput;
@@ -72,6 +73,8 @@ public abstract class AssignmentProvider implements DataProvider {
         private Optional<VillagerMatcher> villagerData = Optional.empty();
         private Optional<ResourceLocation> acceptQuestSoundOverride = Optional.empty();
         private Optional<ResourceLocation> finishQuestSoundOverride = Optional.empty();
+        private Optional<EntityQuestAssignment.OverworldMessage> overworldMessage = Optional.empty();
+        private Optional<MarkerTextureOverrides> markerTextureOverride = Optional.empty();
 
         AssignmentBuilder(String fileName, ResourceLocation entityId) {
             this.fileName = fileName;
@@ -118,10 +121,26 @@ public abstract class AssignmentProvider implements DataProvider {
             return this;
         }
 
+        // renderMessage: force overworld text on/off for this assignment regardless of the global config; either text override (a lang key) may be left absent
+        public AssignmentBuilder overworldMessage(Optional<Boolean> renderMessage, Optional<String> availableTextKey,
+                                                    Optional<String> finishedTextKey) {
+            this.overworldMessage = Optional.of(new EntityQuestAssignment.OverworldMessage(
+                    renderMessage,
+                    availableTextKey.map(net.minecraft.network.chat.Component::translatable),
+                    finishedTextKey.map(net.minecraft.network.chat.Component::translatable)));
+            return this;
+        }
+
+        // beaten in turn by a quest's own override, same priority as the sound/text ones above
+        public AssignmentBuilder markerTextureOverride(MarkerTextureOverrides override) {
+            this.markerTextureOverride = Optional.of(override);
+            return this;
+        }
+
         public void add() {
             assignments.put(fileName, new EntityQuestAssignment(
                     entityId, List.copyOf(questPools), questChance, chunkRestrictionRadius, villagerData,
-                    acceptQuestSoundOverride, finishQuestSoundOverride));
+                    acceptQuestSoundOverride, finishQuestSoundOverride, overworldMessage, markerTextureOverride));
         }
     }
 }

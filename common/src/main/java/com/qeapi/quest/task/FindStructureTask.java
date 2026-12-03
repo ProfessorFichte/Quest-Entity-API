@@ -21,6 +21,7 @@ public record FindStructureTask(
         ResourceLocation structureId,
         Filters filters,
         boolean providesMap,
+        Optional<PlaceStructure> placeStructure,
         Optional<Integer> taskOrder,
         Optional<String> choiceGroup,
         Optional<ResourceLocation> textureOverrideId
@@ -41,11 +42,22 @@ public record FindStructureTask(
         );
     }
 
+    public record PlaceStructure(boolean nearQuest, int blockDistance, int maxPieces) {
+        public static final Codec<PlaceStructure> CODEC = RecordCodecBuilder.create(instance ->
+                instance.group(
+                        Codec.BOOL.optionalFieldOf("place_structure_near_quest", false).forGetter(PlaceStructure::nearQuest),
+                        Codec.intRange(48, 10000).optionalFieldOf("place_structure_block_distance", 500).forGetter(PlaceStructure::blockDistance),
+                        Codec.intRange(1, 64).optionalFieldOf("max_pieces", 1).forGetter(PlaceStructure::maxPieces)
+                ).apply(instance, PlaceStructure::new)
+        );
+    }
+
     public static final MapCodec<FindStructureTask> CODEC = RecordCodecBuilder.mapCodec(instance ->
             instance.group(
                     ResourceLocation.CODEC.fieldOf("structure_id").forGetter(FindStructureTask::structureId),
                     Filters.CODEC.optionalFieldOf("filters", Filters.DEFAULT).forGetter(FindStructureTask::filters),
                     Codec.BOOL.optionalFieldOf("provides_map", false).forGetter(FindStructureTask::providesMap),
+                    PlaceStructure.CODEC.optionalFieldOf("place_structure").forGetter(FindStructureTask::placeStructure),
                     Codec.INT.optionalFieldOf("task_order").forGetter(FindStructureTask::taskOrder),
                     Codec.STRING.optionalFieldOf("choice_group").forGetter(FindStructureTask::choiceGroup),
                     ResourceLocation.CODEC.optionalFieldOf("texture_override_id").forGetter(FindStructureTask::textureOverrideId)
@@ -55,6 +67,14 @@ public record FindStructureTask(
     // empty result gates whether a quest offering this task is selectable for a given quest-giver
     public Optional<BlockPos> resolveNearestStructure(ServerLevel level, BlockPos origin) {
         return StructureDistanceUtil.findNearestStructure(level, origin, structureId, filters.maxDistance());
+    }
+
+    public boolean placesStructure() {
+        return placeStructure.map(PlaceStructure::nearQuest).orElse(false);
+    }
+
+    public boolean isAvailableNear(ServerLevel level, BlockPos origin) {
+        return placesStructure() || resolveNearestStructure(level, origin).isPresent();
     }
 
     // checked against the structure's actual found position, not the origin
@@ -121,39 +141,48 @@ public record FindStructureTask(
     }
 
     public static FindStructureTask of(ResourceLocation structureId) {
-        return new FindStructureTask(structureId, Filters.DEFAULT, false, Optional.empty(), Optional.empty(), Optional.empty());
+        return new FindStructureTask(structureId, Filters.DEFAULT, false, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     public static FindStructureTask of(String structureId) {
-        return new FindStructureTask(ResourceLocation.parse(structureId), Filters.DEFAULT, false, Optional.empty(), Optional.empty(), Optional.empty());
+        return new FindStructureTask(ResourceLocation.parse(structureId), Filters.DEFAULT, false, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     public static FindStructureTask of(ResourceLocation structureId, ResourceLocation textureOverrideId) {
-        return new FindStructureTask(structureId, Filters.DEFAULT, false, Optional.empty(), Optional.empty(), Optional.of(textureOverrideId));
+        return new FindStructureTask(structureId, Filters.DEFAULT, false, Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(textureOverrideId));
     }
 
     // grants a one-time treasure map to this structure on quest accept - see PlayerQuestData.hasMapBeenGranted
     public static FindStructureTask ofWithMap(ResourceLocation structureId) {
-        return new FindStructureTask(structureId, Filters.DEFAULT, true, Optional.empty(), Optional.empty(), Optional.empty());
+        return new FindStructureTask(structureId, Filters.DEFAULT, true, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     public static FindStructureTask ofWithMap(String structureId) {
-        return new FindStructureTask(ResourceLocation.parse(structureId), Filters.DEFAULT, true, Optional.empty(), Optional.empty(), Optional.empty());
+        return new FindStructureTask(ResourceLocation.parse(structureId), Filters.DEFAULT, true, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     public FindStructureTask withMaxDistance(int maxDistance) {
-        return new FindStructureTask(structureId, new Filters(maxDistance, filters.minPowerLevel()), providesMap, taskOrder, choiceGroup, textureOverrideId);
+        return new FindStructureTask(structureId, new Filters(maxDistance, filters.minPowerLevel()), providesMap, placeStructure, taskOrder, choiceGroup, textureOverrideId);
     }
 
     public FindStructureTask withMinPowerLevel(int minPowerLevel) {
-        return new FindStructureTask(structureId, new Filters(filters.maxDistance(), Optional.of(minPowerLevel)), providesMap, taskOrder, choiceGroup, textureOverrideId);
+        return new FindStructureTask(structureId, new Filters(filters.maxDistance(), Optional.of(minPowerLevel)), providesMap, placeStructure, taskOrder, choiceGroup, textureOverrideId);
+    }
+
+    public FindStructureTask withPlacement(int blockDistance) {
+        return withPlacement(blockDistance, 1);
+    }
+
+    public FindStructureTask withPlacement(int blockDistance, int maxPieces) {
+        return new FindStructureTask(structureId, filters, providesMap,
+                Optional.of(new PlaceStructure(true, blockDistance, maxPieces)), taskOrder, choiceGroup, textureOverrideId);
     }
 
     public FindStructureTask withTaskOrder(int order) {
-        return new FindStructureTask(structureId, filters, providesMap, Optional.of(order), choiceGroup, textureOverrideId);
+        return new FindStructureTask(structureId, filters, providesMap, placeStructure, Optional.of(order), choiceGroup, textureOverrideId);
     }
 
     public FindStructureTask withChoiceGroup(String groupId) {
-        return new FindStructureTask(structureId, filters, providesMap, taskOrder, Optional.of(groupId), textureOverrideId);
+        return new FindStructureTask(structureId, filters, providesMap, placeStructure, taskOrder, Optional.of(groupId), textureOverrideId);
     }
 }

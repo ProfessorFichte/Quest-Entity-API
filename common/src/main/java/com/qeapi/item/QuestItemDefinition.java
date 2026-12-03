@@ -10,16 +10,20 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.item.component.CustomModelData;
 
-// custom_model_data is author-chosen and doubles as this item's identity - two quest items must use different values, but that's the only uniqueness rule needed
+import java.util.Optional;
+
+// custom_model_data is author-chosen and doubles as this item's identity - two quest items must use different values, but that's the only uniqueness rule needed.
+// texture is optional - an author who hasn't made custom art yet can omit it, and QuestItemModelProvider
+// falls back to QuestItems.DEFAULT_TEXTURE ("quest_item_default.png") for that item's generated model.
 public record QuestItemDefinition(
-        ResourceLocation texture,
+        Optional<ResourceLocation> texture,
         Component name,
         int customModelData,
         Rarity rarity
 ) {
     public static final Codec<QuestItemDefinition> CODEC = RecordCodecBuilder.create(instance ->
             instance.group(
-                    ResourceLocation.CODEC.fieldOf("texture").forGetter(QuestItemDefinition::texture),
+                    ResourceLocation.CODEC.optionalFieldOf("texture").forGetter(QuestItemDefinition::texture),
                     ComponentSerialization.CODEC.fieldOf("name").forGetter(QuestItemDefinition::name),
                     Codec.INT.fieldOf("custom_model_data").forGetter(QuestItemDefinition::customModelData),
                     Rarity.CODEC.optionalFieldOf("rarity", Rarity.COMMON).forGetter(QuestItemDefinition::rarity)

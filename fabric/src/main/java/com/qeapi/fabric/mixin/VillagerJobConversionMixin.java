@@ -63,7 +63,7 @@ public abstract class VillagerJobConversionMixin {
                     return;
                 }
 
-                QuestAPI.LOGGER.info("[VillagerJobMixin] Villager {} became unemployed, removing quest (no player interaction)",
+                QuestAPI.LOGGER.debug("[VillagerJobMixin] Villager {} became unemployed, removing quest (no player interaction)",
                         villager.getUUID());
                 villager.removeAttached(QuestAPIFabric.ENTITY_QUEST_ATTACHMENT);
 
@@ -120,7 +120,7 @@ public abstract class VillagerJobConversionMixin {
 
                 if (newComponent != null) {
                     villager.setAttached(QuestAPIFabric.ENTITY_QUEST_ATTACHMENT, newComponent);
-                    QuestAPI.LOGGER.info("[VillagerJobMixin] Assigned quest tag {} to villager {} after job conversion to {}",
+                    QuestAPI.LOGGER.debug("[VillagerJobMixin] Assigned quest tag {} to villager {} after job conversion to {}",
                             assignment.questPools(), villager.getUUID(), profession);
 
                     // Resync so the quest marker shows immediately, without needing to leave/return
@@ -150,7 +150,7 @@ public abstract class VillagerJobConversionMixin {
         return biome;
     }
 
-    // quest_pool always references a tag under tags/entity_quests/.
+    // quest_pool always references a tag under tags/quests/.
     private EntityQuestComponent createComponentFromAssignment(Villager villager, ServerLevel level, EntityQuestAssignment assignment) {
         // Only one entity within range may hold this assignment at a time
         if (assignment.chunkRestrictionRadius().isPresent()) {
@@ -188,12 +188,15 @@ public abstract class VillagerJobConversionMixin {
         QuestAPI.LOGGER.debug("[VillagerJobMixin] Creating component with tag ID: {}", tagId);
 
         EntityQuestComponent component = EntityQuestComponent.create(tagId,
-                assignment.acceptQuestSoundOverride(), assignment.finishQuestSoundOverride());
+                assignment.acceptQuestSoundOverride(), assignment.finishQuestSoundOverride(),
+                assignment.overworldMessage().flatMap(com.qeapi.data.EntityQuestAssignment.OverworldMessage::renderMessage),
+                assignment.overworldMessage().flatMap(com.qeapi.data.EntityQuestAssignment.OverworldMessage::overrideQuestAvailableText),
+                assignment.overworldMessage().flatMap(com.qeapi.data.EntityQuestAssignment.OverworldMessage::overrideQuestFinishedText));
 
         var pools = component.getAllQuestPools();
         if (pools.isEmpty()) {
             QuestAPI.LOGGER.error("[VillagerJobMixin] WARNING: Tag {} has no quest pools! " +
-                    "Check that data/{}/tags/entity_quests/{}.json exists and references valid quest pool files.",
+                    "Check that data/{}/tags/quests/{}.json exists and references valid quest pool files.",
                     tagId, tagId.getNamespace(), tagId.getPath());
         } else {
             QuestAPI.LOGGER.debug("[VillagerJobMixin] Tag {} has {} quest pools", tagId, pools.size());

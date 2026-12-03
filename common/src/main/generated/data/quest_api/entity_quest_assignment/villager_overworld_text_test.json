@@ -1,0 +1,11 @@
+{
+  "entity_id": "minecraft:villager",
+  "overworld_message": {
+    "override_quest_available_text": {
+      "translate": "quest.quest_api.overworld_text_test.assignment_available"
+    },
+    "render_message": true
+  },
+  "quest_chance": 0.25,
+  "quest_pool": "quest_api:overworld_text_test"
+}

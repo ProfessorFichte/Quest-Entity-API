@@ -1,8 +1,12 @@
 package com.qeapi.client.compat;
 
 import com.qeapi.compat.ModCompatUtil;
+import com.qeapi.quest.reward.SpellBindReward;
+import com.qeapi.util.TextFormatting;
+import net.minecraft.client.Minecraft;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
@@ -15,8 +19,7 @@ import net.spell_engine.client.gui.SpellTooltip;
 import net.spell_engine.client.util.SpellRender;
 import net.spell_engine.item.ScrollItem;
 import net.spell_engine.item.SpellEngineItems;
-import net.spell_power.api.SpellSchool;
-import net.spell_power.api.SpellSchools;
+import net.spell_engine.item.UniversalSpellBookItem;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -47,6 +50,11 @@ public final class SpellEngineClientCompat {
         return lines.isEmpty() ? spellId.toString() : lines.get(0).getString();
     }
 
+    public static Component spellBindText(SpellBindReward reward, Player player) {
+        return reward.displayText(reward.spellId().map(id -> spellName(id, player))
+                .orElseGet(() -> poolDisplayName(reward.spellPool().orElseThrow())));
+    }
+
     // spell ids in a pool (a Spell Engine registry tag); used to rotate through pool contents in the quest GUI
     public static List<ResourceLocation> spellsInPool(Level level, ResourceLocation poolId) {
         List<ResourceLocation> spells = new ArrayList<>();
@@ -56,21 +64,38 @@ public final class SpellEngineClientCompat {
         return spells;
     }
 
+    // same, but filtered the same way SpellEngineCompat.createSpellScroll rolls its candidates -
+    // for previewing every spell a spell_scroll reward with this pool/tier range could actually grant
+    public static List<ResourceLocation> spellsInPool(Level level, ResourceLocation poolId, int tierMin, int tierMax,
+                                                       List<ResourceLocation> excludedSpells) {
+        List<ResourceLocation> spells = new ArrayList<>();
+        for (Holder<Spell> entry : SpellRegistry.entries(level, poolId)) {
+            ResourceLocation id = entry.unwrapKey().map(key -> key.location()).orElse(null);
+            if (id == null || excludedSpells.contains(id)) continue;
+            int tier = entry.value().tier;
+            if (tier >= tierMin && tier <= tierMax) {
+                spells.add(id);
+            }
+        }
+        return spells;
+    }
+
+    // Spell Engine's own translation-key convention for a pool (item.<namespace>.<pool_path>, see
+    // ScrollItem.onSpellAdded) - resolves to a content mod's themed book name (e.g. "Tome of Frost")
+    // where a lang entry exists, falls back to the raw tag otherwise
+    public static String poolDisplayName(ResourceLocation poolId) {
+        String key = ScrollItem.translationKeyForPool(poolId);
+        return Language.getInstance().has(key) ? Component.translatable(key).getString() : "#" + poolId;
+    }
+
     // only icon available for a spell_school selector - Spell Power has no per-school icon
     public static final ResourceLocation SCHOOL_GENERIC_ICON =
             ResourceLocation.fromNamespaceAndPath("spell_power", "textures/mob_effect/generic.png");
 
-    // resolved from Spell Power's mob effect for the school where one exists; falls back to the raw id path
+    // SpellSchool has no display name of its own (its ownedBoostEffect is a granted status effect
+    // like "Arcane Power", not the school's own name) - title-case the id path instead
     public static Component schoolDisplayName(ResourceLocation schoolId) {
-        for (SpellSchool school : SpellSchools.all()) {
-            if (school.id.equals(schoolId)) {
-                if (school.ownedBoostEffect != null) {
-                    return school.ownedBoostEffect.getDisplayName();
-                }
-                break;
-            }
-        }
-        return Component.literal(schoolId.getPath());
+        return Component.literal(TextFormatting.titleCaseWords(schoolId.getPath()));
     }
 
     private static final ResourceLocation SPELL_BINDING_TABLE_ID =
@@ -86,6 +111,22 @@ public final class SpellEngineClientCompat {
     public static ItemStack genericScrollItemStack(Optional<ResourceLocation> pool) {
         ItemStack stack = new ItemStack(SpellEngineItems.SCROLL.get());
         pool.ifPresent(p -> stack.set(SpellDataComponents.ITEM_MODEL, ScrollItem.modelIdForPool(p)));
+        return stack;
+    }
+
+    // Same idea as genericScrollItemStack, but for the pool's themed book (e.g. "Tome of Frost").
+    // modelIdForPool already prefixes the path with "item/" (pool wizards:spell_book/frost -> model id
+    // wizards:item/spell_book/frost), and a model id resolves to assets/<ns>/models/<path>.json - so the
+    // file to probe is models/<path>.json, not models/item/<path>.json. Falls back to the plain
+    // spell_engine book when the content mod shipped no themed model, so a book icon always shows.
+    public static ItemStack genericSpellBookItemStack(ResourceLocation poolId) {
+        ResourceLocation modelId = UniversalSpellBookItem.modelIdForPool(poolId);
+        ResourceLocation modelFile = ResourceLocation.fromNamespaceAndPath(
+                modelId.getNamespace(), "models/" + modelId.getPath() + ".json");
+        ItemStack stack = new ItemStack(SpellEngineItems.SPELL_BOOK.get());
+        if (Minecraft.getInstance().getResourceManager().getResource(modelFile).isPresent()) {
+            stack.set(SpellDataComponents.ITEM_MODEL, modelId);
+        }
         return stack;
     }
 }

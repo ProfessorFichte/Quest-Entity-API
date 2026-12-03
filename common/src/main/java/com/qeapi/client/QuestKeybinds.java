@@ -20,12 +20,14 @@ public final class QuestKeybinds {
 
     private QuestKeybinds() {}
 
-    // Called once per client tick from platform code.
+    // Called once per client tick from platform code. Only fires while no screen is open - vanilla
+    // routes key input to the open Screen instead once one exists, so closing the journal with the
+    // same key is handled by QuestJournalScreen's own keyPressed override, not here.
     public static void tick() {
         Minecraft minecraft = Minecraft.getInstance();
         while (OPEN_ACTIVE_QUESTS.consumeClick()) {
             if (minecraft.player != null && minecraft.screen == null) {
-                ClientPacketSender.sendRequestActiveQuests();
+                ClientPacketSender.sendRequestJournal();
             }
         }
     }

@@ -20,6 +20,6 @@ public abstract class FishingRodHookedTriggerMixin {
     @Inject(method = "trigger", at = @At("TAIL"))
     private void quest_api$onFishingRodHooked(ServerPlayer player, ItemStack rod, FishingHook hookEntity,
                                             Collection<ItemStack> items, CallbackInfo ci) {
-        QuestEventHandler.onFishCaught(player, items);
+        QuestEventHandler.onFishCaught(player, items, hookEntity);
     }
 }

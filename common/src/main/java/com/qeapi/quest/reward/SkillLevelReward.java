@@ -47,7 +47,7 @@ public record SkillLevelReward(
 
     @Override
     public Component getDisplayText() {
-        return Component.translatable("reward.quest_api.skill_level", levels, skillTreeId.toString());
+        return Component.translatable("reward.quest_api.skill_level", levels);
     }
 
     @Override

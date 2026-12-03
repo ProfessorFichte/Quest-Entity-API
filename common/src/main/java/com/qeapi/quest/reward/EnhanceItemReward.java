@@ -19,7 +19,7 @@ import java.util.Optional;
 
 // Bundles several enhance operations onto one target item so the player only picks once instead of per-operation.
 public record EnhanceItemReward(List<EnhanceOperation> operations, Optional<TagKey<Item>> restrictionItemTag,
-                                 Optional<ResourceLocation> textureOverrideId) implements QuestReward, TargetItemReward {
+                                 Optional<ResourceLocation> textureOverrideId) implements QuestReward, TargetItemReward, OperationBundleReward {
 
     public EnhanceItemReward(List<EnhanceOperation> operations) {
         this(operations, Optional.empty(), Optional.empty());

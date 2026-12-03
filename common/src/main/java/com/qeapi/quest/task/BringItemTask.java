@@ -4,6 +4,7 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.qeapi.QuestAPI;
+import com.qeapi.data.ItemMatchPredicate;
 import com.qeapi.item.QuestItemDefinition;
 import com.qeapi.quest.QuestProgress;
 import com.qeapi.util.TextMutator;
@@ -23,6 +24,7 @@ public record BringItemTask(
         Optional<QuestItemDefinition> questItem,
         int amount,
         Optional<ResourceLocation> hasComponent,
+        ItemMatchPredicate itemPredicate,
         Optional<Integer> taskOrder,
         Optional<String> choiceGroup,
         Optional<ResourceLocation> textureOverrideId
@@ -34,6 +36,7 @@ public record BringItemTask(
                     QuestItemDefinition.CODEC.optionalFieldOf("quest_item").forGetter(BringItemTask::questItem),
                     Codec.INT.optionalFieldOf("amount", 1).forGetter(BringItemTask::amount),
                     ResourceLocation.CODEC.optionalFieldOf("has_component").forGetter(BringItemTask::hasComponent),
+                    ItemMatchPredicate.CODEC.optionalFieldOf("item_predicate", ItemMatchPredicate.EMPTY).forGetter(BringItemTask::itemPredicate),
                     Codec.INT.optionalFieldOf("task_order").forGetter(BringItemTask::taskOrder),
                     Codec.STRING.optionalFieldOf("choice_group").forGetter(BringItemTask::choiceGroup),
                     ResourceLocation.CODEC.optionalFieldOf("texture_override_id").forGetter(BringItemTask::textureOverrideId)
@@ -85,6 +88,10 @@ public record BringItemTask(
     public boolean matches(ItemStack stack) {
         if (stack.isEmpty()) return false;
 
+        if (!itemPredicate.matches(stack)) {
+            return false;
+        }
+
         if (questItem.isPresent()) {
             return questItem.get().matches(stack);
         }
@@ -123,6 +130,7 @@ public record BringItemTask(
         private Optional<QuestItemDefinition> questItem = Optional.empty();
         private int amount = 1;
         private Optional<ResourceLocation> hasComponent = Optional.empty();
+        private ItemMatchPredicate itemPredicate = ItemMatchPredicate.EMPTY;
         private Optional<Integer> taskOrder = Optional.empty();
         private Optional<String> choiceGroup = Optional.empty();
         private Optional<ResourceLocation> textureOverrideId = Optional.empty();
@@ -155,6 +163,11 @@ public record BringItemTask(
             return this;
         }
 
+        public Builder itemPredicate(ItemMatchPredicate predicate) {
+            this.itemPredicate = predicate;
+            return this;
+        }
+
         public Builder taskOrder(int order) {
             this.taskOrder = Optional.of(order);
             return this;
@@ -174,7 +187,7 @@ public record BringItemTask(
             if (itemId.isEmpty() == questItem.isEmpty()) {
                 throw new IllegalStateException("BringItemTask requires exactly one of itemId or questItem");
             }
-            return new BringItemTask(itemId, questItem, amount, hasComponent, taskOrder, choiceGroup, textureOverrideId);
+            return new BringItemTask(itemId, questItem, amount, hasComponent, itemPredicate, taskOrder, choiceGroup, textureOverrideId);
         }
     }
 }

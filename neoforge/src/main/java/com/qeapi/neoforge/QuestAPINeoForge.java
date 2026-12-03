@@ -3,9 +3,12 @@ package com.qeapi.neoforge;
 import com.qeapi.QuestAPI;
 import com.qeapi.advancement.QuestCompleteTrigger;
 import com.qeapi.api.QuestEntityAccess;
+import com.qeapi.block.QuestBlockEntities;
+import com.qeapi.block.QuestBlockEntity;
 import com.qeapi.command.QuestCommands;
 import com.qeapi.component.EntityQuestComponent;
 import com.qeapi.component.PlayerQuestData;
+import com.qeapi.data.BlockQuestAssignmentLoader;
 import com.qeapi.data.ChunkAssignmentTracker;
 import com.qeapi.data.EntityQuestAssignment;
 import com.qeapi.data.EntityQuestAssignmentLoader;
@@ -18,6 +21,7 @@ import com.qeapi.item.QuestItems;
 import com.qeapi.loot.ConditionalDropLootSupport;
 import com.qeapi.mixin.LootTableAccessor;
 import com.qeapi.neoforge.network.NeoForgeNetworking;
+import com.qeapi.registry.QEDataComponents;
 import com.qeapi.quest.Quest;
 import com.qeapi.quest.QuestPool;
 import com.qeapi.quest.QuestProgress;
@@ -25,8 +29,10 @@ import com.qeapi.quest.task.BringItemTask;
 import com.qeapi.quest.task.ConditionalDropTask;
 import com.qeapi.quest.task.EntityKillTask;
 import com.qeapi.quest.task.QuestTask;
+import com.qeapi.util.OverworldMessageResolver;
 import net.minecraft.ChatFormatting;
-import net.minecraft.advancements.CriteriaTriggers;
+import net.minecraft.advancements.CriterionTrigger;
+import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -47,6 +53,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.storage.loot.LootPool;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.scores.PlayerTeam;
@@ -76,8 +83,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-// NeoForge entrypoint, mirrors fabric.QuestAPIFabric using NeoForge-native APIs. NeoForge attachments never return null (unlike Fabric's nullable getAttached),
-// so entity quest checks use getExistingData(...).orElse(null); PLAYER_QUEST_ATTACHMENT has a default (PlayerQuestData::new), so it's read via plain getData(...) with no null guard.
+// NeoForge entrypoint. Entity quest checks use getExistingData(...).orElse(null);
+// the player attachment has a default, so it is read via plain getData(...).
 @Mod(QuestAPI.MOD_ID)
 public final class QuestAPINeoForge {
 
@@ -87,7 +94,29 @@ public final class QuestAPINeoForge {
     public static final DeferredRegister<Item> ITEMS = DeferredRegister.create(Registries.ITEM, QuestAPI.MOD_ID);
 
     public static final DeferredHolder<Item, Item> QUEST_ITEM =
-            ITEMS.register(QuestItems.QUEST_ITEM_ID.getPath(), () -> QuestItems.QUEST_ITEM);
+            ITEMS.register(QuestItems.QUEST_ITEM_ID.getPath(), QuestItems::createQuestItem);
+
+    public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITY_TYPES =
+            DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, QuestAPI.MOD_ID);
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<QuestBlockEntity>> QUEST_BLOCK_ENTITY =
+            BLOCK_ENTITY_TYPES.register("quest_block_entity", () -> {
+                QuestBlockEntities.QUEST_BLOCK_ENTITY = new BlockEntityType<>(
+                        QuestBlockEntity::new, QuestBlockEntities.VALID_BLOCKS, null);
+                return QuestBlockEntities.QUEST_BLOCK_ENTITY;
+            });
+
+    public static final DeferredRegister<CriterionTrigger<?>> TRIGGER_TYPES =
+            DeferredRegister.create(Registries.TRIGGER_TYPE, QuestAPI.MOD_ID);
+
+    public static final DeferredHolder<CriterionTrigger<?>, QuestCompleteTrigger> QUEST_COMPLETE_TRIGGER =
+            TRIGGER_TYPES.register(QuestCompleteTrigger.ID.getPath(), () -> QuestCompleteTrigger.INSTANCE);
+
+    public static final DeferredRegister<DataComponentType<?>> DATA_COMPONENTS =
+            DeferredRegister.create(Registries.DATA_COMPONENT_TYPE, QuestAPI.MOD_ID);
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<ResourceLocation>> QUEST_POOL_COMPONENT =
+            DATA_COMPONENTS.register(QEDataComponents.QUEST_POOL_ID.getPath(), () -> QEDataComponents.QUEST_POOL);
 
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<EntityQuestComponent>> ENTITY_QUEST_ATTACHMENT =
             ATTACHMENT_TYPES.register("entity_quests",
@@ -108,18 +137,20 @@ public final class QuestAPINeoForge {
     }
 
     public static void init(IEventBus modEventBus) {
-        QuestAPI.LOGGER.info("Initializing NeoForge-specific Quest API components");
+        QuestAPI.LOGGER.debug("Initializing NeoForge-specific Quest API components");
 
         ATTACHMENT_TYPES.register(modEventBus);
         ITEMS.register(modEventBus);
+        BLOCK_ENTITY_TYPES.register(modEventBus);
+        DATA_COMPONENTS.register(modEventBus);
+        TRIGGER_TYPES.register(modEventBus);
 
-        CriteriaTriggers.register(QuestCompleteTrigger.ID.toString(), QuestCompleteTrigger.INSTANCE);
-        QuestAPI.LOGGER.info("Registered advancement trigger: {}", QuestCompleteTrigger.ID);
+        QuestAPI.LOGGER.debug("Registered advancement trigger: {}", QuestCompleteTrigger.ID);
 
         initQuestEntityAccess();
 
         modEventBus.addListener(NeoForgeNetworking::registerPayloadHandlers);
-        modEventBus.addListener(QuestAPINeoForge::onGatherData); // regenerates data/quest_api/entity_quest and tags/entity_quests
+        modEventBus.addListener(QuestAPINeoForge::onGatherData); // regenerates data/quest_api/quest and tags/quests
 
         NeoForge.EVENT_BUS.addListener(QuestAPINeoForge::onAddReloadListeners);
         NeoForge.EVENT_BUS.addListener(QuestAPINeoForge::onRegisterCommands);
@@ -151,7 +182,7 @@ public final class QuestAPINeoForge {
 
         if (com.qeapi.compat.SpellEngineCompat.isLoaded()) {
             com.qeapi.compat.SpellEngineCompat.registerCastListener();
-            QuestAPI.LOGGER.info("Spell Engine detected - registered spell cast listener for quest tasks");
+            QuestAPI.LOGGER.debug("Spell Engine detected - registered spell cast listener for quest tasks");
         }
     }
 
@@ -163,6 +194,7 @@ public final class QuestAPINeoForge {
                 (player, data) -> player.setData(PLAYER_QUEST_ATTACHMENT, data)
         );
         QuestEntityAccess.initNearbyResyncTrigger(QuestAPINeoForge::forceResyncForNearbyPlayers);
+        QuestEntityAccess.initAvailableQuestsResolver(NeoForgeNetworking::getAvailableQuestsForPlayer);
     }
 
     private static void onAddReloadListeners(AddReloadListenerEvent event) {
@@ -170,11 +202,12 @@ public final class QuestAPINeoForge {
         event.addListener(new QuestLoader());
         event.addListener(new EntityQuestTagLoader());
         event.addListener(new EntityQuestAssignmentLoader());
+        event.addListener(new BlockQuestAssignmentLoader());
     }
 
     private static void onRegisterCommands(RegisterCommandsEvent event) {
         QuestCommands.register(event.getDispatcher());
-        QuestAPI.LOGGER.info("Registered Quest API commands");
+        QuestAPI.LOGGER.debug("Registered Quest API commands");
     }
 
     private static void onGatherData(GatherDataEvent event) {
@@ -193,7 +226,6 @@ public final class QuestAPINeoForge {
 
     // entities each player has already received a sync packet for
     private static final Map<UUID, Set<UUID>> SYNCED_ENTITIES_PER_PLAYER = new HashMap<>();
-    private static final double SYNC_DISTANCE = 32.0;
 
     // same "sync once while nearby" shape as SYNCED_ENTITIES_PER_PLAYER, keyed by the resolved delivery target's UUID instead of a quest giver's
     private static final Map<UUID, Set<UUID>> SYNCED_DELIVERY_TARGETS_PER_PLAYER = new HashMap<>();
@@ -207,7 +239,7 @@ public final class QuestAPINeoForge {
         UUID entityUuid = entity.getUUID();
 
         if (entity.level() instanceof ServerLevel serverLevel) {
-            AABB searchBox = entity.getBoundingBox().inflate(SYNC_DISTANCE);
+            AABB searchBox = entity.getBoundingBox().inflate(com.qeapi.config.QuestAPIFunctionalConfig.get().entity_sync_radius);
             List<ServerPlayer> nearbyPlayers = serverLevel.getEntitiesOfClass(ServerPlayer.class, searchBox);
 
             for (ServerPlayer player : nearbyPlayers) {
@@ -225,6 +257,7 @@ public final class QuestAPINeoForge {
     // structure-distance cache is keyed by chunk coords only, not world seed - clear it on stop so a later world in the same JVM can't reuse stale positions
     private static void onServerStopping(net.neoforged.neoforge.event.server.ServerStoppingEvent event) {
         com.qeapi.util.StructureDistanceUtil.clearCache();
+        com.qeapi.event.QuestWorldTicker.reset();
     }
 
     // a no-op for tables no ConditionalDropTask targets - see ConditionalDropLootSupport for why matching happens at roll time, not here.
@@ -245,12 +278,14 @@ public final class QuestAPINeoForge {
             checkNearbyQuestEntities(player);
             checkDeliveryTargets(player);
         }
+        com.qeapi.event.QuestWorldTicker.tickSecond(server);
     }
 
     private static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
         UUID playerUuid = event.getEntity().getUUID();
         SYNCED_ENTITIES_PER_PLAYER.remove(playerUuid);
         SYNCED_DELIVERY_TARGETS_PER_PLAYER.remove(playerUuid);
+        if (com.qeapi.compat.SpellEngineCompat.isLoaded()) com.qeapi.compat.SpellEngineCompat.forgetPlayer(playerUuid);
     }
 
     private static void onLivingDeath(LivingDeathEvent event) {
@@ -270,6 +305,8 @@ public final class QuestAPINeoForge {
         if (questComponent != null && !questComponent.isNoQuestMarker()) {
             handleQuestEntityDeath(entity, questComponent);
         }
+
+        com.qeapi.event.QuestEventHandler.onDeliveryTargetDied(entity);
 
         Entity attacker = damageSource.getEntity();
         if (attacker == null) {
@@ -304,7 +341,7 @@ public final class QuestAPINeoForge {
             return;
         }
 
-        if (!com.qeapi.config.QuestAPIConfig.get().hit_cooldown_enabled) {
+        if (!com.qeapi.config.QuestAPIFunctionalConfig.get().hit_cooldown_enabled) {
             return;
         }
 
@@ -319,7 +356,7 @@ public final class QuestAPINeoForge {
             return;
         }
 
-        int cooldownMinutes = com.qeapi.config.QuestAPIConfig.get().hit_cooldown_minutes;
+        int cooldownMinutes = com.qeapi.config.QuestAPIFunctionalConfig.get().hit_cooldown_minutes;
 
         // penalty applies regardless of whether the player had an active quest
         boolean hasActiveQuest = component.hasActiveQuest(playerId);
@@ -346,7 +383,10 @@ public final class QuestAPINeoForge {
                     false,
                     false,
                     false,
-                    true
+                    true,
+                    Optional.empty(),
+                    Optional.empty(),
+                    resolveMarkerTextureOverride(updated, serverPlayer, true, false, false, false, List.of())
             );
 
             NeoForgeNetworking.sendHudMessage(serverPlayer, Component.translatable(
@@ -402,7 +442,7 @@ public final class QuestAPINeoForge {
                             BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()));
                     return;
                 }
-                QuestAPI.LOGGER.info("Assigned quest pool {} to entity {} from data-driven assignment",
+                QuestAPI.LOGGER.debug("Assigned quest pool {} to entity {} from data-driven assignment",
                         component.questPoolId(), BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()));
             }
         }
@@ -535,7 +575,7 @@ public final class QuestAPINeoForge {
         return createComponentFromAssignment(villager, level, assignment);
     }
 
-    // quest_pool always references a tag under tags/entity_quests/
+    // quest_pool always references a tag under tags/quests/
     private static EntityQuestComponent createComponentFromAssignment(Entity entity, ServerLevel level, EntityQuestAssignment assignment) {
         if (assignment.chunkRestrictionRadius().isPresent()) {
             int radius = assignment.chunkRestrictionRadius().get();
@@ -571,12 +611,16 @@ public final class QuestAPINeoForge {
         QuestAPI.LOGGER.debug("[createComponentFromAssignment] Creating component with tag ID: {}", tagId);
 
         EntityQuestComponent component = EntityQuestComponent.create(tagId,
-                assignment.acceptQuestSoundOverride(), assignment.finishQuestSoundOverride());
+                assignment.acceptQuestSoundOverride(), assignment.finishQuestSoundOverride(),
+                assignment.overworldMessage().flatMap(EntityQuestAssignment.OverworldMessage::renderMessage),
+                assignment.overworldMessage().flatMap(EntityQuestAssignment.OverworldMessage::overrideQuestAvailableText),
+                assignment.overworldMessage().flatMap(EntityQuestAssignment.OverworldMessage::overrideQuestFinishedText),
+                assignment.markerTextureOverride());
 
         List<QuestPool> pools = component.getAllQuestPools();
         if (pools.isEmpty()) {
             QuestAPI.LOGGER.error("[createComponentFromAssignment] WARNING: Tag {} has no quest pools! " +
-                    "Check that data/{}/tags/entity_quests/{}.json exists and references valid quest pool files.",
+                    "Check that data/{}/tags/quests/{}.json exists and references valid quest pool files.",
                     tagId, tagId.getNamespace(), tagId.getPath());
         } else {
             QuestAPI.LOGGER.debug("[createComponentFromAssignment] Tag {} has {} quest pools", tagId, pools.size());
@@ -620,7 +664,7 @@ public final class QuestAPINeoForge {
         }
 
         UUID entityUuid = entity.getUUID();
-        QuestAPI.LOGGER.info("Quest entity {} died - removing active quests from players",
+        QuestAPI.LOGGER.debug("Quest entity {} died - removing active quests from players",
                 BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()));
 
         // Free up any chunk-restricted assignment slot this entity was holding
@@ -649,7 +693,7 @@ public final class QuestAPINeoForge {
                 player.sendSystemMessage(Component.translatable(
                         "message.quest_api.quest_entity_died").withStyle(ChatFormatting.RED));
 
-                QuestAPI.LOGGER.info("Removed quest progress for player {} from dead entity {}",
+                QuestAPI.LOGGER.debug("Removed quest progress for player {} from dead entity {}",
                         player.getName().getString(), entityUuid);
             } else {
                 QuestAPI.LOGGER.debug("Player {} is offline, quest progress will be orphaned", playerId);
@@ -684,6 +728,8 @@ public final class QuestAPINeoForge {
                 BuiltInRegistries.ENTITY_TYPE.getKey(killed.getType()), player.getName().getString(), actualDamageType);
 
         Set<UUID> processedEntities = new HashSet<>(); // avoid double-counting an entity handled in both passes below
+
+        if (com.qeapi.api.QuestEntityAccess.getPlayerData(player).isEmpty()) return;
 
         AABB searchBox = player.getBoundingBox().inflate(64.0);
         List<Entity> questEntities = level.getEntities(player, searchBox, entity -> {
@@ -760,7 +806,7 @@ public final class QuestAPINeoForge {
 
                 if (progressUpdated) {
                     playerData.setProgressForEntity(entityUuid, progress);
-                    QuestAPI.LOGGER.info("Updated kill progress for player {} on quest {} (entity {} unloaded)",
+                    QuestAPI.LOGGER.debug("Updated kill progress for player {} on quest {} (entity {} unloaded)",
                             player.getName().getString(), questId, entityUuid);
                 }
             }
@@ -832,7 +878,7 @@ public final class QuestAPINeoForge {
             playerData.setProgressForEntity(questEntity.getUUID(), progress);
             player.setData(PLAYER_QUEST_ATTACHMENT, playerData);
 
-            QuestAPI.LOGGER.info("Updated kill progress for player {} on quest {}",
+            QuestAPI.LOGGER.debug("Updated kill progress for player {} on quest {}",
                     player.getName().getString(), activeQuest.questId());
 
             Set<UUID> syncedEntities = SYNCED_ENTITIES_PER_PLAYER.get(playerId);
@@ -860,7 +906,7 @@ public final class QuestAPINeoForge {
 
         Set<UUID> syncedEntities = SYNCED_ENTITIES_PER_PLAYER.computeIfAbsent(playerId, k -> new HashSet<>());
 
-        AABB searchBox = player.getBoundingBox().inflate(SYNC_DISTANCE);
+        AABB searchBox = player.getBoundingBox().inflate(com.qeapi.config.QuestAPIFunctionalConfig.get().entity_sync_radius);
         List<Entity> nearbyEntities = level.getEntities(player, searchBox, entity -> {
             EntityQuestComponent component = QuestEntityAccess.getEntityQuestComponent(entity);
             if (component != null) {
@@ -899,7 +945,7 @@ public final class QuestAPINeoForge {
                             syncedEntities.add(entityUuid);
                             continue;
                         }
-                        QuestAPI.LOGGER.info("Assigned quest pool {} to entity {} on proximity detection",
+                        QuestAPI.LOGGER.debug("Assigned quest pool {} to entity {} on proximity detection",
                                 component.questPoolId(), BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()));
                     }
                 }
@@ -925,7 +971,7 @@ public final class QuestAPINeoForge {
                                 EntityQuestComponent updated = component.withUpdatedProgress(playerId, storedProgress);
                                 entity.setData(ENTITY_QUEST_ATTACHMENT, updated);
                                 component = updated;
-                                QuestAPI.LOGGER.info("Synced progress from PlayerQuestData to EntityQuestComponent for entity {}",
+                                QuestAPI.LOGGER.debug("Synced progress from PlayerQuestData to EntityQuestComponent for entity {}",
                                         entityUuid);
                             }
                         }
@@ -952,14 +998,24 @@ public final class QuestAPINeoForge {
                     }
 
                     boolean allQuestsCompleted = false;
+                    List<Quest> availableQuests = List.of();
                     if (!hasActiveQuest) {
                         List<QuestPool> pools = component.getAllQuestPools();
                         if (!pools.isEmpty()) {
-                            List<Quest> avail = NeoForgeNetworking.getAvailableQuestsForPlayer(pools, component, player, entity);
+                            availableQuests = NeoForgeNetworking.getAvailableQuestsForPlayer(pools, component, player, entity);
                             Set<ResourceLocation> completed = component.getCompletedQuests(playerId);
-                            allQuestsCompleted = !avail.isEmpty() && avail.stream()
+                            allQuestsCompleted = !availableQuests.isEmpty() && availableQuests.stream()
                                     .allMatch(q -> completed.contains(q.id()));
                         }
+                    }
+
+                    Optional<Component> overworldAvailableText = Optional.empty();
+                    Optional<Component> overworldFinishedText = Optional.empty();
+                    if (hasActiveQuest && isQuestComplete) {
+                        overworldFinishedText = resolveOverworldFinishedText(component, player, entity);
+                    } else if (!hasActiveQuest && !allQuestsCompleted && !availableQuests.isEmpty()) {
+                        overworldAvailableText = OverworldMessageResolver.resolveAvailableText(
+                                availableQuests.get(0), component, entity, player.getName().getString());
                     }
 
                     NeoForgeNetworking.sendSyncEntityQuests(
@@ -970,7 +1026,11 @@ public final class QuestAPINeoForge {
                             hasActiveQuest,
                             isQuestComplete,
                             allQuestsCompleted,
-                            component.isOnCooldown(playerId)
+                            component.isOnCooldown(playerId),
+                            overworldAvailableText,
+                            overworldFinishedText,
+                            resolveMarkerTextureOverride(component, player, component.isOnCooldown(playerId),
+                                    hasActiveQuest, isQuestComplete, allQuestsCompleted, availableQuests)
                     );
 
                     syncedEntities.add(entityUuid);
@@ -978,8 +1038,17 @@ public final class QuestAPINeoForge {
                             entityUuid, player.getName().getString(), hasActiveQuest, isQuestComplete);
                 }
             } else {
-                // already synced this window, but bring_item completion is live and can flip back to false, unlike every other task's monotonic progress - resync it every tick
+                // already synced this window, but the giver's location/name/profession snapshot for the
+                // Journal is still worth refreshing every tick this entity stays in range - otherwise a
+                // profession change (or any other post-accept entity change) never reaches the Journal
+                // for as long as the player stays near the giver without ever leaving sync range
                 EntityQuestComponent component = QuestEntityAccess.getEntityQuestComponent(entity);
+                if (component != null && !component.isNoQuestMarker() && component.hasActiveQuest(playerId) && playerData != null) {
+                    playerData.recordEntityLocation(entity);
+                    player.setData(PLAYER_QUEST_ATTACHMENT, playerData);
+                }
+
+                // bring_item completion is live and can flip back to false, unlike every other task's monotonic progress - resync it every tick
                 if (component != null && !component.isNoQuestMarker() && component.hasActiveQuest(playerId)
                         && hasActiveBringItemTask(component, playerId)) {
                     List<QuestPool> refreshPools = component.getAllQuestPools();
@@ -987,10 +1056,10 @@ public final class QuestAPINeoForge {
                         component = NeoForgeNetworking.checkAndUpdateBringItemProgress(player, entity, component, refreshPools.get(0));
                     }
 
-                    playerData.recordEntityLocation(entity);
-                    player.setData(PLAYER_QUEST_ATTACHMENT, playerData);
-
                     boolean isQuestComplete = checkQuestCompletion(player, component);
+                    Optional<Component> overworldFinishedText = isQuestComplete
+                            ? resolveOverworldFinishedText(component, player, entity)
+                            : Optional.empty();
 
                     NeoForgeNetworking.sendSyncEntityQuests(
                             player,
@@ -1000,7 +1069,11 @@ public final class QuestAPINeoForge {
                             true,
                             isQuestComplete,
                             false,
-                            component.isOnCooldown(playerId)
+                            component.isOnCooldown(playerId),
+                            Optional.empty(),
+                            overworldFinishedText,
+                            resolveMarkerTextureOverride(component, player, component.isOnCooldown(playerId),
+                                    true, isQuestComplete, false, List.of())
                     );
                 }
             }
@@ -1041,12 +1114,11 @@ public final class QuestAPINeoForge {
         UUID playerId = player.getUUID();
         Set<UUID> synced = SYNCED_DELIVERY_TARGETS_PER_PLAYER.computeIfAbsent(playerId, k -> new HashSet<>());
         Set<UUID> currentlyNearby = new HashSet<>();
-        AABB searchBox = player.getBoundingBox().inflate(SYNC_DISTANCE);
+        AABB searchBox = player.getBoundingBox().inflate(com.qeapi.config.QuestAPIFunctionalConfig.get().entity_sync_radius);
 
         for (Map.Entry<UUID, QuestProgress> entry : playerData.getAllProgress().entrySet()) {
-            Optional<UUID> targetUuidOpt = playerData.getDeliveryTarget(entry.getKey());
-            if (targetUuidOpt.isEmpty()) continue;
-            UUID targetUuid = targetUuidOpt.get();
+            List<UUID> pendingTargets = playerData.getPendingDeliveryTargets(entry.getKey());
+            if (pendingTargets.isEmpty()) continue;
 
             QuestProgress progress = entry.getValue();
             Optional<Quest> questOpt = QuestManager.getQuest(progress.getQuestId());
@@ -1055,22 +1127,27 @@ public final class QuestAPINeoForge {
             for (int i = 0; i < questOpt.get().tasks().size(); i++) {
                 QuestTask task = questOpt.get().tasks().get(i);
                 if (!(task instanceof com.qeapi.quest.task.DeliverItemTask deliverTask)) continue;
-                if (progress.getTaskProgress(i) >= deliverTask.amount()) break; // already delivered
+                if (progress.getTaskProgress(i) >= deliverTask.getTargetAmount()) continue; // already delivered
 
-                List<Entity> found = level.getEntities(player, searchBox, e -> e.getUUID().equals(targetUuid));
-                if (found.isEmpty()) break;
+                for (UUID targetUuid : pendingTargets) {
+                    Entity found = level.getEntity(targetUuid);
+                    if (found == null || !searchBox.intersects(found.getBoundingBox())) continue;
 
-                currentlyNearby.add(targetUuid);
-                if (!synced.contains(targetUuid)) {
-                    NeoForgeNetworking.sendSyncDeliveryTarget(player, found.get(0).getId(), targetUuid, true,
-                            deliverTask.itemId(), deliverTask.questItem());
-                    synced.add(targetUuid);
+                    currentlyNearby.add(targetUuid);
+                    if (synced.add(targetUuid)) {
+                        NeoForgeNetworking.sendSyncDeliveryTarget(player, found.getId(), targetUuid, true,
+                                deliverTask.itemId(), deliverTask.questItem());
+                    }
                 }
-                break;
             }
         }
 
-        synced.retainAll(currentlyNearby);
+        // also takes the icon off targets of a dismissed or cancelled quest
+        synced.removeIf(targetUuid -> {
+            if (currentlyNearby.contains(targetUuid)) return false;
+            NeoForgeNetworking.sendSyncDeliveryTarget(player, -1, targetUuid, false, Optional.empty(), Optional.empty());
+            return true;
+        });
     }
 
     private static boolean checkQuestCompletion(ServerPlayer player, EntityQuestComponent component) {
@@ -1094,5 +1171,53 @@ public final class QuestAPINeoForge {
         }
 
         return false;
+    }
+
+    // only called once checkQuestCompletion already confirmed the active quest is done, so getActiveQuest is expected to be present here
+    private static Optional<Component> resolveOverworldFinishedText(EntityQuestComponent component, ServerPlayer player, Entity entity) {
+        Optional<EntityQuestComponent.ActiveQuestData> activeQuestOpt = component.getActiveQuest(player.getUUID());
+        if (activeQuestOpt.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<Quest> activeQuest = QuestManager.getQuest(activeQuestOpt.get().questId());
+        if (activeQuest.isEmpty()) {
+            return Optional.empty();
+        }
+        return OverworldMessageResolver.resolveFinishedText(activeQuest.get(), component, entity, player.getName().getString());
+    }
+
+    // same quest-over-assignment priority as the sound/text overrides above - a quest's own
+    // override only applies for available/active/ready, since done/enraged aren't tied to one quest
+    private static Optional<ResourceLocation> resolveMarkerTextureOverride(EntityQuestComponent component, ServerPlayer player,
+                                                                            boolean enraged, boolean hasActiveQuest, boolean isQuestComplete,
+                                                                            boolean allQuestsCompleted, List<Quest> availableQuests) {
+        Optional<com.qeapi.data.MarkerTextureOverrides> assignmentOverride = component.markerTextureOverride();
+
+        if (enraged) {
+            return assignmentOverride.flatMap(com.qeapi.data.MarkerTextureOverrides::enraged);
+        }
+
+        if (hasActiveQuest) {
+            Optional<Quest> activeQuest = component.getActiveQuest(player.getUUID())
+                    .flatMap(data -> QuestManager.getQuest(data.questId()));
+            Optional<ResourceLocation> fromQuest = activeQuest.flatMap(q -> q.markerTextureOverride().flatMap(isQuestComplete
+                    ? com.qeapi.data.MarkerTextureOverrides::ready : com.qeapi.data.MarkerTextureOverrides::active));
+            Optional<ResourceLocation> fromAssignment = assignmentOverride.flatMap(isQuestComplete
+                    ? com.qeapi.data.MarkerTextureOverrides::ready : com.qeapi.data.MarkerTextureOverrides::active);
+            return fromQuest.or(() -> fromAssignment);
+        }
+
+        if (allQuestsCompleted) {
+            return assignmentOverride.flatMap(com.qeapi.data.MarkerTextureOverrides::done);
+        }
+
+        if (!availableQuests.isEmpty()) {
+            Optional<ResourceLocation> fromQuest = availableQuests.get(0).markerTextureOverride()
+                    .flatMap(com.qeapi.data.MarkerTextureOverrides::available);
+            Optional<ResourceLocation> fromAssignment = assignmentOverride.flatMap(com.qeapi.data.MarkerTextureOverrides::available);
+            return fromQuest.or(() -> fromAssignment);
+        }
+
+        return Optional.empty();
     }
 }

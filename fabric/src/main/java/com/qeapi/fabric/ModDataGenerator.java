@@ -7,7 +7,7 @@ import com.qeapi.datagen.QuestItemModelProvider;
 import net.fabricmc.fabric.api.datagen.v1.DataGeneratorEntrypoint;
 import net.fabricmc.fabric.api.datagen.v1.FabricDataGenerator;
 
-// `./gradlew runDatagen` regenerates entity_quest data, tags, lang, and item models from these providers.
+// `./gradlew runDatagen` regenerates quest data, tags, lang, and item models from these providers.
 public class ModDataGenerator implements DataGeneratorEntrypoint {
 
     @Override

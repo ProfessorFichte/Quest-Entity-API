@@ -4,6 +4,8 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.qeapi.QuestAPI;
+import com.qeapi.data.EntityMatchPredicate;
+import com.qeapi.data.VillagerFilterData;
 import com.qeapi.item.QuestItemDefinition;
 import com.qeapi.quest.QuestProgress;
 import com.qeapi.util.FlexibleListCodec;
@@ -49,10 +51,13 @@ public record ConditionalDropTask(
             Optional<ResourceLocation> inBiome,
             Optional<TagKey<Biome>> inBiomeTag,
             Optional<ResourceLocation> inDimension,
+            EntityMatchPredicate entityPredicate,
+            VillagerFilterData villagerFilter,
             double dropChance
     ) {
         public static final MobDropFilters EMPTY = new MobDropFilters(List.of(), List.of(),
-                List.of(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), 1.0);
+                List.of(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                EntityMatchPredicate.EMPTY, VillagerFilterData.EMPTY, 1.0);
 
         public static final Codec<MobDropFilters> CODEC = RecordCodecBuilder.create(instance ->
                 instance.group(
@@ -63,6 +68,8 @@ public record ConditionalDropTask(
                         ResourceLocation.CODEC.optionalFieldOf("in_biome").forGetter(MobDropFilters::inBiome),
                         TagKey.codec(Registries.BIOME).optionalFieldOf("in_biome_tag").forGetter(MobDropFilters::inBiomeTag),
                         ResourceLocation.CODEC.optionalFieldOf("in_dimension").forGetter(MobDropFilters::inDimension),
+                        EntityMatchPredicate.CODEC.optionalFieldOf("entity_predicate", EntityMatchPredicate.EMPTY).forGetter(MobDropFilters::entityPredicate),
+                        VillagerFilterData.CODEC.optionalFieldOf("villager_filter_data", VillagerFilterData.EMPTY).forGetter(MobDropFilters::villagerFilter),
                         Codec.doubleRange(0.0, 1.0).optionalFieldOf("drop_chance", 1.0).forGetter(MobDropFilters::dropChance)
                 ).apply(instance, MobDropFilters::new)
         );
@@ -191,6 +198,13 @@ public record ConditionalDropTask(
             if (mobDropFilters.inStructure().isPresent() && !LocationMatchUtil.isInStructure(serverLevel, pos, mobDropFilters.inStructure().get())) {
                 return false;
             }
+            if (!mobDropFilters.entityPredicate().matches(killed)) {
+                return false;
+            }
+        }
+
+        if (!mobDropFilters.villagerFilter().matches(killed)) {
+            return false;
         }
 
         return true;
@@ -253,6 +267,8 @@ public record ConditionalDropTask(
         private Optional<TagKey<Biome>> inBiomeTag = Optional.empty();
         private Optional<ResourceLocation> inDimension = Optional.empty();
         private double mobDropChance = 1.0;
+        private EntityMatchPredicate mobEntityPredicate = EntityMatchPredicate.EMPTY;
+        private VillagerFilterData mobVillagerFilter = VillagerFilterData.EMPTY;
         private List<ResourceLocation> lootTableIds = List.of();
         private List<ResourceLocation> chestInStructures = List.of();
         private double chestDropChance = 1.0;
@@ -345,6 +361,16 @@ public record ConditionalDropTask(
             return this;
         }
 
+        public Builder mobEntityPredicate(EntityMatchPredicate predicate) {
+            this.mobEntityPredicate = predicate;
+            return this;
+        }
+
+        public Builder mobVillagerFilter(VillagerFilterData filter) {
+            this.mobVillagerFilter = filter;
+            return this;
+        }
+
         public Builder lootTableIds(ResourceLocation... ids) {
             this.lootTableIds = List.of(ids);
             return this;
@@ -390,7 +416,7 @@ public record ConditionalDropTask(
                 throw new IllegalStateException("ConditionalDropTask requires exactly one of itemId or questItem");
             }
             MobDropFilters mobDropFilters = new MobDropFilters(entityIds, entityTags, damageTypes,
-                    inStructure, inBiome, inBiomeTag, inDimension, mobDropChance);
+                    inStructure, inBiome, inBiomeTag, inDimension, mobEntityPredicate, mobVillagerFilter, mobDropChance);
             ChestLootFilters chestLootFilters = new ChestLootFilters(lootTableIds, chestInStructures, chestDropChance);
             return new ConditionalDropTask(itemId, questItem, amount, mobDropFilters, chestLootFilters,
                     taskOrder, choiceGroup, textureOverrideId);

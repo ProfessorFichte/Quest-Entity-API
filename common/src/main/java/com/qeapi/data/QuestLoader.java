@@ -15,11 +15,11 @@ import net.minecraft.util.profiling.ProfilerFiller;
 
 import java.util.*;
 
-// each file defines exactly one quest; to offer multiple from one entity, group them under a tags/entity_quests/ tag instead
+// each file defines exactly one quest; to offer multiple from one entity, group them under a tags/quests/ tag instead
 public class QuestLoader extends SimpleJsonResourceReloadListener {
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final String DIRECTORY = "entity_quest";
+    private static final String DIRECTORY = "quest";
 
     public QuestLoader() {
         super(GSON, DIRECTORY);
@@ -27,7 +27,7 @@ public class QuestLoader extends SimpleJsonResourceReloadListener {
 
     @Override
     protected void apply(Map<ResourceLocation, JsonElement> jsons, ResourceManager resourceManager, ProfilerFiller profiler) {
-        QuestAPI.LOGGER.info("Loading quest definitions...");
+        QuestAPI.LOGGER.debug("Loading quest definitions...");
 
         QuestManager.clear();
         // resolve()'s chest-targeting cache needs rebuilding against the quests this reload is about to register
@@ -54,7 +54,7 @@ public class QuestLoader extends SimpleJsonResourceReloadListener {
             }
         }
 
-        QuestAPI.LOGGER.info("Loaded {} quest files ({} failed)", successCount, failCount);
+        QuestAPI.LOGGER.debug("Loaded {} quest files ({} failed)", successCount, failCount);
         QuestManager.logSummary();
     }
 

@@ -1,6 +1,6 @@
 plugins {
-    id 'dev.architectury.loom' version '1.11-SNAPSHOT' apply false
-    id 'architectury-plugin' version '3.4-SNAPSHOT'
+    id 'dev.architectury.loom' version '1.17-SNAPSHOT' apply false
+    id 'architectury-plugin' version '3.5-SNAPSHOT'
     id 'com.gradleup.shadow' version '8.3.6' apply false
 }
 
@@ -14,6 +14,16 @@ allprojects {
 }
 
 subprojects {
+    // Content-pack mod jars (packs/*_fabric, packs/*_neoforge) ship no Java at all - just the
+    // sibling datagen project's data/assets plus mod metadata - so they skip Loom/Architectury
+    // entirely (no Minecraft toolchain needed) and configure their own plain `java` plugin instead.
+    // This also sidesteps a real Architectury Loom limitation where a second neoForge()-platform
+    // subproject fails to configure ("Could not find method neoForge()") once the root :neoforge
+    // module already claims that platform.
+    if (project.name.endsWith('_fabric') || project.name.endsWith('_neoforge')) {
+        return
+    }
+
     apply plugin: 'dev.architectury.loom'
     apply plugin: 'architectury-plugin'
     apply plugin: 'maven-publish'
@@ -42,8 +52,6 @@ subprojects {
         // Spell Engine's own runtime dependencies (dev-runtime only)
         maven { url = 'https://maven.kosmx.dev/' }
         maven { url = 'https://maven.shedaniel.me/' }
-        // Sinytra's maven - hosts forgified-fabric-api (Spell Engine's NeoForge runtime dependency)
-        maven { url = 'https://maven.su5ed.dev/releases' }
     }
 
     loom {

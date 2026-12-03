@@ -4,10 +4,7 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.qeapi.QuestAPI;
-import net.minecraft.client.Minecraft;
-import net.minecraft.core.Holder;
-import net.minecraft.core.Registry;
-import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
@@ -18,7 +15,6 @@ import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 
 import java.util.List;
-import java.util.Optional;
 
 public record SetEnchantmentsFunction(List<EnchantmentEntry> enchantments, boolean add) implements ItemFunction {
 
@@ -39,7 +35,7 @@ public record SetEnchantmentsFunction(List<EnchantmentEntry> enchantments, boole
     );
 
     @Override
-    public ItemStack apply(ItemStack stack, ServerPlayer player) {
+    public ItemStack apply(ItemStack stack, ServerPlayer player, HolderLookup.Provider registries) {
         ItemEnchantments.Mutable mutable;
         if (add) {
             ItemEnchantments existing = stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
@@ -48,28 +44,15 @@ public record SetEnchantmentsFunction(List<EnchantmentEntry> enchantments, boole
             mutable = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
         }
 
-        RegistryAccess registryAccess = null;
-        if (player != null) {
-            registryAccess = player.level().registryAccess();
-        } else {
-            // no player means this is a display-only call (e.g. GUI preview) - fall back to the client level
-            try {
-                var minecraft = Minecraft.getInstance();
-                if (minecraft.level != null) {
-                    registryAccess = minecraft.level.registryAccess();
-                }
-            } catch (Exception ignored) {
-                // not on client, or client not ready yet
-            }
+        if (registries == null && player != null) {
+            registries = player.level().registryAccess();
         }
 
-        if (registryAccess != null) {
-            Registry<Enchantment> registry = registryAccess.registryOrThrow(Registries.ENCHANTMENT);
+        if (registries != null) {
+            HolderLookup.RegistryLookup<Enchantment> registry = registries.lookupOrThrow(Registries.ENCHANTMENT);
             for (EnchantmentEntry entry : enchantments) {
-                Optional<Holder.Reference<Enchantment>> enchantmentHolder = registry.getHolder(
-                        ResourceKey.create(Registries.ENCHANTMENT, entry.id())
-                );
-                enchantmentHolder.ifPresent(holder -> mutable.set(holder, entry.level()));
+                registry.get(ResourceKey.create(Registries.ENCHANTMENT, entry.id()))
+                        .ifPresent(holder -> mutable.set(holder, entry.level()));
             }
         }
 

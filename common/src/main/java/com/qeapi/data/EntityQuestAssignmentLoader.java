@@ -24,8 +24,8 @@ public class EntityQuestAssignmentLoader extends SimpleJsonResourceReloadListene
 
     @Override
     protected void apply(Map<ResourceLocation, JsonElement> jsons, ResourceManager resourceManager, ProfilerFiller profiler) {
-        QuestAPI.LOGGER.info("[AssignmentLoader] Loading entity quest assignments...");
-        QuestAPI.LOGGER.info("[AssignmentLoader] Found {} JSON files", jsons.size());
+        QuestAPI.LOGGER.debug("[AssignmentLoader] Loading entity quest assignments...");
+        QuestAPI.LOGGER.debug("[AssignmentLoader] Found {} JSON files", jsons.size());
 
         EntityQuestAssignmentManager.clear();
 
@@ -71,7 +71,7 @@ public class EntityQuestAssignmentLoader extends SimpleJsonResourceReloadListene
 
                         if (!tagExists) {
                             QuestAPI.LOGGER.warn("[AssignmentLoader] Assignment {} references non-existent tag: {}. " +
-                                    "Expected: data/{}/tags/entity_quests/{}.json",
+                                    "Expected: data/{}/tags/quests/{}.json",
                                     id, tagId, tagId.getNamespace(), tagId.getPath());
                             QuestAPI.LOGGER.warn("[AssignmentLoader] Available tags: {}", QuestManager.getAllEntityQuestTags().stream()
                                     .map(t -> t.getId().toString()).toList());
@@ -81,7 +81,7 @@ public class EntityQuestAssignmentLoader extends SimpleJsonResourceReloadListene
                     EntityQuestAssignmentManager.register(assignment);
                     successCount++;
 
-                    QuestAPI.LOGGER.info("[AssignmentLoader] Loaded assignment: {} -> entity={}, tag={}, chance={}",
+                    QuestAPI.LOGGER.debug("[AssignmentLoader] Loaded assignment: {} -> entity={}, tag={}, chance={}",
                             id, assignment.entityId(), assignment.questPools(), assignment.questChance());
                 } else {
                     String error = result.error().map(e -> e.message()).orElse("Unknown error");
@@ -96,11 +96,11 @@ public class EntityQuestAssignmentLoader extends SimpleJsonResourceReloadListene
         }
 
         EntityQuestAssignmentManager.logSummary();
-        QuestAPI.LOGGER.info("[AssignmentLoader] Loaded {} entity quest assignments ({} failed)", successCount, failCount);
+        QuestAPI.LOGGER.debug("[AssignmentLoader] Loaded {} entity quest assignments ({} failed)", successCount, failCount);
 
-        QuestAPI.LOGGER.info("[AssignmentLoader] === Registered Assignments ===");
+        QuestAPI.LOGGER.debug("[AssignmentLoader] === Registered Assignments ===");
         for (var a : EntityQuestAssignmentManager.getAssignmentsForEntity(ResourceLocation.parse("minecraft:villager"))) {
-            QuestAPI.LOGGER.info("[AssignmentLoader]   Villager: pool={}, chance={}, data={}",
+            QuestAPI.LOGGER.debug("[AssignmentLoader]   Villager: pool={}, chance={}, data={}",
                     a.questPools(), a.questChance(), a.villagerData());
         }
     }

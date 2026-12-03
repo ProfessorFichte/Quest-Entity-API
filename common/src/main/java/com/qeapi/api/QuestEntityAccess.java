@@ -33,6 +33,31 @@ public final class QuestEntityAccess {
     private static Function<ServerPlayer, PlayerQuestData> playerDataGetter;
     private static BiConsumer<ServerPlayer, PlayerQuestData> playerDataSetter;
     private static Consumer<Entity> nearbyResyncTrigger;
+    private static AvailableQuestsResolver availableQuestsResolver;
+
+    public interface AvailableQuestsResolver {
+        List<Quest> resolve(List<QuestPool> pools, EntityQuestComponent component, ServerPlayer player, Entity entity);
+    }
+
+    // Wires the platform's per-player quest selection; called by platform init code.
+    public static void initAvailableQuestsResolver(AvailableQuestsResolver resolver) {
+        availableQuestsResolver = resolver;
+    }
+
+    /**
+     * Quests the player may see in the menu of a giver: what is currently offered to them,
+     * or every quest of the pools (including locked ones) for operators.
+     */
+    public static List<Quest> getVisibleQuests(ServerPlayer player, Entity giver, EntityQuestComponent component, List<QuestPool> pools) {
+        if (player.hasPermissions(2) || availableQuestsResolver == null) {
+            List<Quest> all = new java.util.ArrayList<>();
+            for (QuestPool pool : pools) {
+                all.addAll(pool.getAllQuests());
+            }
+            return all;
+        }
+        return availableQuestsResolver.resolve(pools, component, player, giver);
+    }
 
     // Wires the platform-specific implementations; called by platform init code.
     public static void init(
@@ -45,7 +70,7 @@ public final class QuestEntityAccess {
         entityComponentSetter = entitySetter;
         playerDataGetter = playerGetter;
         playerDataSetter = playerSetter;
-        QuestAPI.LOGGER.info("QuestEntityAccess initialized with platform-specific implementations");
+        QuestAPI.LOGGER.debug("QuestEntityAccess initialized with platform-specific implementations");
     }
 
     // Wires the platform's forceResyncForNearbyPlayers; called by platform init code alongside init() above.
@@ -72,7 +97,8 @@ public final class QuestEntityAccess {
             return;
         }
 
-        com.qeapi.command.QuestCommands.QuestGuiOpener.open(player, entity.getId(), component, poolOpt.get().getAllQuests());
+        List<Quest> visible = getVisibleQuests(player, entity, component, component.getAllQuestPools());
+        com.qeapi.command.QuestCommands.QuestGuiOpener.open(player, entity.getId(), component, visible);
     }
 
     /**
@@ -131,7 +157,8 @@ public final class QuestEntityAccess {
     }
 
     /**
-     * Accepts a quest for a player from an entity. Returns false if requirements aren't met.
+     * Accepts a quest for a player from an entity. Returns false if requirements aren't met,
+     * the player already has an active quest with this entity, or a deliver_item target can't be found.
      */
     public static boolean acceptQuest(ServerPlayer player, Entity entity, ResourceLocation questId) {
         Optional<QuestPool> poolOpt = getQuestPool(entity);
@@ -145,6 +172,14 @@ public final class QuestEntityAccess {
         }
 
         PlayerQuestData playerData = getPlayerData(player);
+        if (playerData.hasActiveQuestForEntity(entity.getUUID())) {
+            return false;
+        }
+        EntityQuestComponent existing = getEntityQuestComponent(entity);
+        if (existing != null && existing.hasActiveQuest(player.getUUID())) {
+            return false;
+        }
+
         playerData.startQuest(entity.getUUID(), questId);
         playerData.recordEntityLocation(entity);
         setPlayerData(player, playerData);
@@ -163,10 +198,12 @@ public final class QuestEntityAccess {
             }
         }
 
+        if (!com.qeapi.event.QuestEventHandler.resolveDeliveryTargetIfNeeded(player, entity, quest)) {
+            dismissQuest(player, entity);
+            return false;
+        }
         // no-op unless quest has a provides_map task
         com.qeapi.event.QuestEventHandler.grantStructureMapIfNeeded(player, quest);
-        // no-op unless quest has a deliver_item task
-        com.qeapi.event.QuestEventHandler.resolveDeliveryTargetIfNeeded(player, entity, quest);
         com.qeapi.event.QuestEventHandler.playAcceptSound(player, quest, component);
 
         QuestAPI.LOGGER.debug("Player {} accepted quest {} from entity {}",
@@ -206,10 +243,14 @@ public final class QuestEntityAccess {
 
         if (activeQuestId.isEmpty()) return false;
 
-        Optional<QuestPool> poolOpt = getQuestPool(entity);
-        if (poolOpt.isEmpty()) return false;
-
-        Quest quest = findQuestById(poolOpt.get(), activeQuestId.get());
+        EntityQuestComponent activeComponent = getEntityQuestComponent(entity);
+        Quest quest = null;
+        if (activeComponent != null) {
+            for (QuestPool pool : activeComponent.getAllQuestPools()) {
+                quest = findQuestById(pool, activeQuestId.get());
+                if (quest != null) break;
+            }
+        }
         if (quest == null) return false;
 
         QuestProgress progress = playerData.getProgressForEntity(entity.getUUID()).orElse(null);
@@ -223,6 +264,7 @@ public final class QuestEntityAccess {
         java.util.List<java.util.List<Integer>> emptyPoolChoices = quest.rewardChoicePools().stream()
                 .map(pool -> java.util.List.<Integer>of())
                 .toList();
+        com.qeapi.network.ClaimRewardsHelper.consumeBringItemTasks(player, quest, progress, java.util.List.of());
         quest.grantRewards(player, entity, emptyPoolChoices);
         com.qeapi.event.QuestEventHandler.grantVillagerTradeXp(entity, quest.tier());
         EntityQuestComponent component = getEntityQuestComponent(entity);
@@ -235,15 +277,27 @@ public final class QuestEntityAccess {
             EntityQuestComponent updated = component.withCompletedQuest(player.getUUID(), activeQuestId.get(),
                     player.serverLevel().getDayTime());
             setEntityQuestComponent(entity, updated);
+            recordQuestCompletionHistory(player, entity, quest);
             resolveQuestLineIfNeeded(player, entity, updated, quest);
         }
+        com.qeapi.advancement.QuestCompleteTrigger.INSTANCE.trigger(player, activeQuestId.get());
 
         QuestAPI.LOGGER.debug("Player {} completed quest {} from entity {}",
                 player.getName().getString(), activeQuestId.get(), entity.getId());
         return true;
     }
 
-    // the root of a quest line never goes through the normal accept/entityProgress pipeline - mirrors QuestScreen.isLineRootQuest
+    // Records this completion in the player's Journal history - call alongside every
+    // component.withCompletedQuest(...) on the entity's own component (there's no single choke
+    // point for that, so this needs to be called explicitly at each claim/force-complete path).
+    public static void recordQuestCompletionHistory(ServerPlayer player, Entity entity, Quest quest) {
+        PlayerQuestData playerData = getPlayerData(player);
+        playerData.recordCompletedQuest(quest.id(), entity.getUUID(),
+                PlayerQuestData.QuestGiverLocation.of(entity), quest.tier(), System.currentTimeMillis());
+        setPlayerData(player, playerData);
+    }
+
+    // the root of a quest line never goes through the normal accept/entityProgress pipeline
     public static boolean isLineRootQuest(Quest quest) {
         return quest.tasks().size() == 1 && quest.tasks().get(0) instanceof com.qeapi.quest.task.QuestLineChoiceTask;
     }

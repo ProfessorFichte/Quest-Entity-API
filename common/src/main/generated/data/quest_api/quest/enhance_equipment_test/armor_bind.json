@@ -1,0 +1,42 @@
+{
+  "id": "quest_api:enhance_equipment_test/armor_bind",
+  "required_mod": "spell_engine",
+  "rewards": [
+    {
+      "options": [
+        {
+          "reward": {
+            "amount": 2,
+            "item_id": "minecraft:diamond",
+            "reward": "quest_api:item"
+          }
+        },
+        {
+          "reward": {
+            "operations": [
+              {
+                "type": "spell_engine:spell_bind",
+                "spell_id": "wizards:fireball"
+              }
+            ],
+            "reward": "quest_api:enhance_equipment",
+            "slots": [
+              "head",
+              "chest",
+              "legs",
+              "feet"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "amount": 3,
+      "item_id": "minecraft:gold_ingot",
+      "task": "quest_api:bring_item"
+    }
+  ],
+  "tier": 1
+}

@@ -45,7 +45,9 @@ public final class ClaimRewardsHelper {
 
     private static boolean isValidSelection(ServerPlayer player, BringItemTask task, List<Integer> slots) {
         int total = 0;
+        java.util.Set<Integer> seen = new java.util.HashSet<>();
         for (int slot : slots) {
+            if (!seen.add(slot)) return false;
             if (slot < 0 || slot >= player.getInventory().items.size()) return false;
             ItemStack stack = player.getInventory().items.get(slot);
             if (!task.matches(stack)) return false;

@@ -1,8 +1,15 @@
 package com.qeapi.datagen;
 
+import com.qeapi.QuestAPI;
+import com.qeapi.data.EntityMatchPredicate;
+import com.qeapi.data.EntitySpawnTemplate;
+import com.qeapi.data.ItemMatchPredicate;
+import com.qeapi.data.MarkerTextureOverrides;
+import com.qeapi.data.VillagerFilterData;
 import com.qeapi.item.QuestItemDefinition;
 import com.qeapi.quest.reward.ItemReward;
 import com.qeapi.quest.reward.RewardChoicePool;
+import com.qeapi.quest.reward.SpellBindReward;
 import com.qeapi.quest.reward.SpellScrollReward;
 import com.qeapi.quest.reward.function.SetEnchantmentsFunction;
 import com.qeapi.quest.reward.function.SetLoreFunction;
@@ -12,19 +19,24 @@ import com.qeapi.quest.task.ApplyStatusEffectTask;
 import com.qeapi.quest.task.BringItemTask;
 import com.qeapi.quest.task.ConditionalDropTask;
 import com.qeapi.quest.task.DealDamageAmountTask;
+import com.qeapi.quest.task.DeliverItemTask;
 import com.qeapi.quest.task.DoHealingAmountTask;
 import com.qeapi.quest.task.EntityKillTask;
+import com.qeapi.quest.task.FindStructureTask;
 import com.qeapi.quest.task.QuestLineChoiceTask;
+import com.qeapi.quest.task.SpellBindTask;
 import com.qeapi.quest.task.VisitBiomeTask;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.data.PackOutput;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.BiomeTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.level.block.Blocks;
@@ -210,13 +222,15 @@ public class ExampleQuestProvider extends QuestProvider {
                         .add()
                 .build();
 
-        // to see the "only one" resolution behavior, spawn two Allays before accepting - only the nearest gets the floating icon
+        // to see the "only one" resolution behavior, spawn two Allays before accepting - only the nearest gets the floating icon.
+        // spawn_entity keeps the quest offerable when no Allay is around (one is conjured on accept instead)
         createPool("allay_delivery")
                 .tier(1)
                     .quest("test")
                         .name("Cake for the Allay")
-                        .description("Test - deliver_item targeting: resolves to exactly one nearby Allay at accept time, even with several around; bring it a cake.")
-                        .task(deliverItem(Items.CAKE, 1, EntityType.ALLAY))
+                        .description("Test - deliver_item targeting: resolves to exactly one nearby Allay at accept time, even with several around; bring it a cake. An Allay is conjured if none is nearby.")
+                        .task(DeliverItemTask.builder().item(Items.CAKE).amount(1)
+                                .targetEntityId("minecraft:allay").spawnEntity(60, null).build())
                         .reward(experience(150))
                         .weight(100)
                         .add()
@@ -538,10 +552,13 @@ public class ExampleQuestProvider extends QuestProvider {
                 .tier(1)
                     .quest("test")
                         .name("Spell Engine Trials")
-                        .description("Test - Spell Engine: cast an Arcane spell, bind 2 spells, complete the Frost pool, kill zombies attributed to a specific spell/pool/school, and deal/heal damage attributed to a spell.")
+                        .description("Test - Spell Engine: cast an Arcane spell, bind 2 spells, complete the Frost pool, kill zombies attributed to a specific spell/pool/school, deal/heal damage attributed to a spell, and freeze an entity with a Frost spell.")
                         .requiredMod("spell_engine")
                         .task(spellCastFromSchool(ResourceLocation.fromNamespaceAndPath("spell_power", "arcane"), 5))
                         .task(spellBindTask(2))
+                        .task(SpellBindTask.builder()
+                                .spellIds(ResourceLocation.fromNamespaceAndPath("wizards", "fireball"))
+                                .build())
                         .task(spellPoolCompleteTask(ResourceLocation.fromNamespaceAndPath("wizards", "spell_book/frost")))
                         .task(EntityKillTask.builder()
                                 .entityId(ResourceLocation.withDefaultNamespace("zombie"))
@@ -566,12 +583,29 @@ public class ExampleQuestProvider extends QuestProvider {
                                 .amount(30)
                                 .inSpellPool(ResourceLocation.fromNamespaceAndPath("wizards", "spell_book/frost"))
                                 .build())
+                        .task(ApplyStatusEffectTask.builder()
+                                .effectId(ResourceLocation.fromNamespaceAndPath("wizards", "frozen"))
+                                .amount(2)
+                                .inSpellPool(ResourceLocation.fromNamespaceAndPath("wizards", "spell_book/frost"))
+                                .build())
                         .reward(SpellScrollReward.builder()
                                 .pool(ResourceLocation.fromNamespaceAndPath("wizards", "spell_scroll/frost"))
                                 .tierRange(1, 3)
                                 .build())
                         .reward(spellBind(ResourceLocation.fromNamespaceAndPath("wizards", "fireball")))
                         .reward(experience(300))
+                        .weight(100)
+                        .add()
+                    .quest("random_bind")
+                        .name("Spell Engine: Random Spell Bind")
+                        .description("Test - spell_bind with spell_pool: binds a random Fire spell the item doesn't have yet. Only damage staves with fewer than 3 spells show up in the picker.")
+                        .requiredMod("spell_engine")
+                        .task(bringItem(Items.STICK, 1))
+                        .reward(SpellBindReward.builder()
+                                .spellPool(ResourceLocation.fromNamespaceAndPath("wizards", "spell_book/fire"))
+                                .restrictionItemTag("rpg_series:weapon_type/damage_staff")
+                                .maxSpellCap(3)
+                                .build())
                         .weight(100)
                         .add()
                 .build();
@@ -635,6 +669,38 @@ public class ExampleQuestProvider extends QuestProvider {
                         .add()
                 .build();
 
+        createPool("enhance_equipment_test")
+                .tier(1)
+                    .quest("gear_up")
+                        .name("Gear Up")
+                        .description("Test - repair and randomly enchant everything you wear or hold, no item picker.")
+                        .task(bringItem(Items.IRON_INGOT, 3))
+                        .reward(enhanceEquipment(repairItem(), enchantRandomly(2)))
+                        .weight(100)
+                        .add()
+                    .quest("armor_bind")
+                        .name("Armor Blessing")
+                        .description("Test - equipment reward as a choice option, armor only, binds a spell to the first fitting piece.")
+                        .requiredMod("spell_engine")
+                        .task(bringItem(Items.GOLD_INGOT, 3))
+                        .rewardChoicePool(1,
+                                item(Items.DIAMOND, 2),
+                                enhanceEquipment(
+                                        List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET),
+                                        spellBind(ResourceLocation.fromNamespaceAndPath("wizards", "fireball"))))
+                        .weight(100)
+                        .add()
+                    .quest("equipment_bind_pick")
+                        .name("Chosen Blessing")
+                        .description("Test - repairs everything you wear or hold, binds a spell to the equipped item you pick.")
+                        .requiredMod("spell_engine")
+                        .task(bringItem(Items.GOLD_INGOT, 3))
+                        .reward(enhanceEquipment(repairItem(),
+                                spellBind(ResourceLocation.fromNamespaceAndPath("wizards", "fireball"))))
+                        .weight(100)
+                        .add()
+                .build();
+
         createPool("enchant_limiter_trials")
                 .tier(1)
                     .quest("test")
@@ -677,6 +743,191 @@ public class ExampleQuestProvider extends QuestProvider {
                         .repeatable()
                         .shuffleRefreshingQuests()
                         .add()
+                .build();
+
+        LangEntries.add("quest.quest_api.overworld_text_test.available",
+                "Got some cobblestone work for you, {player_name}, if you're up for it.");
+        LangEntries.add("quest.quest_api.overworld_text_test.finished",
+                "You're back! Let's get you paid for that cobblestone.");
+        // used by ExampleAssignmentProvider's villager_overworld_text_test assignment, not this pool's own quest
+        LangEntries.add("quest.quest_api.overworld_text_test.assignment_available",
+                "Cobblestone work, if you're interested - just ask.");
+
+        createPool("overworld_text_test")
+                .tier(1)
+                    .quest("test")
+                        .name("Overworld Text Test")
+                        .description("Test - overworld_available_text_override and overworld_finished_text_override.")
+                        .task(mineBlock(Blocks.COBBLESTONE, 5))
+                        .reward(experience(50))
+                        .weight(100)
+                        .overworldAvailableTextOverride(Component.translatable("quest.quest_api.overworld_text_test.available"))
+                        .overworldFinishedTextOverride(Component.translatable("quest.quest_api.overworld_text_test.finished"))
+                        .add()
+                .build();
+
+        // quest_marker_texture_override, quest.json level - swaps the red "available" marker for the
+        // green "ready" one, so it's obvious at a glance without needing to progress the quest first
+        createPool("quest_marker_texture_test")
+                .tier(1)
+                    .quest("test")
+                        .name("Marker Texture Test")
+                        .description("Test - quest_marker_texture_override. This quest's marker should show green instead of red while available.")
+                        .task(mineBlock(Blocks.COBBLESTONE, 5))
+                        .reward(experience(50))
+                        .weight(100)
+                        .markerTextureOverride(new MarkerTextureOverrides(
+                                Optional.of(QuestAPI.id("textures/gui/marker/quest_green.png")),
+                                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()))
+                        .add()
+                .build();
+
+        QuestItemDefinition guardHelm = questItem(
+                ResourceLocation.fromNamespaceAndPath("quest_api", "item/guard_helm"),
+                1007, "Tomb Guard's Helm");
+
+        // item_predicate - always offerable, bring_item has no geographic gate
+        createPool("predicate_item")
+                .tier(1)
+                    .quest("test")
+                        .name("Predicate: Item Filters")
+                        .description("Test - item_predicate: bring an enchanted diamond sword (has_components), then any sword (any_of_tags).")
+                        .task(BringItemTask.builder().item(Items.DIAMOND_SWORD).amount(1)
+                                .itemPredicate(ItemMatchPredicate.hasComponents("minecraft:enchantments")).build())
+                        .task(BringItemTask.builder().item(Items.IRON_SWORD).amount(1)
+                                .itemPredicate(new ItemMatchPredicate(List.of(), List.of(ItemTags.SWORDS))).build())
+                        .reward(experience(150)).weight(100).add()
+                .build();
+
+        // entity_predicate - always offerable, entity_kill has no geographic gate
+        createPool("predicate_entity_kill")
+                .tier(1)
+                    .quest("test")
+                        .name("Predicate: Entity Filters")
+                        .description("Test - entity_predicate: kill zombies wearing a diamond helmet (equipment_items), zombies named \"Cursed\" with Weakness (custom_name + required_effects), and baby zombies (nbt escape hatch).")
+                        .task(EntityKillTask.builder().entityId("minecraft:zombie").amount(2)
+                                .entityPredicate(EntityMatchPredicate.equipment("minecraft:diamond_helmet")).build())
+                        .task(EntityKillTask.builder().entityId("minecraft:zombie").amount(2)
+                                .entityPredicate(new EntityMatchPredicate(List.of(), List.of(),
+                                        List.of(ResourceLocation.withDefaultNamespace("weakness")),
+                                        Optional.of("Cursed"), Optional.empty())).build())
+                        .task(EntityKillTask.builder().entityId("minecraft:zombie").amount(2)
+                                .entityPredicate(EntityMatchPredicate.nbt("{IsBaby:1b}")).build())
+                        .reward(experience(200)).weight(100).add()
+                .build();
+
+        // entity_predicate + villager_filter_data on conditional_drop - always offerable
+        createPool("predicate_conditional_drop")
+                .tier(1)
+                    .quest("test")
+                        .name("Predicate: Conditional Drop Filters")
+                        .description("Test - kill a husk wearing a diamond helmet (entity_predicate on mob_drop_filters) to get the Tomb Guard's Helm, then bring it back.")
+                        .task(ConditionalDropTask.builder().questItem(guardHelm).amount(1)
+                                .entityId("minecraft:husk")
+                                .mobEntityPredicate(EntityMatchPredicate.equipment("minecraft:diamond_helmet"))
+                                .build())
+                        .task(bringItemQuestItem(guardHelm, 1))
+                        .reward(experience(150)).weight(100).add()
+                .build();
+
+        // deliver_item extras - each quest has exactly one deliver task (only the first is ever resolved),
+        // and each uses spawn_entity so it stays offerable with no matching target around
+        createPool("predicate_deliver")
+                .tier(1)
+                    .quest("spawn_helper")
+                        .name("Predicate: Spawn Helper")
+                        .description("Test - spawn_entity: an allay is conjured within 120 blocks if none is nearby. Bring it a cake.")
+                        .task(DeliverItemTask.builder().item(Items.CAKE).amount(1)
+                                .targetEntityId("minecraft:allay").spawnEntity(120, null).build())
+                        .reward(experience(150)).weight(100).add()
+                    .quest("spawn_at_y")
+                        .name("Predicate: Spawn At Y")
+                        .description("Test - spawn_entity with spawn_at_y_level: a cow is spawned near y 64. Bring it an apple.")
+                        .task(DeliverItemTask.builder().item(Items.APPLE).amount(1)
+                                .targetEntityId("minecraft:cow").spawnEntity(80, 64).build())
+                        .reward(experience(150)).weight(100).add()
+                    .quest("multi_target")
+                        .name("Predicate: Multiple Targets")
+                        .description("Test - target_count: 3 cows are needed. Cows within 64 blocks are used first, the rest are spawned at different spots. Show each one a hay bale.")
+                        .task(DeliverItemTask.builder().item(Items.HAY_BLOCK).amount(1).targetCount(3)
+                                .targetEntityId("minecraft:cow").spawnEntity(40, null).build())
+                        .reward(experience(150)).weight(100).add()
+                    .quest("fail_on_loss")
+                        .name("Predicate: Fail On Target Loss")
+                        .description("Test - on_target_lost=fail: a cow is spawned; kill it and the quest cancels. Otherwise bring it wheat.")
+                        .task(DeliverItemTask.builder().item(Items.WHEAT).amount(1)
+                                .targetEntityId("minecraft:cow").spawnEntity(60, null)
+                                .onTargetLost(DeliverItemTask.OnTargetLost.FAIL).build())
+                        .reward(experience(150)).weight(100).add()
+                    .quest("villager_farmer")
+                        .name("Predicate: Villager Filter (Farmer)")
+                        .description("Test - villager_filter_data: with a farmer villager within 64 blocks it targets that one; otherwise a plain villager is conjured. Bring it bread.")
+                        .task(DeliverItemTask.builder().item(Items.BREAD).amount(1)
+                                .targetEntityId("minecraft:villager")
+                                .villagerFilter(VillagerFilterData.professions("minecraft:farmer"))
+                                .spawnEntity(60, null).build())
+                        .reward(experience(150)).weight(100).add()
+                    .quest("villager_librarian")
+                        .name("Predicate: Villager Filter (Librarian + Trade Level)")
+                        .description("Test - villager_filter_data with biome_ids + trading_level: targets a plains librarian at trade level 2+, else conjures a plain villager. Bring it bread.")
+                        .task(DeliverItemTask.builder().item(Items.BREAD).amount(1)
+                                .targetEntityId("minecraft:villager")
+                                .villagerFilter(VillagerFilterData.professions("minecraft:librarian")
+                                        .withBiomes("minecraft:plains").withTradingLevel(2))
+                                .spawnEntity(60, null).build())
+                        .reward(experience(150)).weight(100).add()
+                .build();
+
+        createPool("place_structure_test")
+                .tier(1)
+                    .quest("structure")
+                        .name("Place Structure: Ruined Portal")
+                        .description("Test - place_structure: if no ruined portal is within 150 blocks, one is built about that far away. You get a map to it a few seconds after accepting.")
+                        .task(FindStructureTask.ofWithMap("minecraft:ruined_portal").withPlacement(150))
+                        .reward(experience(150)).weight(100).add()
+                    .quest("raw_template")
+                        .name("Place Structure: Raw Template")
+                        .description("Test - place_structure with a plain .nbt template (minecraft:igloo/top has no structure json). It is built about 120 blocks away, the map follows a few seconds after accepting.")
+                        .task(FindStructureTask.ofWithMap("minecraft:igloo/top").withPlacement(120))
+                        .reward(experience(150)).weight(100).add()
+                .build();
+
+        createPool("spawn_while_active_test")
+                .tier(1)
+                    .quest("structure")
+                        .name("Spawn While Active: Tomb Guardians")
+                        .description("Test - spawn_while_active with in_structure: while you are in or near a desert pyramid, up to 4 Tomb Guardians (40 health, diamond sword, golden helmet) appear inside it, one every 4 seconds. They vanish when the task is done or the quest ends.")
+                        .task(EntityKillTask.builder().entityId("minecraft:husk").amount(5)
+                                .inStructure("minecraft:desert_pyramid").providesMap(true)
+                                .spawnWhileActive(80, 4, 24, EntitySpawnTemplate.builder()
+                                        .equipment(EquipmentSlot.HEAD, Items.GOLDEN_HELMET)
+                                        .equipment(EquipmentSlot.MAINHAND, Items.DIAMOND_SWORD)
+                                        .customName("Tomb Guardian")
+                                        .attribute("minecraft:generic.max_health", 40)
+                                        .build())
+                                .build())
+                        .reward(experience(200)).weight(100).add()
+                    .quest("biome")
+                        .name("Spawn While Active: Forest Spiders")
+                        .description("Test - spawn_while_active with in_biome_tag: while you are in a forest, up to 2 spiders appear around you, one every 3 seconds.")
+                        .task(EntityKillTask.builder().entityId("minecraft:spider").amount(4)
+                                .inBiomeTag(BiomeTags.IS_FOREST)
+                                .spawnWhileActive(60, 2)
+                                .build())
+                        .reward(experience(150)).weight(100).add()
+                    .quest("deliver_template")
+                        .name("Spawn While Active: Named Delivery Target")
+                        .description("Test - entity_template on deliver_item's spawn_entity: a cow named Berta with 30 health is spawned. Show her a wheat.")
+                        .task(DeliverItemTask.builder().item(Items.WHEAT).amount(1)
+                                .targetEntityId("minecraft:cow")
+                                .entityPredicate(new EntityMatchPredicate(List.of(), List.of(), List.of(),
+                                        Optional.of("Berta"), Optional.empty()))
+                                .spawnEntity(40, null, EntitySpawnTemplate.builder()
+                                        .customName("Berta")
+                                        .attribute("minecraft:generic.max_health", 30)
+                                        .build())
+                                .build())
+                        .reward(experience(150)).weight(100).add()
                 .build();
     }
 }

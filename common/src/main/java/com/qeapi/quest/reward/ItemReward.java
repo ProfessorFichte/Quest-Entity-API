@@ -5,6 +5,7 @@ import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.qeapi.QuestAPI;
 import com.qeapi.quest.reward.function.ItemFunction;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -61,15 +62,20 @@ public record ItemReward(
 
     @Override
     public Optional<ItemStack> getDisplayItem() {
-        return Optional.of(createItemStack(null));
+        return Optional.of(createItemStack(null, null));
     }
 
-    public ItemStack createItemStack() {
-        return createItemStack(null);
+    @Override
+    public Optional<ItemStack> getDisplayItem(HolderLookup.Provider registries) {
+        return Optional.of(createItemStack(null, registries));
     }
 
     // player may be null for display purposes.
     public ItemStack createItemStack(ServerPlayer player) {
+        return createItemStack(player, player != null ? player.level().registryAccess() : null);
+    }
+
+    public ItemStack createItemStack(ServerPlayer player, HolderLookup.Provider registries) {
         Item item = BuiltInRegistries.ITEM.get(itemId);
         if (item == null) {
             QuestAPI.LOGGER.warn("Item not found for reward: {}", itemId);
@@ -78,11 +84,11 @@ public record ItemReward(
 
         ItemStack stack = new ItemStack(item, amount);
 
-        components.ifPresent(stack::applyComponents); // legacy support
+        components.ifPresent(stack::applyComponents);
 
         for (ItemFunction function : functions) {
             try {
-                stack = function.apply(stack, player);
+                stack = function.apply(stack, player, registries);
             } catch (Exception e) {
                 QuestAPI.LOGGER.warn("Failed to apply function {} to item {}: {}",
                         function.getTypeId(), itemId, e.getMessage());

@@ -57,16 +57,11 @@ public abstract class PlayerInteractMixin {
             return;
         }
 
-        List<Quest> availableQuests = new ArrayList<>();
-        for (QuestPool pool : allPools) {
-            availableQuests.addAll(pool.getAllQuests());
-        }
-
-        if (availableQuests.isEmpty()) {
-            return;
-        }
-
         if (player instanceof ServerPlayer serverPlayer) {
+            List<Quest> availableQuests = com.qeapi.api.QuestEntityAccess.getVisibleQuests(serverPlayer, entity, questComponent, allPools);
+            if (availableQuests.isEmpty()) {
+                return;
+            }
             QuestCommands.openQuestGui(serverPlayer, entity.getId(), questComponent, availableQuests);
             cir.setReturnValue(InteractionResult.SUCCESS);
         }

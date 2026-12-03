@@ -2,9 +2,12 @@ package com.qeapi.client;
 
 import com.qeapi.component.EntityQuestComponent;
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -119,8 +122,14 @@ public final class ClientQuestCache {
         ENTITY_COMPONENTS.clear();
         UUID_TO_ID.clear();
         DELIVERY_TARGET_ITEMS.clear();
+        OVERWORLD_AVAILABLE_TEXT.clear();
+        OVERWORLD_FINISHED_TEXT.clear();
+        OVERWORLD_AVAILABLE_PROGRESS.clear();
+        OVERWORLD_FINISHED_PROGRESS.clear();
     }
 
+    // deliberately leaves the overworld message progress maps alone - an entity going out of and
+    // back into render/sync range shouldn't re-trigger the typewriter, only a fresh client session does
     public static void removeEntity(UUID entityUuid, int entityId) {
         ENTITIES_WITH_QUESTS.remove(entityUuid);
         ENTITIES_WITH_ACTIVE_QUEST.remove(entityUuid);
@@ -130,6 +139,8 @@ public final class ClientQuestCache {
         ENTITY_COMPONENTS.remove(entityId);
         UUID_TO_ID.remove(entityUuid);
         DELIVERY_TARGET_ITEMS.remove(entityUuid);
+        OVERWORLD_AVAILABLE_TEXT.remove(entityUuid);
+        OVERWORLD_FINISHED_TEXT.remove(entityUuid);
     }
 
     // ==================== Delivery Target Marker (deliver_item) ====================
@@ -201,5 +212,69 @@ public final class ClientQuestCache {
 
     public static boolean wasOpenedFromMerchant() {
         return openedFromMerchant;
+    }
+
+    // ==================== Overworld Text ====================
+
+    // fully resolved by the server (see OverworldMessageResolver) - absent means don't render for that kind
+    private static final Map<UUID, Component> OVERWORLD_AVAILABLE_TEXT = new ConcurrentHashMap<>();
+    private static final Map<UUID, Component> OVERWORLD_FINISHED_TEXT = new ConcurrentHashMap<>();
+
+    // startMs: when this entity+kind's typewriter reveal began; fullyShownAtMs: -1 until the reveal
+    // finishes, then the ms timestamp the 15s post-reveal visible window started from
+    public record OverworldMessageProgress(long startMs, long fullyShownAtMs) {}
+
+    private static final Map<UUID, OverworldMessageProgress> OVERWORLD_AVAILABLE_PROGRESS = new ConcurrentHashMap<>();
+    private static final Map<UUID, OverworldMessageProgress> OVERWORLD_FINISHED_PROGRESS = new ConcurrentHashMap<>();
+
+    public static void setOverworldText(UUID entityUuid, Optional<Component> availableText, Optional<Component> finishedText) {
+        if (availableText.isPresent()) {
+            OVERWORLD_AVAILABLE_TEXT.put(entityUuid, availableText.get());
+        } else {
+            OVERWORLD_AVAILABLE_TEXT.remove(entityUuid);
+        }
+        if (finishedText.isPresent()) {
+            OVERWORLD_FINISHED_TEXT.put(entityUuid, finishedText.get());
+        } else {
+            OVERWORLD_FINISHED_TEXT.remove(entityUuid);
+        }
+    }
+
+    public static Component getOverworldAvailableText(UUID entityUuid) {
+        return OVERWORLD_AVAILABLE_TEXT.get(entityUuid);
+    }
+
+    private static final Map<UUID, ResourceLocation> MARKER_TEXTURE_OVERRIDES = new ConcurrentHashMap<>();
+
+    public static void setMarkerTextureOverride(UUID entityUuid, Optional<ResourceLocation> textureOverride) {
+        if (textureOverride.isPresent()) {
+            MARKER_TEXTURE_OVERRIDES.put(entityUuid, textureOverride.get());
+        } else {
+            MARKER_TEXTURE_OVERRIDES.remove(entityUuid);
+        }
+    }
+
+    public static Optional<ResourceLocation> getMarkerTextureOverride(UUID entityUuid) {
+        return Optional.ofNullable(MARKER_TEXTURE_OVERRIDES.get(entityUuid));
+    }
+
+    public static Component getOverworldFinishedText(UUID entityUuid) {
+        return OVERWORLD_FINISHED_TEXT.get(entityUuid);
+    }
+
+    public static OverworldMessageProgress getOverworldAvailableProgress(UUID entityUuid) {
+        return OVERWORLD_AVAILABLE_PROGRESS.get(entityUuid);
+    }
+
+    public static void setOverworldAvailableProgress(UUID entityUuid, OverworldMessageProgress progress) {
+        OVERWORLD_AVAILABLE_PROGRESS.put(entityUuid, progress);
+    }
+
+    public static OverworldMessageProgress getOverworldFinishedProgress(UUID entityUuid) {
+        return OVERWORLD_FINISHED_PROGRESS.get(entityUuid);
+    }
+
+    public static void setOverworldFinishedProgress(UUID entityUuid, OverworldMessageProgress progress) {
+        OVERWORLD_FINISHED_PROGRESS.put(entityUuid, progress);
     }
 }

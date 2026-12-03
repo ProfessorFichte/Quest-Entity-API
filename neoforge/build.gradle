@@ -43,8 +43,7 @@ dependencies {
     modImplementation "me.shedaniel.cloth:cloth-config-neoforge:$rootProject.cloth_config_version"
     modLocalRuntime "dev.kosmx.player-anim:player-animation-lib-forge:$rootProject.player_anim_version"
     modLocalRuntime "maven.modrinth:tiny-config:$rootProject.tiny_config_version-neoforge"
-    modLocalRuntime "org.sinytra.forgified-fabric-api:forgified-fabric-api:$rootProject.forgified_fabric_api_version"
-    modLocalRuntime files(rootProject.file("libs/dungeon_difficulty-neoforge-3.6.10+1.21.1.jar"))
+    modLocalRuntime "maven.modrinth:dungeon-difficulty:$rootProject.dungeon_difficulty_version-neoforge"
 }
 
 processResources {
@@ -62,4 +61,15 @@ shadowJar {
 
 remapJar {
     inputFile.set shadowJar.archiveFile
+}
+
+// keeps neoforge/run/mods stocked with the latest content-pack jars whenever you launch the dev
+// client/server, so new pack content shows up without a manual copy step
+afterEvaluate {
+    tasks.named('runClient') {
+        dependsOn ':packs:villager_quests_neoforge:copyToRunMods', ':packs:rpg_series_quests_neoforge:copyToRunMods'
+    }
+    tasks.named('runServer') {
+        dependsOn ':packs:villager_quests_neoforge:copyToRunMods', ':packs:rpg_series_quests_neoforge:copyToRunMods'
+    }
 }

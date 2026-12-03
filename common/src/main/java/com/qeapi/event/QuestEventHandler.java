@@ -4,7 +4,7 @@ import com.qeapi.QuestAPI;
 import com.qeapi.api.QuestEntityAccess;
 import com.qeapi.component.EntityQuestComponent;
 import com.qeapi.component.PlayerQuestData;
-import com.qeapi.config.QuestAPIConfig;
+import com.qeapi.config.QuestAPIFunctionalConfig;
 import com.qeapi.data.QuestManager;
 import com.qeapi.quest.Quest;
 import com.qeapi.quest.QuestProgress;
@@ -28,6 +28,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.projectile.FireworkRocketEntity;
+import net.minecraft.world.entity.projectile.FishingHook;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -63,9 +64,9 @@ public final class QuestEventHandler {
     // setVillagerXp is a plain field setter - the level-up check is private and normally only runs off a deferred 40-tick trade timer, so VillagerXpAccessor replicates it here to apply immediately
     public static void grantVillagerTradeXp(Entity entity, int tier) {
         if (!(entity instanceof Villager villager)) return;
-        if (!QuestAPIConfig.get().villager_trade_xp_enabled) return;
+        if (!QuestAPIFunctionalConfig.get().villager_trade_xp_enabled) return;
 
-        int xpAmount = tier * QuestAPIConfig.get().villager_trade_xp_per_tier;
+        int xpAmount = tier * QuestAPIFunctionalConfig.get().villager_trade_xp_per_tier;
         villager.setVillagerXp(villager.getVillagerXp() + xpAmount);
 
         VillagerXpAccessor accessor = (VillagerXpAccessor) villager;
@@ -80,17 +81,17 @@ public final class QuestEventHandler {
     // resolved via a raw variable-range SoundEvent, not a registry lookup, so a resource-pack-only sound with no Java registration still works
     // priority lowest to highest: config default -> EntityQuestAssignment override -> the quest's own override; component may be null
     public static void playAcceptSound(ServerPlayer player, Quest quest, EntityQuestComponent component) {
-        ResourceLocation configDefault = ResourceLocation.parse(QuestAPIConfig.get().accept_quest_sound);
+        ResourceLocation configDefault = ResourceLocation.parse(QuestAPIFunctionalConfig.get().accept_quest_sound);
         Optional<ResourceLocation> assignmentOverride = component != null ? component.acceptQuestSoundOverride() : Optional.empty();
         playQuestSound(player, quest.acceptQuestSoundOverride().or(() -> assignmentOverride).orElse(configDefault));
     }
 
     public static void playClaimEffects(ServerPlayer player, Quest quest, EntityQuestComponent component) {
-        ResourceLocation configDefault = ResourceLocation.parse(QuestAPIConfig.get().finish_quest_sound);
+        ResourceLocation configDefault = ResourceLocation.parse(QuestAPIFunctionalConfig.get().finish_quest_sound);
         Optional<ResourceLocation> assignmentOverride = component != null ? component.finishQuestSoundOverride() : Optional.empty();
         playQuestSound(player, quest.finishQuestSoundOverride().or(() -> assignmentOverride).orElse(configDefault));
 
-        if (QuestAPIConfig.get().finish_quest_fireworks_enabled) {
+        if (QuestAPIFunctionalConfig.get().finish_quest_fireworks_enabled) {
             spawnClaimFirework(player);
         }
     }
@@ -135,6 +136,7 @@ public final class QuestEventHandler {
             int maxDistance = com.qeapi.util.StructureDistanceUtil.DEFAULT_MAX_DISTANCE;
 
             if (task instanceof FindStructureTask findTask) {
+                if (findTask.placesStructure()) continue;
                 structureId = findTask.structureId();
                 providesMap = findTask.providesMap();
                 maxDistance = findTask.filters().maxDistance();
@@ -170,51 +172,175 @@ public final class QuestEventHandler {
     // same 64-block radius entity_kill's nearby-quest-entity scan uses
     private static final double DELIVERY_TARGET_SEARCH_RADIUS = 64.0;
 
-    // resolves to the nearest match and commits to it for the quest's lifetime; only the first deliver_item task in a quest gets resolved
-    public static void resolveDeliveryTargetIfNeeded(ServerPlayer player, Entity giver, Quest quest) {
-        if (!(giver.level() instanceof ServerLevel level)) return;
+    // resolves to the nearest matches (target_count of them) and commits to them for the quest's lifetime; only the first deliver_item task in a quest gets resolved.
+    // Returns false when the quest has a deliver_item task but no target exists and none can be spawned, so the caller can refuse the quest.
+    public static boolean resolveDeliveryTargetIfNeeded(ServerPlayer player, Entity giver, Quest quest) {
+        if (!(giver.level() instanceof ServerLevel level)) return true;
 
         for (QuestTask task : quest.tasks()) {
             if (!(task instanceof DeliverItemTask deliverTask)) continue;
-
-            AABB searchBox = AABB.ofSize(giver.position(),
-                    DELIVERY_TARGET_SEARCH_RADIUS * 2, DELIVERY_TARGET_SEARCH_RADIUS * 2, DELIVERY_TARGET_SEARCH_RADIUS * 2);
-            Entity nearest = null;
-            double nearestDistSq = Double.MAX_VALUE;
-            for (Entity candidate : level.getEntities(giver, searchBox, deliverTask::matchesTargetSelector)) {
-                double distSq = candidate.position().distanceToSqr(giver.position());
-                if (distSq < nearestDistSq) {
-                    nearestDistSq = distSq;
-                    nearest = candidate;
-                }
+            int resolved = 0;
+            while (resolved < deliverTask.targetCount()
+                    && resolveAndRecordDeliveryTarget(player, giver, level, deliverTask, quest.id())) {
+                resolved++;
             }
-
-            if (nearest == null) {
-                QuestAPI.LOGGER.warn("No deliver_item target found near {} for quest {}", giver.getUUID(), quest.id());
-                return;
-            }
-
-            PlayerQuestData playerData = QuestEntityAccess.getPlayerData(player);
-            playerData.recordDeliveryTarget(giver.getUUID(), nearest.getUUID());
-            QuestEntityAccess.setPlayerData(player, playerData);
-
-            // protect it the same way accepting a quest protects the giver, or a mid-quest despawn strands the player
-            if (nearest instanceof net.minecraft.world.entity.Mob mob) {
-                mob.setPersistenceRequired();
-            }
-
-            QuestAPI.LOGGER.debug("Resolved deliver_item target {} for player {} on quest {}",
-                    nearest.getUUID(), player.getName().getString(), quest.id());
-            return;
+            return resolved > 0 || deliverTask.spawnEntity().isPresent();
         }
+        return true;
+    }
+
+    // adds one more target, never one this quest already has or already got its delivery
+    private static boolean resolveAndRecordDeliveryTarget(ServerPlayer player, Entity giver, ServerLevel level,
+                                                          DeliverItemTask deliverTask, ResourceLocation questId) {
+        PlayerQuestData playerData = QuestEntityAccess.getPlayerData(player);
+        UUID giverUuid = giver.getUUID();
+
+        Entity target = findNearestDeliveryTarget(giver, level, deliverTask, playerData);
+        if (target == null && deliverTask.spawnEntity().map(DeliverItemTask.SpawnEntityHelper::nearQuest).orElse(false)) {
+            target = spawnDeliveryTarget(giver, level, deliverTask);
+        }
+
+        if (target == null) {
+            QuestAPI.LOGGER.warn("No deliver_item target found near {} for quest {}", giverUuid, questId);
+            return false;
+        }
+
+        playerData.addDeliveryTarget(giverUuid, target.getUUID());
+        QuestEntityAccess.setPlayerData(player, playerData);
+
+        // protect it the same way accepting a quest protects the giver, or a mid-quest despawn strands the player
+        if (target instanceof net.minecraft.world.entity.Mob mob) {
+            mob.setPersistenceRequired();
+        }
+
+        QuestAPI.LOGGER.debug("Resolved deliver_item target {} for player {} on quest {}",
+                target.getUUID(), player.getName().getString(), questId);
+        return true;
+    }
+
+    private static Entity findNearestDeliveryTarget(Entity giver, ServerLevel level, DeliverItemTask deliverTask,
+                                                    PlayerQuestData playerData) {
+        AABB searchBox = AABB.ofSize(giver.position(),
+                DELIVERY_TARGET_SEARCH_RADIUS * 2, DELIVERY_TARGET_SEARCH_RADIUS * 2, DELIVERY_TARGET_SEARCH_RADIUS * 2);
+        UUID giverUuid = giver.getUUID();
+        Entity nearest = null;
+        double nearestDistSq = Double.MAX_VALUE;
+        for (Entity candidate : level.getEntities(giver, searchBox, c -> isLiveDeliveryCandidate(c)
+                && !playerData.isDeliveryTargetKnown(giverUuid, c.getUUID()) && deliverTask.matchesTargetSelector(c))) {
+            double distSq = candidate.position().distanceToSqr(giver.position());
+            if (distSq < nearestDistSq) {
+                nearestDistSq = distSq;
+                nearest = candidate;
+            }
+        }
+        return nearest;
+    }
+
+    // a target dying right now is still in getEntities() until it's removed next tick - don't re-pick a corpse
+    private static boolean isLiveDeliveryCandidate(Entity candidate) {
+        return candidate.isAlive() && !(candidate instanceof LivingEntity le && le.isDeadOrDying());
+    }
+
+    private static Entity spawnDeliveryTarget(Entity giver, ServerLevel level, DeliverItemTask deliverTask) {
+        DeliverItemTask.SpawnEntityHelper helper = deliverTask.spawnEntity().orElseThrow();
+        net.minecraft.world.entity.EntityType<?> type = pickSpawnType(deliverTask, level.random);
+        if (type == null) {
+            QuestAPI.LOGGER.warn("deliver_item spawn helper: no spawnable entity type in the target list for quest at {}", giver.getUUID());
+            return null;
+        }
+
+        BlockPos spot = com.qeapi.util.SafeSpawnUtil.findSafeSpawn(
+                level, giver.blockPosition(), helper.blockDistance(), helper.yLevel(), level.random)
+                .orElseGet(() -> {
+                    QuestAPI.LOGGER.debug("deliver_item spawn helper found no safe spot near {} - falling back to the giver's position", giver.getUUID());
+                    return giver.blockPosition();
+                });
+
+        Entity spawned = type.spawn(level, spot, net.minecraft.world.entity.MobSpawnType.EVENT);
+        if (spawned == null) return null;
+        helper.entityTemplate().apply(spawned);
+        if (spawned instanceof net.minecraft.world.entity.Mob mob) {
+            mob.setPersistenceRequired();
+        }
+        return spawned;
+    }
+
+    private static net.minecraft.world.entity.EntityType<?> pickSpawnType(DeliverItemTask deliverTask, RandomSource random) {
+        if (!deliverTask.targetEntityIds().isEmpty()) {
+            ResourceLocation id = deliverTask.targetEntityIds().get(random.nextInt(deliverTask.targetEntityIds().size()));
+            return BuiltInRegistries.ENTITY_TYPE.getOptional(id).orElse(null);
+        }
+        for (var tag : deliverTask.targetEntityTags()) {
+            var entries = BuiltInRegistries.ENTITY_TYPE.getTag(tag).orElse(null);
+            if (entries != null && entries.size() > 0) {
+                return entries.get(random.nextInt(entries.size())).value();
+            }
+        }
+        return null;
     }
 
     // gates a deliver quest from being offered when there's nothing nearby to deliver to
     public static boolean hasDeliveryTargetNearby(Entity giver, DeliverItemTask deliverTask) {
+        if (deliverTask.spawnEntity().map(DeliverItemTask.SpawnEntityHelper::nearQuest).orElse(false)) {
+            return true;
+        }
         if (!(giver.level() instanceof ServerLevel level)) return false;
         AABB searchBox = AABB.ofSize(giver.position(),
                 DELIVERY_TARGET_SEARCH_RADIUS * 2, DELIVERY_TARGET_SEARCH_RADIUS * 2, DELIVERY_TARGET_SEARCH_RADIUS * 2);
-        return !level.getEntities(giver, searchBox, deliverTask::matchesTargetSelector).isEmpty();
+        return level.getEntities(giver, searchBox, deliverTask::matchesTargetSelector).size() >= deliverTask.targetCount();
+    }
+
+    // called from each platform's entity-death hook, so this runs on every mob death - keep the common case free.
+    // a resolved delivery target is always setPersistenceRequired(), which a naturally-spawned mob-farm death never is
+    public static void onDeliveryTargetDied(LivingEntity dead) {
+        if (!(dead instanceof net.minecraft.world.entity.Mob mob) || !mob.isPersistenceRequired()) return;
+        if (!(dead.level() instanceof ServerLevel level)) return;
+
+        UUID deadUuid = dead.getUUID();
+        for (ServerPlayer player : level.getServer().getPlayerList().getPlayers()) {
+            PlayerQuestData playerData = QuestEntityAccess.getPlayerData(player);
+            if (!playerData.hasDeliveryTargetValue(deadUuid)) continue;
+
+            for (UUID giverUuid : playerData.giversWaitingOn(deadUuid)) {
+                handleDeliveryTargetLost(player, giverUuid, deadUuid, level);
+            }
+        }
+    }
+
+    private static void handleDeliveryTargetLost(ServerPlayer player, UUID giverUuid, UUID lostTargetUuid, ServerLevel level) {
+        PlayerQuestData playerData = QuestEntityAccess.getPlayerData(player);
+        playerData.removeDeliveryTarget(giverUuid, lostTargetUuid);
+        QuestEntityAccess.setPlayerData(player, playerData);
+
+        QuestProgress progress = playerData.getAllProgress().get(giverUuid);
+        if (progress == null) return;
+
+        Optional<Quest> questOpt = QuestManager.getQuest(progress.getQuestId());
+        if (questOpt.isEmpty()) return;
+        Quest quest = questOpt.get();
+
+        DeliverItemTask deliverTask = quest.tasks().stream()
+                .filter(DeliverItemTask.class::isInstance).map(DeliverItemTask.class::cast)
+                .findFirst().orElse(null);
+        if (deliverTask == null) return;
+
+        boolean reResolved = false;
+        if (deliverTask.onTargetLost() == DeliverItemTask.OnTargetLost.RESOLVE_NEXT
+                && level.getEntity(giverUuid) instanceof Entity giver) {
+            reResolved = resolveAndRecordDeliveryTarget(player, giver, level, deliverTask, quest.id());
+        }
+
+        if (!reResolved) {
+            Entity giver = level.getEntity(giverUuid);
+            if (giver == null || !QuestEntityAccess.dismissQuest(player, giver)) {
+                playerData = QuestEntityAccess.getPlayerData(player);
+                playerData.clearEntityProgress(giverUuid);
+                QuestEntityAccess.setPlayerData(player, playerData);
+            }
+            player.sendSystemMessage(net.minecraft.network.chat.Component
+                    .translatable("message.quest_api.delivery_target_lost")
+                    .withStyle(net.minecraft.ChatFormatting.RED));
+        }
     }
 
     // returns true if a delivery happened, so callers can decide whether to consume/cancel the interaction
@@ -225,8 +351,7 @@ public final class QuestEventHandler {
 
         for (Map.Entry<UUID, QuestProgress> entry : new HashMap<>(playerData.getAllProgress()).entrySet()) {
             UUID giverUuid = entry.getKey();
-            Optional<UUID> resolvedTarget = playerData.getDeliveryTarget(giverUuid);
-            if (resolvedTarget.isEmpty() || !resolvedTarget.get().equals(targetUuid)) continue;
+            if (!playerData.getPendingDeliveryTargets(giverUuid).contains(targetUuid)) continue;
 
             QuestProgress progress = entry.getValue();
             Optional<Quest> questOpt = QuestManager.getQuest(progress.getQuestId());
@@ -236,13 +361,14 @@ public final class QuestEventHandler {
             for (int i = 0; i < quest.tasks().size(); i++) {
                 QuestTask task = quest.tasks().get(i);
                 if (!(task instanceof DeliverItemTask deliverTask)) continue;
-                if (progress.getTaskProgress(i) >= deliverTask.amount()) continue;
+                if (progress.getTaskProgress(i) >= deliverTask.getTargetAmount()) continue;
                 if (!quest.isTaskUnlocked(progress, i)) continue;
 
                 int have = deliverTask.countMatchingItems(player.getInventory().items);
                 if (have < deliverTask.amount()) continue;
 
-                progress.setTaskProgress(i, deliverTask.amount());
+                progress.setTaskProgress(i, Math.min(deliverTask.getTargetAmount(), progress.getTaskProgress(i) + deliverTask.amount()));
+                playerData.markDelivered(giverUuid, targetUuid);
                 delivered = true;
 
                 QuestEntityAccess.setPlayerData(player, playerData);
@@ -442,7 +568,7 @@ public static void onPlayerMove(ServerPlayer player, Vec3 from, Vec3 to, double 
         }
     }
 
-    public static void onBlockMined(ServerPlayer player, BlockState minedState) {
+    public static void onBlockMined(ServerPlayer player, BlockState minedState, BlockPos pos) {
         PlayerQuestData playerData = QuestEntityAccess.getPlayerData(player);
 
         for (Map.Entry<UUID, QuestProgress> entry : playerData.getAllProgress().entrySet()) {
@@ -468,7 +594,7 @@ public static void onPlayerMove(ServerPlayer player, Vec3 from, Vec3 to, double 
                                 progress.getTaskProgress(i), mineTask.amount());
                     }
                 } else if (task instanceof HarvestCropsTask harvestTask) {
-                    if (harvestTask.matches(minedState) && quest.isTaskUnlocked(progress, i)) {
+                    if (harvestTask.matches(minedState, player.serverLevel(), pos) && quest.isTaskUnlocked(progress, i)) {
                         progress.incrementTaskProgress(i);
                         updated = true;
 
@@ -489,8 +615,10 @@ public static void onPlayerMove(ServerPlayer player, Vec3 from, Vec3 to, double 
         }
     }
 
-    public static void onFishCaught(ServerPlayer player, Collection<ItemStack> caughtItems) {
+    public static void onFishCaught(ServerPlayer player, Collection<ItemStack> caughtItems, FishingHook hookEntity) {
         if (caughtItems.isEmpty()) return;
+        if (!(hookEntity.level() instanceof ServerLevel level)) return;
+        BlockPos bobberPos = hookEntity.blockPosition();
 
         PlayerQuestData playerData = QuestEntityAccess.getPlayerData(player);
 
@@ -508,7 +636,7 @@ public static void onPlayerMove(ServerPlayer player, Vec3 from, Vec3 to, double 
                 QuestTask task = quest.tasks().get(i);
                 if (task instanceof FishingTask fishingTask) {
                     for (ItemStack caught : caughtItems) {
-                        if (fishingTask.matches(caught) && quest.isTaskUnlocked(progress, i)) {
+                        if (fishingTask.matches(caught, level, bobberPos) && quest.isTaskUnlocked(progress, i)) {
                             progress.incrementTaskProgress(i);
                             updated = true;
 
@@ -687,7 +815,7 @@ public static void onPlayerMove(ServerPlayer player, Vec3 from, Vec3 to, double 
     }
 
     // Spell Engine integration - fires for every bind, and also progresses SpellPoolCompleteTask when this bind completed the pool
-    public static void onSpellBound(ServerPlayer player, ResourceLocation spellPoolId, boolean isComplete) {
+    public static void onSpellBound(ServerPlayer player, ResourceLocation spellId, ResourceLocation spellPoolId, boolean isComplete) {
         PlayerQuestData playerData = QuestEntityAccess.getPlayerData(player);
 
         for (Map.Entry<UUID, QuestProgress> entry : playerData.getAllProgress().entrySet()) {
@@ -703,7 +831,7 @@ public static void onPlayerMove(ServerPlayer player, Vec3 from, Vec3 to, double 
             for (int i = 0; i < quest.tasks().size(); i++) {
                 QuestTask task = quest.tasks().get(i);
                 if (task instanceof SpellBindTask spellBindTask) {
-                    if (spellBindTask.matches(spellPoolId) && quest.isTaskUnlocked(progress, i)) {
+                    if (spellBindTask.matches(spellId, spellPoolId) && quest.isTaskUnlocked(progress, i)) {
                         progress.incrementTaskProgress(i);
                         updated = true;
 
@@ -769,6 +897,21 @@ public static void onPlayerMove(ServerPlayer player, Vec3 from, Vec3 to, double 
         }
     }
 
+    public static void completeFindStructureTask(ServerPlayer player, UUID giverUuid, int taskIndex) {
+        PlayerQuestData playerData = QuestEntityAccess.getPlayerData(player);
+        QuestProgress progress = playerData.getAllProgress().get(giverUuid);
+        if (progress == null) return;
+
+        Optional<Quest> questOpt = QuestManager.getQuest(progress.getQuestId());
+        if (questOpt.isEmpty()) return;
+
+        progress.setTaskProgress(taskIndex, 1);
+        QuestEntityAccess.setPlayerData(player, playerData);
+        updateEntityComponent(player, giverUuid, progress);
+        syncProgressToClient(player, giverUuid, progress);
+        checkQuestCompletion(player, giverUuid, questOpt.get(), progress);
+    }
+
     public static void onStructureEntered(ServerPlayer player, ResourceLocation structureId) {
         PlayerQuestData playerData = QuestEntityAccess.getPlayerData(player);
 
@@ -826,7 +969,7 @@ public static void onPlayerMove(ServerPlayer player, Vec3 from, Vec3 to, double 
 
             for (int i = 0; i < quest.tasks().size(); i++) {
                 QuestTask task = quest.tasks().get(i);
-                if (task instanceof ApplyStatusEffectTask effectTask && effectTask.matches(instance, isSelf)
+                if (task instanceof ApplyStatusEffectTask effectTask && effectTask.matches(instance, isSelf, player, target.level())
                         && quest.isTaskUnlocked(progress, i)) {
                     progress.incrementTaskProgress(i);
                     updated = true;
@@ -910,8 +1053,8 @@ public static void onPlayerMove(ServerPlayer player, Vec3 from, Vec3 to, double 
         long currentTick = level.getGameTime();
         AABB searchBox = AABB.ofSize(healed.position(),
                 HEAL_ATTRIBUTION_RANGE * 2, HEAL_ATTRIBUTION_RANGE * 2, HEAL_ATTRIBUTION_RANGE * 2);
-        for (ServerPlayer candidate : level.getEntitiesOfClass(ServerPlayer.class, searchBox)) {
-            if (candidate == healed) continue; // self-healing already credited unconditionally above
+        for (ServerPlayer candidate : level.players()) {
+            if (candidate == healed || !searchBox.intersects(candidate.getBoundingBox())) continue; // self-healing already credited unconditionally above
             Optional<ResourceLocation> recentSpell = SpellEngineCompat.recentCastSpellId(candidate.getUUID(), currentTick);
             if (recentSpell.isEmpty()) continue;
             creditHealingAmount(candidate, healed, amount, false, recentSpell, level);
@@ -1013,7 +1156,7 @@ public static void onPlayerMove(ServerPlayer player, Vec3 from, Vec3 to, double 
                         net.minecraft.network.chat.Component.translatable("message.quest_api.quest_cancelled")
                 );
 
-                QuestAPI.LOGGER.info("Quest cancelled for player {} (entity {} removed)",
+                QuestAPI.LOGGER.debug("Quest cancelled for player {} (entity {} removed)",
                         player.getName().getString(), entityUuid);
             }
         }
@@ -1073,6 +1216,7 @@ public static void onPlayerMove(ServerPlayer player, Vec3 from, Vec3 to, double 
     public static void onTrialSpawnerComplete(ServerLevel level, net.minecraft.core.BlockPos pos, boolean isOminous) {
         String key = level.dimension().location() + "@" + pos;
         long now = level.getGameTime();
+        lastTrialSpawnerCredit.values().removeIf(tick -> now - tick >= TRIAL_SPAWNER_CREDIT_WINDOW_TICKS);
         Long last = lastTrialSpawnerCredit.get(key);
         if (last != null && now - last < TRIAL_SPAWNER_CREDIT_WINDOW_TICKS) {
             return;
@@ -1133,27 +1277,32 @@ public static void onPlayerMove(ServerPlayer player, Vec3 from, Vec3 to, double 
         }
     }
 
-    // nearby search first (cheap, covers most calls), falling back to every loaded entity for one that wandered off; null if unloaded
+    // null if the entity is unloaded
     private static Entity resolveQuestEntity(ServerPlayer player, UUID entityUuid) {
-        ServerLevel level = player.serverLevel();
-
-        AABB searchBox = player.getBoundingBox().inflate(128.0);
-        List<Entity> entities = level.getEntities(player, searchBox, entity ->
-                entity.getUUID().equals(entityUuid)
-        );
-        if (!entities.isEmpty()) {
-            return entities.get(0);
-        }
-
-        for (Entity e : level.getAllEntities()) {
-            if (e.getUUID().equals(entityUuid)) {
-                return e;
-            }
-        }
-        return null;
+        return player.serverLevel().getEntity(entityUuid);
     }
 
-    // set once at platform init, same pattern as progressSyncHandler/deliveryClearedHandler
+    public static boolean isInGiverRange(ServerPlayer player, Entity giver) {
+        double range = com.qeapi.config.QuestAPIFunctionalConfig.get().interaction_range;
+        return player.level() == giver.level() && player.distanceToSqr(giver) <= range * range;
+    }
+
+    // same order check as the quest list: with follow_quest_order every lower tier of the pool needs one completed quest
+    public static boolean isTierLocked(List<com.qeapi.quest.QuestPool> pools, Quest quest, Set<ResourceLocation> completedQuests) {
+        if (!quest.followQuestOrder() || quest.tier() <= 1) return false;
+        for (com.qeapi.quest.QuestPool pool : pools) {
+            if (pool.getQuestsForTier(quest.tier()).stream().noneMatch(q -> q.id().equals(quest.id()))) continue;
+            for (int lowerTier = 1; lowerTier < quest.tier(); lowerTier++) {
+                List<Quest> lowerTierQuests = pool.getQuestsForTier(lowerTier);
+                if (!lowerTierQuests.isEmpty() && lowerTierQuests.stream().noneMatch(q -> completedQuests.contains(q.id()))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // set once at platform init
     private static BiConsumer<ServerPlayer, net.minecraft.network.chat.Component> hudMessageHandler;
 
     public static void setHudMessageHandler(BiConsumer<ServerPlayer, net.minecraft.network.chat.Component> handler) {
@@ -1169,7 +1318,7 @@ public static void onPlayerMove(ServerPlayer player, Vec3 from, Vec3 to, double 
     public static void updateEntityComponent(ServerPlayer player, UUID entityUuid, QuestProgress progress) {
         Entity questEntity = resolveQuestEntity(player, entityUuid);
         if (questEntity == null) {
-            QuestAPI.LOGGER.warn("Quest entity {} not found for progress update - entity may be unloaded", entityUuid);
+            QuestAPI.LOGGER.debug("Quest entity {} not found for progress update - entity may be unloaded", entityUuid);
             return;
         }
 

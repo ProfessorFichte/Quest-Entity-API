@@ -6,6 +6,7 @@ import net.levelz.level.LevelManager;
 import net.levelz.level.Skill;
 import net.levelz.util.LevelHelper;
 import net.levelz.util.PacketHelper;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
@@ -35,6 +36,11 @@ public final class LevelZCompat {
         return LevelManager.SKILLS.values().stream()
                 .filter(skill -> skill.getKey().equals(skillKey))
                 .findFirst();
+    }
+
+    // for task/reward display text instead of the raw skill key; empty if the key is unknown
+    public static Optional<Component> getSkillDisplayName(String skillKey) {
+        return findSkill(skillKey).map(Skill::getText);
     }
 
     public static int getSkillLevel(Player player, String skillKey) {

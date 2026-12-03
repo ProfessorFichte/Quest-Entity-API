@@ -1,0 +1,24 @@
+{
+  "id": "quest_api:predicate_deliver/multi_target",
+  "rewards": [
+    {
+      "amount": 150,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "item_id": "minecraft:hay_block",
+      "spawn_entity": {
+        "spawn_entity_block_distance": 40,
+        "spawn_entity_near_quest": true
+      },
+      "target_count": 3,
+      "target_entity_ids": [
+        "minecraft:cow"
+      ],
+      "task": "quest_api:deliver_item"
+    }
+  ],
+  "tier": 1
+}

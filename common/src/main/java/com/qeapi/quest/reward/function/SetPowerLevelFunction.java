@@ -18,7 +18,7 @@ public record SetPowerLevelFunction(int level) implements ItemFunction {
     );
 
     @Override
-    public ItemStack apply(ItemStack stack, ServerPlayer player) {
+    public ItemStack apply(ItemStack stack, ServerPlayer player, net.minecraft.core.HolderLookup.Provider registries) {
         if (!DungeonDifficultyCompat.isLoaded()) {
             QuestAPI.LOGGER.warn("[SetPowerLevelFunction] Dungeon Difficulty isn't loaded - skipping power level {}", level);
             return stack;

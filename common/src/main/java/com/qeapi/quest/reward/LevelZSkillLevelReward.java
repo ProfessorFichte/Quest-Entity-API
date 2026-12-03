@@ -48,7 +48,10 @@ public record LevelZSkillLevelReward(
 
     @Override
     public Component getDisplayText() {
-        return Component.translatable("reward.quest_api.levelz_skill_level", levels, skillId);
+        String displayName = LevelZCompat.isLoaded()
+                ? LevelZCompat.getSkillDisplayName(skillId).map(Component::getString).orElse(skillId)
+                : skillId;
+        return Component.translatable("reward.quest_api.levelz_skill_level", levels, displayName);
     }
 
     @Override

@@ -1,13 +1,15 @@
 package com.qeapi.neoforge.client;
 
 import com.qeapi.QuestAPI;
+import com.qeapi.block.QuestBlockEntities;
 import com.qeapi.client.ClientHudMessageState;
 import com.qeapi.client.ClientQuestCache;
 import com.qeapi.client.QuestKeybinds;
+import com.qeapi.client.render.QuestBlockEntityRenderer;
 import com.qeapi.client.render.QuestHudMessageRenderer;
 import com.qeapi.network.ClientPacketSender;
 import com.qeapi.network.packet.AcceptQuestPacket;
-import com.qeapi.network.packet.ActiveQuestsPacket;
+import com.qeapi.network.packet.JournalPacket;
 import com.qeapi.network.packet.CancelQuestLinePacket;
 import com.qeapi.network.packet.ChooseQuestLinePacket;
 import com.qeapi.network.packet.ClaimQuestLineRootPacket;
@@ -16,12 +18,12 @@ import com.qeapi.network.packet.DismissQuestLineRootPacket;
 import com.qeapi.network.packet.DismissQuestPacket;
 import com.qeapi.network.packet.OpenQuestMenuPacket;
 import com.qeapi.network.packet.QuestProgressPacket;
-import com.qeapi.network.packet.RequestActiveQuestsPacket;
+import com.qeapi.network.packet.RequestJournalPacket;
 import com.qeapi.network.packet.RequestMerchantMenuPacket;
 import com.qeapi.network.packet.RequestQuestMenuPacket;
 import com.qeapi.network.packet.SyncEntityQuestsPacket;
 import com.qeapi.network.packet.SyncDeliveryTargetPacket;
-import com.qeapi.config.QuestAPIConfig;
+import com.qeapi.config.QuestAPIVisualConfig;
 import me.shedaniel.autoconfig.AutoConfig;
 import net.minecraft.client.Minecraft;
 import net.neoforged.api.distmarker.Dist;
@@ -30,6 +32,7 @@ import net.neoforged.fml.ModLoadingContext;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
@@ -37,13 +40,12 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
-// Mirrors fabric.client.QuestAPIFabricClient. Only ever constructed on the client physical side (@Mod(dist = Dist.CLIENT)),
-// so this class and everything it references can safely touch Minecraft client classes without crashing a dedicated server.
+// Only constructed on the physical client, so client classes are safe to use here.
 @Mod(value = QuestAPI.MOD_ID, dist = Dist.CLIENT)
 public final class QuestAPINeoForgeClient {
 
     public QuestAPINeoForgeClient(IEventBus modEventBus) {
-        QuestAPI.LOGGER.info("Initializing NeoForge client for Quest API");
+        QuestAPI.LOGGER.debug("Initializing NeoForge client for Quest API");
 
         ClientPacketSender.setInstance(new ClientPacketSender.PacketSender() {
             @Override
@@ -73,8 +75,23 @@ public final class QuestAPINeoForgeClient {
             }
 
             @Override
-            public void sendRequestActiveQuests() {
-                PacketDistributor.sendToServer(new RequestActiveQuestsPacket());
+            public void sendRequestJournal() {
+                PacketDistributor.sendToServer(new RequestJournalPacket());
+            }
+
+            @Override
+            public void sendDismissJournalQuest(java.util.UUID entityUuid, net.minecraft.resources.ResourceLocation dimension) {
+                PacketDistributor.sendToServer(new com.qeapi.network.packet.DismissJournalQuestPacket(entityUuid, dimension));
+            }
+
+            @Override
+            public void sendToggleFavoriteQuest(java.util.UUID entityUuid, net.minecraft.resources.ResourceLocation questId) {
+                PacketDistributor.sendToServer(new com.qeapi.network.packet.ToggleFavoriteQuestPacket(entityUuid, questId));
+            }
+
+            @Override
+            public void sendTeleportToJournalGiver(java.util.UUID entityUuid, net.minecraft.resources.ResourceLocation dimension) {
+                PacketDistributor.sendToServer(new com.qeapi.network.packet.TeleportToJournalGiverPacket(entityUuid, dimension));
             }
 
             @Override
@@ -98,11 +115,19 @@ public final class QuestAPINeoForgeClient {
             }
         });
 
-        modEventBus.addListener(this::registerPayloadHandlers);
+        com.qeapi.neoforge.network.NeoForgeClientBridge.setHandler(new com.qeapi.neoforge.network.NeoForgeClientBridge.Handler() {
+            @Override public void openQuestMenu(OpenQuestMenuPacket packet) { handleOpenQuestMenu(packet); }
+            @Override public void questProgress(QuestProgressPacket packet) { handleQuestProgress(packet); }
+            @Override public void syncEntityQuests(SyncEntityQuestsPacket packet) { handleSyncEntityQuests(packet); }
+            @Override public void syncDeliveryTarget(SyncDeliveryTargetPacket packet) { handleSyncDeliveryTarget(packet); }
+            @Override public void journal(JournalPacket packet) { handleJournal(packet); }
+            @Override public void showHudMessage(com.qeapi.network.packet.ShowHudMessagePacket packet) { handleShowHudMessage(packet); }
+        });
         modEventBus.addListener(this::registerKeyMappings);
+        modEventBus.addListener(this::registerRenderers);
 
         ModLoadingContext.get().registerExtensionPoint(IConfigScreenFactory.class,
-                () -> (modContainer, parent) -> AutoConfig.getConfigScreen(QuestAPIConfig.class, parent).get());
+                () -> (modContainer, parent) -> AutoConfig.getConfigScreen(QuestAPIVisualConfig.class, parent).get());
 
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> {
             QuestAPI.LOGGER.debug("Clearing client quest cache on disconnect");
@@ -119,29 +144,8 @@ public final class QuestAPINeoForgeClient {
         event.register(QuestKeybinds.OPEN_ACTIVE_QUESTS);
     }
 
-    private void registerPayloadHandlers(RegisterPayloadHandlersEvent event) {
-        QuestAPI.LOGGER.info("Registering client-side Quest API packets");
-
-        var registrar = event.registrar("1");
-
-        registrar.playToClient(OpenQuestMenuPacket.TYPE, OpenQuestMenuPacket.STREAM_CODEC,
-                (packet, context) -> context.enqueueWork(() -> handleOpenQuestMenu(packet)));
-
-        registrar.playToClient(QuestProgressPacket.TYPE, QuestProgressPacket.STREAM_CODEC,
-                (packet, context) -> context.enqueueWork(() -> handleQuestProgress(packet)));
-
-        registrar.playToClient(SyncEntityQuestsPacket.TYPE, SyncEntityQuestsPacket.STREAM_CODEC,
-                (packet, context) -> context.enqueueWork(() -> handleSyncEntityQuests(packet)));
-
-        registrar.playToClient(SyncDeliveryTargetPacket.TYPE, SyncDeliveryTargetPacket.STREAM_CODEC,
-                (packet, context) -> context.enqueueWork(() -> handleSyncDeliveryTarget(packet)));
-
-        registrar.playToClient(ActiveQuestsPacket.TYPE, ActiveQuestsPacket.STREAM_CODEC,
-                (packet, context) -> context.enqueueWork(() -> handleActiveQuests(packet)));
-
-        registrar.playToClient(com.qeapi.network.packet.ShowHudMessagePacket.TYPE,
-                com.qeapi.network.packet.ShowHudMessagePacket.STREAM_CODEC,
-                (packet, context) -> context.enqueueWork(() -> handleShowHudMessage(packet)));
+    private void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
+        event.registerBlockEntityRenderer(QuestBlockEntities.QUEST_BLOCK_ENTITY, QuestBlockEntityRenderer::new);
     }
 
     // ==================== Client Handlers ====================
@@ -161,6 +165,10 @@ public final class QuestAPINeoForgeClient {
             );
         }
 
+        net.minecraft.network.chat.Component questGiverName = entity != null
+                ? entity.getDisplayName()
+                : net.minecraft.network.chat.Component.translatable("gui.quest_api.quest_screen.default_name");
+
         minecraft.setScreen(new com.qeapi.client.gui.QuestScreen(
                 packet.entityId(),
                 packet.availableQuests(),
@@ -169,7 +177,8 @@ public final class QuestAPINeoForgeClient {
                 packet.activeLine(),
                 packet.resolvedLines(),
                 packet.claimedRoots(),
-                packet.acceptedRoots()
+                packet.acceptedRoots(),
+                questGiverName
         ));
     }
 
@@ -190,10 +199,19 @@ public final class QuestAPINeoForgeClient {
                 packet.allQuestsCompleted(),
                 packet.enraged()
         );
+        ClientQuestCache.setOverworldText(packet.entityUuid(), packet.overworldAvailableText(), packet.overworldFinishedText());
+        ClientQuestCache.setMarkerTextureOverride(packet.entityUuid(), packet.markerTextureOverride());
     }
 
-    private static void handleActiveQuests(ActiveQuestsPacket packet) {
-        Minecraft.getInstance().setScreen(new com.qeapi.client.gui.ActiveQuestScreen(packet.entries()));
+    private static void handleJournal(JournalPacket packet) {
+        Minecraft minecraft = Minecraft.getInstance();
+        // reuse the same screen instance when it's already open, so favoriting/cancelling doesn't
+        // reset the search filter, scroll position, or selected row (see updateEntries)
+        if (minecraft.screen instanceof com.qeapi.client.gui.QuestJournalScreen journalScreen) {
+            journalScreen.updateEntries(packet.entries());
+        } else {
+            minecraft.setScreen(new com.qeapi.client.gui.QuestJournalScreen(packet.entries()));
+        }
     }
 
     private static void handleSyncDeliveryTarget(SyncDeliveryTargetPacket packet) {
@@ -216,7 +234,7 @@ public final class QuestAPINeoForgeClient {
     }
 
     private static void handleShowHudMessage(com.qeapi.network.packet.ShowHudMessagePacket packet) {
-        if (!QuestAPIConfig.get().hud_messages_enabled) return;
+        if (!QuestAPIVisualConfig.get().hud_messages_enabled) return;
         com.qeapi.client.ClientHudMessageState.show(packet.message());
     }
 }

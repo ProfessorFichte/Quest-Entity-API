@@ -30,6 +30,7 @@ public sealed interface QuestReward permits
         IncreasePowerLevelReward,
         IncreaseEnchantSlotsReward,
         EnhanceItemReward,
+        EnhanceEquipmentReward,
         SetQuestGroupReward,
         TeleportReward,
         MapToStructureReward {
@@ -58,6 +59,11 @@ public sealed interface QuestReward permits
 
     Optional<ItemStack> getDisplayItem();
 
+    // Same as above, for rewards whose preview needs registry data (e.g. enchantments).
+    default Optional<ItemStack> getDisplayItem(net.minecraft.core.HolderLookup.Provider registries) {
+        return getDisplayItem();
+    }
+
     // see QuestTask.textureOverrideId
     Optional<ResourceLocation> textureOverrideId();
 
@@ -83,6 +89,7 @@ public sealed interface QuestReward permits
         registerType(ResourceLocation.fromNamespaceAndPath("dungeon_difficulty", "increase_power_level"), IncreasePowerLevelReward.CODEC);
         registerType(ResourceLocation.fromNamespaceAndPath("enchant_limiter", "increase_enchant_slots"), IncreaseEnchantSlotsReward.CODEC);
         registerType(QuestAPI.id("enhance_item"), EnhanceItemReward.CODEC);
+        registerType(QuestAPI.id("enhance_equipment"), EnhanceEquipmentReward.CODEC);
         registerType(QuestAPI.id("set_quest_group"), SetQuestGroupReward.CODEC);
         registerType(QuestAPI.id("teleport"), TeleportReward.CODEC);
         registerType(QuestAPI.id("map_to_structure"), MapToStructureReward.CODEC);

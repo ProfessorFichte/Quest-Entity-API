@@ -91,8 +91,7 @@ public record TeleportReward(
         return Optional.of(new ItemStack(Items.ENDER_PEARL));
     }
 
-    // teleport_type dispatch mirrors QuestReward.CODEC's own "reward" dispatch one level down,
-    // scoped to this fixed, closed set of destination kinds instead of the open reward registry.
+    // dispatches on teleport_type over a fixed set of destination kinds
     public sealed interface TeleportTarget permits ToStructure, ToCoordinates, ToBiome {
         Codec<TeleportTarget> CODEC = Codec.lazyInitialized(() ->
                 Codec.STRING.dispatch(

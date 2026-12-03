@@ -1,11 +1,15 @@
 package com.qeapi.quest.task;
 
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.qeapi.QuestAPI;
 import com.qeapi.compat.DungeonDifficultyCompat;
 import com.qeapi.compat.SpellEngineCompat;
+import com.qeapi.data.EntityMatchPredicate;
+import com.qeapi.data.EntitySpawnTemplate;
+import com.qeapi.data.VillagerFilterData;
 import com.qeapi.quest.QuestProgress;
 import com.qeapi.util.FlexibleListCodec;
 import com.qeapi.util.LocationMatchUtil;
@@ -40,11 +44,24 @@ public record EntityKillTask(
         List<TagKey<EntityType<?>>> entityTags,
         int amount,
         Filters filters,
+        Optional<SpawnWhileActive> spawnWhileActive,
         boolean providesMap,
         Optional<Integer> taskOrder,
         Optional<String> choiceGroup,
         Optional<ResourceLocation> textureOverrideId
 ) implements QuestTask {
+
+    public record SpawnWhileActive(int frequencyTicks, int cappedAmount, int nearDistance,
+                                   EntitySpawnTemplate entityTemplate) {
+        public static final Codec<SpawnWhileActive> CODEC = RecordCodecBuilder.create(instance ->
+                instance.group(
+                        Codec.intRange(1, Integer.MAX_VALUE).optionalFieldOf("frequency_ticks", 100).forGetter(SpawnWhileActive::frequencyTicks),
+                        Codec.intRange(1, 32).optionalFieldOf("capped_amount", 3).forGetter(SpawnWhileActive::cappedAmount),
+                        Codec.intRange(0, 128).optionalFieldOf("near_distance", 16).forGetter(SpawnWhileActive::nearDistance),
+                        EntitySpawnTemplate.CODEC.optionalFieldOf("entity_template", EntitySpawnTemplate.EMPTY).forGetter(SpawnWhileActive::entityTemplate)
+                ).apply(instance, SpawnWhileActive::new)
+        );
+    }
 
     public record Filters(
             List<ResourceLocation> damageTypes,
@@ -64,14 +81,17 @@ public record EntityKillTask(
             Optional<ResourceLocation> requiredEffectOnKiller,
             ResourceLocation requiredAttributeId,
             Optional<Double> minAttributeValue,
-            Optional<Double> maxAttributeValue
+            Optional<Double> maxAttributeValue,
+            EntityMatchPredicate entityPredicate,
+            VillagerFilterData villagerFilter
     ) {
         public static final ResourceLocation DEFAULT_ATTRIBUTE_ID = ResourceLocation.withDefaultNamespace("max_health");
 
         public static final Filters EMPTY = new Filters(List.of(), Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.empty(), List.of(), List.of(), List.of(),
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.empty(), DEFAULT_ATTRIBUTE_ID, Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), DEFAULT_ATTRIBUTE_ID, Optional.empty(), Optional.empty(),
+                EntityMatchPredicate.EMPTY, VillagerFilterData.EMPTY);
 
         // RecordCodecBuilder's group()/apply() tops out at 16 args; nested here to fit the rest.
         private record ExtraFilters(
@@ -97,6 +117,8 @@ public record EntityKillTask(
                         FlexibleListCodec.listOrSingle(ResourceLocation.CODEC).optionalFieldOf("in_spell_pools", List.of()).forGetter(Filters::inSpellPools),
                         FlexibleListCodec.listOrSingle(ResourceLocation.CODEC).optionalFieldOf("in_spell_schools", List.of()).forGetter(Filters::inSpellSchools),
                         Codec.INT.optionalFieldOf("min_power_level").forGetter(Filters::minPowerLevel),
+                        EntityMatchPredicate.CODEC.optionalFieldOf("entity_predicate", EntityMatchPredicate.EMPTY).forGetter(Filters::entityPredicate),
+                        VillagerFilterData.CODEC.optionalFieldOf("villager_filter_data", VillagerFilterData.EMPTY).forGetter(Filters::villagerFilter),
                         instance.group(
                                 Codec.DOUBLE.optionalFieldOf("min_range").forGetter(Filters::minRange),
                                 Codec.DOUBLE.optionalFieldOf("max_range").forGetter(Filters::maxRange),
@@ -109,31 +131,53 @@ public record EntityKillTask(
                                 Codec.DOUBLE.optionalFieldOf("max_attribute_value").forGetter(Filters::maxAttributeValue)
                         ).apply(instance, ExtraFilters::new)
                 ).apply(instance, (damageTypes, inStructure, inBiome, inBiomeTag, inDimension, inSpellIds,
-                        inSpellPools, inSpellSchools, minPowerLevel, extra) ->
+                        inSpellPools, inSpellSchools, minPowerLevel, entityPredicate, villagerFilter, extra) ->
                         new Filters(damageTypes, inStructure, inBiome, inBiomeTag, inDimension, inSpellIds,
                                 inSpellPools, inSpellSchools, minPowerLevel, extra.minRange(), extra.maxRange(),
                                 extra.requiredItemId(), extra.requiredItemTag(), extra.requiredEffectOnKilled(),
                                 extra.requiredEffectOnKiller(), extra.requiredAttributeId(), extra.minAttributeValue(),
-                                extra.maxAttributeValue()))
+                                extra.maxAttributeValue(), entityPredicate, villagerFilter))
         );
     }
 
-    public static final MapCodec<EntityKillTask> CODEC = RecordCodecBuilder.mapCodec(instance ->
+    public static final MapCodec<EntityKillTask> CODEC = RecordCodecBuilder.<EntityKillTask>mapCodec(instance ->
             instance.group(
                     FlexibleListCodec.listOrSingle(ResourceLocation.CODEC).optionalFieldOf("entity_ids", List.of()).forGetter(EntityKillTask::entityIds),
                     FlexibleListCodec.listOrSingle(TagKey.codec(Registries.ENTITY_TYPE)).optionalFieldOf("entity_tags", List.of()).forGetter(EntityKillTask::entityTags),
                     Codec.INT.fieldOf("amount").forGetter(EntityKillTask::amount),
                     Filters.CODEC.optionalFieldOf("filters", Filters.EMPTY).forGetter(EntityKillTask::filters),
+                    SpawnWhileActive.CODEC.optionalFieldOf("spawn_while_active").forGetter(EntityKillTask::spawnWhileActive),
                     Codec.BOOL.optionalFieldOf("provides_map", false).forGetter(EntityKillTask::providesMap),
                     Codec.INT.optionalFieldOf("task_order").forGetter(EntityKillTask::taskOrder),
                     Codec.STRING.optionalFieldOf("choice_group").forGetter(EntityKillTask::choiceGroup),
                     ResourceLocation.CODEC.optionalFieldOf("texture_override_id").forGetter(EntityKillTask::textureOverrideId)
             ).apply(instance, EntityKillTask::new)
-    );
+    ).validate(EntityKillTask::validateSpawner);
+
+    private static DataResult<EntityKillTask> validateSpawner(EntityKillTask task) {
+        if (task.spawnWhileActive().isPresent() && !task.hasSpawnLocation()) {
+            return DataResult.error(() -> "spawn_while_active needs in_structure, in_biome or in_biome_tag in filters");
+        }
+        return DataResult.success(task);
+    }
+
+    public boolean hasSpawnLocation() {
+        return filters.inStructure().isPresent() || filters.inBiome().isPresent() || filters.inBiomeTag().isPresent();
+    }
 
     @Override
     public ResourceLocation getTypeId() {
         return QuestAPI.id("entity_kill");
+    }
+
+    // no longer live-renders the target entity/entity-list directly as its icon - that (plus the
+    // spell/power-level filter info) now lives in getDetailedInfo()'s tooltip instead
+    public static final ResourceLocation DEFAULT_TEXTURE =
+            QuestAPI.id("textures/gui/quest_tasks/entity_kill_default.png");
+
+    @Override
+    public Optional<ResourceLocation> getDisplayTexture() {
+        return Optional.of(textureOverrideId.orElse(DEFAULT_TEXTURE));
     }
 
     @Override
@@ -203,13 +247,13 @@ public record EntityKillTask(
             for (ResourceLocation id : entityIds) {
                 EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.get(id);
                 String name = type != null ? type.getDescription().getString() : id.toString();
-                info.add(Component.literal("  - " + name));
+                info.add(Component.literal("- " + name));
             }
         }
 
         if (!entityTags.isEmpty()) {
             for (TagKey<EntityType<?>> tag : entityTags) {
-                info.add(Component.literal("  - #" + tag.location()));
+                info.add(Component.literal("- #" + tag.location()));
             }
         }
 
@@ -228,20 +272,13 @@ public record EntityKillTask(
             info.add(Component.translatable("task.quest_api.entity_kill.in_dimension", filters.inDimension().get().toString()));
         }
 
-        for (ResourceLocation spellId : filters.inSpellIds()) {
-            info.add(Component.translatable("task.quest_api.entity_kill.in_spell_id", spellId.toString()));
-        }
-        for (ResourceLocation spellPool : filters.inSpellPools()) {
-            info.add(Component.translatable("task.quest_api.entity_kill.in_spell_pool", "#" + spellPool));
-        }
-        for (ResourceLocation spellSchool : filters.inSpellSchools()) {
-            info.add(Component.translatable("task.quest_api.entity_kill.in_spell_school", spellSchool.toString()));
-        }
+        // spell id/pool/school filter lines are added by the caller instead (QuestScreen/QuestJournalScreen),
+        // which resolve them to actual spell/school names via SpellEngineClientCompat when it's loaded
 
         if (!filters.damageTypes().isEmpty()) {
             info.add(Component.translatable("task.quest_api.entity_kill.damage_types"));
             for (ResourceLocation damageType : filters.damageTypes()) {
-                info.add(Component.literal("  - " + damageType.toString()));
+                info.add(Component.literal("- " + damageType.toString()));
             }
         }
 
@@ -342,13 +379,19 @@ public record EntityKillTask(
             QuestAPI.LOGGER.debug("Entity power level matched: {} >= {}", entityPowerLevel, filters.minPowerLevel().get());
         }
 
-        // spell attribution (Spell Engine integration) is best-effort - see SpellEngineCompat
+        // spell attribution (Spell Engine integration) is best-effort - see SpellEngineCompat.
+        // "best-effort" specifically means: it credits whichever spell the player cast most
+        // recently (within RECENT_CAST_WINDOW_TICKS), not necessarily the one that produced this
+        // particular kill - casting a different spell shortly before the kill lands will misattribute it.
         if (!filters.inSpellIds().isEmpty() || !filters.inSpellPools().isEmpty() || !filters.inSpellSchools().isEmpty()) {
+            QuestAPI.LOGGER.debug("[EntityKillTask] Checking spell attribution: ids={}, pools={}, schools={}",
+                    filters.inSpellIds(), filters.inSpellPools(), filters.inSpellSchools());
             if (!SpellEngineCompat.isLoaded()) {
-                QuestAPI.LOGGER.debug("Spell Engine not loaded - cannot verify spell attribution");
+                QuestAPI.LOGGER.debug("[EntityKillTask] Spell Engine not loaded - cannot verify spell attribution");
                 return false;
             }
             if (!(source.getEntity() instanceof ServerPlayer caster)) {
+                QuestAPI.LOGGER.debug("[EntityKillTask] Damage source entity is not a ServerPlayer - cannot verify spell attribution");
                 return false;
             }
             if (!(level instanceof ServerLevel serverLevel)) {
@@ -357,11 +400,12 @@ public record EntityKillTask(
             long currentTick = level.getGameTime();
             Optional<ResourceLocation> recentSpell = SpellEngineCompat.recentCastSpellId(caster.getUUID(), currentTick);
             if (recentSpell.isEmpty()) {
-                QuestAPI.LOGGER.debug("No recently cast spell for spell attribution check");
+                QuestAPI.LOGGER.debug("[EntityKillTask] No recently cast spell for spell attribution check");
                 return false;
             }
-            if (!SpellEngineCompat.matchesSelector(serverLevel, recentSpell.get(), filters.inSpellIds(), filters.inSpellPools(), filters.inSpellSchools())) {
-                QuestAPI.LOGGER.debug("Recently cast spell {} doesn't match selector", recentSpell.get());
+            boolean selectorMatched = SpellEngineCompat.matchesSelector(serverLevel, recentSpell.get(), filters.inSpellIds(), filters.inSpellPools(), filters.inSpellSchools());
+            QuestAPI.LOGGER.debug("[EntityKillTask] Recently cast spell {} matchesSelector={}", recentSpell.get(), selectorMatched);
+            if (!selectorMatched) {
                 return false;
             }
         }
@@ -461,6 +505,16 @@ public record EntityKillTask(
                 }
                 QuestAPI.LOGGER.debug("Structure matched: in {}", filters.inStructure().get());
             }
+
+            if (!filters.villagerFilter().matches(killed)) {
+                QuestAPI.LOGGER.debug("Villager filter mismatch");
+                return false;
+            }
+
+            if (!filters.entityPredicate().matches(killed)) {
+                QuestAPI.LOGGER.debug("Entity predicate mismatch");
+                return false;
+            }
         }
 
         QuestAPI.LOGGER.debug("Kill task matched! Entity: {}", killedId);
@@ -493,6 +547,9 @@ public record EntityKillTask(
         private ResourceLocation requiredAttributeId = Filters.DEFAULT_ATTRIBUTE_ID;
         private Optional<Double> minAttributeValue = Optional.empty();
         private Optional<Double> maxAttributeValue = Optional.empty();
+        private EntityMatchPredicate entityPredicate = EntityMatchPredicate.EMPTY;
+        private VillagerFilterData villagerFilter = VillagerFilterData.EMPTY;
+        private Optional<SpawnWhileActive> spawnWhileActive = Optional.empty();
         private boolean providesMap = false;
         private Optional<Integer> taskOrder = Optional.empty();
         private Optional<String> choiceGroup = Optional.empty();
@@ -680,6 +737,25 @@ public record EntityKillTask(
             return this;
         }
 
+        public Builder entityPredicate(EntityMatchPredicate predicate) {
+            this.entityPredicate = predicate;
+            return this;
+        }
+
+        public Builder villagerFilter(VillagerFilterData filter) {
+            this.villagerFilter = filter;
+            return this;
+        }
+
+        public Builder spawnWhileActive(int frequencyTicks, int cappedAmount) {
+            return spawnWhileActive(frequencyTicks, cappedAmount, 16, EntitySpawnTemplate.EMPTY);
+        }
+
+        public Builder spawnWhileActive(int frequencyTicks, int cappedAmount, int nearDistance, EntitySpawnTemplate entityTemplate) {
+            this.spawnWhileActive = Optional.of(new SpawnWhileActive(frequencyTicks, cappedAmount, nearDistance, entityTemplate));
+            return this;
+        }
+
         // only meaningful with inStructure - grants a one-time treasure map to that structure on accept
         public Builder providesMap(boolean providesMap) {
             this.providesMap = providesMap;
@@ -708,9 +784,13 @@ public record EntityKillTask(
             Filters filters = new Filters(damageTypes, inStructure, inBiome, inBiomeTag, inDimension,
                     inSpellIds, inSpellPools, inSpellSchools, minPowerLevel, minRange, maxRange, requiredItemId,
                     requiredItemTag, requiredEffectOnKilled, requiredEffectOnKiller, requiredAttributeId,
-                    minAttributeValue, maxAttributeValue);
-            return new EntityKillTask(entityIds, entityTags, amount, filters, providesMap,
+                    minAttributeValue, maxAttributeValue, entityPredicate, villagerFilter);
+            EntityKillTask task = new EntityKillTask(entityIds, entityTags, amount, filters, spawnWhileActive, providesMap,
                     taskOrder, choiceGroup, textureOverrideId);
+            if (spawnWhileActive.isPresent() && !task.hasSpawnLocation()) {
+                throw new IllegalStateException("spawnWhileActive requires inStructure, inBiome or inBiomeTag");
+            }
+            return task;
         }
     }
 }

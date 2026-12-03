@@ -17,7 +17,7 @@ public record SetCountFunction(int count) implements ItemFunction {
     );
 
     @Override
-    public ItemStack apply(ItemStack stack, ServerPlayer player) {
+    public ItemStack apply(ItemStack stack, ServerPlayer player, net.minecraft.core.HolderLookup.Provider registries) {
         stack.setCount(count);
         return stack;
     }

@@ -1,7 +1,6 @@
 package com.qeapi.quest;
 
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.RandomSource;
 
 import java.util.*;
 
@@ -29,10 +28,6 @@ public class QuestPool {
         return id;
     }
 
-    public boolean isFollowQuestOrder() {
-        return followQuestOrder;
-    }
-
     public Map<Integer, List<Quest>> getQuestsByTier() {
         return Collections.unmodifiableMap(questsByTier);
     }
@@ -48,11 +43,6 @@ public class QuestPool {
                 .toList();
     }
 
-    // Unfiltered, for serialization.
-    public List<Quest> getAllQuestsForTier(int tier) {
-        return questsByTier.getOrDefault(tier, List.of());
-    }
-
     // Unfiltered by mod-loaded status, for admin/debug tooling.
     public List<Quest> getAllQuests() {
         List<Quest> all = new ArrayList<>();
@@ -61,44 +51,4 @@ public class QuestPool {
         }
         return all;
     }
-
-    // Weighted random selection; only considers quests whose required mods are loaded.
-    public Optional<Quest> selectQuestForTier(int tier, RandomSource random) {
-        List<Quest> quests = getQuestsForTier(tier);
-        if (quests.isEmpty()) {
-            return Optional.empty();
-        }
-
-        int totalWeight = quests.stream().mapToInt(Quest::weight).sum();
-        if (totalWeight <= 0) {
-            return Optional.of(quests.get(random.nextInt(quests.size())));
-        }
-
-        int randomValue = random.nextInt(totalWeight);
-        int currentWeight = 0;
-
-        for (Quest quest : quests) {
-            currentWeight += quest.weight();
-            if (randomValue < currentWeight) {
-                return Optional.of(quest);
-            }
-        }
-
-        // shouldn't happen
-        return Optional.of(quests.get(quests.size() - 1));
-    }
-
-    public int getMaxTier() {
-        return questsByTier.keySet().stream().mapToInt(Integer::intValue).max().orElse(0);
-    }
-
-    public int getMinTier() {
-        return questsByTier.keySet().stream().mapToInt(Integer::intValue).min().orElse(1);
-    }
-
-    public boolean requiresPreviousTiers(int tier) {
-        if (!followQuestOrder) return false;
-        return tier > getMinTier();
-    }
-
 }

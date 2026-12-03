@@ -1,0 +1,24 @@
+{
+  "id": "quest_api:predicate_deliver/spawn_at_y",
+  "rewards": [
+    {
+      "amount": 150,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "item_id": "minecraft:apple",
+      "spawn_entity": {
+        "spawn_at_y_level": 64,
+        "spawn_entity_block_distance": 80,
+        "spawn_entity_near_quest": true
+      },
+      "target_entity_ids": [
+        "minecraft:cow"
+      ],
+      "task": "quest_api:deliver_item"
+    }
+  ],
+  "tier": 1
+}

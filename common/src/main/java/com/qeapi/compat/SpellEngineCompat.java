@@ -8,21 +8,27 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.spell_engine.api.spell.Spell;
 import net.spell_engine.api.spell.SpellDataComponents;
 import net.spell_engine.api.spell.container.SpellContainer;
 import net.spell_engine.api.spell.container.SpellContainerHelper;
+import net.spell_engine.api.spell.event.SpellBindingEvents;
 import net.spell_engine.api.spell.event.SpellEvents;
 import net.spell_engine.api.spell.registry.SpellRegistry;
 import net.spell_engine.item.ScrollItem;
 import net.spell_engine.item.SpellEngineItems;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 // Server/common side only: spell lookup, the cast event hook, and the recent-cast correlation
@@ -33,13 +39,19 @@ public final class SpellEngineCompat {
 
     private static final String MOD_ID = "spell_engine";
 
-    // Spell Engine doesn't expose which spell dealt a given hit, so this is a best-effort time
-    // window for EntityKillTask's in_spell_id check, not exact attribution.
+    // Fallback for effects that happen after the impact, like a damage over time effect.
+    // During an impact the exact spell is known, see enterImpact.
     private static final long RECENT_CAST_WINDOW_TICKS = 40;
 
     private static final Map<UUID, RecentCast> RECENT_CASTS = new HashMap<>();
 
+    private static final ThreadLocal<ActiveImpact> ACTIVE_IMPACT = new ThreadLocal<>();
+
+    private static final Set<ResourceLocation> WARNED_EMPTY_POOLS = new HashSet<>();
+
     private record RecentCast(ResourceLocation spellId, long tick) {}
+
+    private record ActiveImpact(UUID player, ResourceLocation spellId, ActiveImpact previous) {}
 
     private SpellEngineCompat() {}
 
@@ -50,17 +62,61 @@ public final class SpellEngineCompat {
     // call once during platform init, guarded by isLoaded()
     public static void registerCastListener() {
         SpellEvents.SPELL_CAST.register(args -> {
-            if (!(args.caster() instanceof ServerPlayer player)) return;
+            if (!(args.caster() instanceof ServerPlayer player)) {
+                return;
+            }
             Optional<ResourceLocation> spellId = args.spell().unwrapKey().map(key -> key.location());
-            if (spellId.isEmpty()) return;
+            if (spellId.isEmpty()) {
+                QuestAPI.LOGGER.warn("[SpellEngineCompat] SPELL_CAST fired for {} but spell holder has no key (unwrapKey empty): {}",
+                        player.getName().getString(), args.spell());
+                return;
+            }
 
+            QuestAPI.LOGGER.debug("[SpellEngineCompat] Recorded cast: player={}, spell={}", player.getName().getString(), spellId.get());
             RECENT_CASTS.put(player.getUUID(), new RecentCast(spellId.get(), player.level().getGameTime()));
             QuestEventHandler.onSpellCast(player, spellId.get());
         });
+        SpellBindingEvents.SPELL_BOUND.register(args -> {
+            if (args.player() instanceof ServerPlayer player) {
+                args.spell().unwrapKey().ifPresent(key ->
+                        QuestEventHandler.onSpellBound(player, key.location(), args.poolId(), args.isComplete()));
+            }
+        });
+    }
+
+    public static void enterImpact(Entity caster, Holder<Spell> spell) {
+        ActiveImpact previous = ACTIVE_IMPACT.get();
+        ResourceLocation spellId = spell.unwrapKey().map(key -> key.location()).orElse(null);
+        if (caster instanceof ServerPlayer player && spellId != null) {
+            ACTIVE_IMPACT.set(new ActiveImpact(player.getUUID(), spellId, previous));
+            RECENT_CASTS.put(player.getUUID(), new RecentCast(spellId, player.level().getGameTime()));
+        } else {
+            ACTIVE_IMPACT.set(new ActiveImpact(null, null, previous));
+        }
+    }
+
+    public static void exitImpact() {
+        ActiveImpact current = ACTIVE_IMPACT.get();
+        if (current == null || current.previous() == null) {
+            ACTIVE_IMPACT.remove();
+        } else {
+            ACTIVE_IMPACT.set(current.previous());
+        }
+    }
+
+    public static void forgetPlayer(UUID playerId) {
+        RECENT_CASTS.remove(playerId);
+    }
+
+    private static Optional<ResourceLocation> activeImpactSpell(UUID playerId) {
+        ActiveImpact impact = ACTIVE_IMPACT.get();
+        return impact != null && playerId.equals(impact.player()) ? Optional.of(impact.spellId()) : Optional.empty();
     }
 
     // Best-effort: did this player cast the given spell within RECENT_CAST_WINDOW_TICKS?
     public static boolean recentlyCastSpell(UUID playerId, ResourceLocation spellId, long currentTick) {
+        Optional<ResourceLocation> active = activeImpactSpell(playerId);
+        if (active.isPresent()) return active.get().equals(spellId);
         RecentCast recent = RECENT_CASTS.get(playerId);
         if (recent == null) return false;
         return recent.spellId().equals(spellId) && (currentTick - recent.tick()) <= RECENT_CAST_WINDOW_TICKS;
@@ -69,8 +125,17 @@ public final class SpellEngineCompat {
     // Unlike in_spell_id, in_spell_pool/in_spell_school don't know the exact spell up front and
     // need to test the cast spell against a selector via matchesSelector.
     public static Optional<ResourceLocation> recentCastSpellId(UUID playerId, long currentTick) {
+        Optional<ResourceLocation> active = activeImpactSpell(playerId);
+        if (active.isPresent()) return active;
         RecentCast recent = RECENT_CASTS.get(playerId);
-        if (recent == null || (currentTick - recent.tick()) > RECENT_CAST_WINDOW_TICKS) {
+        if (recent == null) {
+            QuestAPI.LOGGER.debug("[SpellEngineCompat] recentCastSpellId: no cast ever recorded for player {}", playerId);
+            return Optional.empty();
+        }
+        long age = currentTick - recent.tick();
+        if (age > RECENT_CAST_WINDOW_TICKS) {
+            QuestAPI.LOGGER.debug("[SpellEngineCompat] recentCastSpellId: last cast {} by {} is {} ticks old (window is {})",
+                    recent.spellId(), playerId, age, RECENT_CAST_WINDOW_TICKS);
             return Optional.empty();
         }
         return Optional.of(recent.spellId());
@@ -91,9 +156,17 @@ public final class SpellEngineCompat {
         }
 
         if (!spellPools.isEmpty()) {
-            boolean inPool = spellPools.stream().anyMatch(pool -> SpellRegistry.entries(level, pool).stream()
-                    .anyMatch(entry -> entry.unwrapKey().map(key -> key.location().equals(castSpellId)).orElse(false)));
-            if (inPool) return true;
+            Optional<Holder.Reference<Spell>> castSpell = SpellRegistry.from(level).getHolder(castSpellId);
+            for (ResourceLocation pool : spellPools) {
+                if (castSpell.isPresent() && castSpell.get().is(TagKey.create(SpellRegistry.KEY, pool))) {
+                    return true;
+                }
+                if (WARNED_EMPTY_POOLS.add(pool) && SpellRegistry.entries(level, pool).isEmpty()) {
+                    QuestAPI.LOGGER.warn("[SpellEngineCompat] Spell pool {} resolved to 0 spells - " +
+                            "check the tag exists (data/{}/tags/spell/{}.json) and is loaded", pool,
+                            pool.getNamespace(), pool.getPath());
+                }
+            }
         }
 
         if (!spellSchools.isEmpty()) {
@@ -158,9 +231,46 @@ public final class SpellEngineCompat {
         return Component.translatable(ScrollItem.translationKeyForPool(poolId));
     }
 
-    // Same sequence Spell Engine's own SpellBindRandomlyLootFunction uses, just with a fixed spell
-    // instead of a random roll. Returns false if the spell id doesn't resolve.
-    public static boolean bindSpellToItem(ServerLevel level, ItemStack stack, ResourceLocation spellId, boolean clearExisting) {
+    private static List<String> boundSpells(ItemStack stack, boolean clearExisting) {
+        SpellContainer container = SpellContainerHelper.containerFromItemStack(stack);
+        return container == null || clearExisting ? List.of() : container.spell_ids();
+    }
+
+    private static List<ResourceLocation> unboundSpellsInPool(Level level, ResourceLocation pool, List<String> bound) {
+        List<ResourceLocation> spells = new ArrayList<>();
+        for (Holder<Spell> entry : SpellRegistry.entries(level, pool)) {
+            entry.unwrapKey().map(key -> key.location())
+                    .filter(id -> !bound.contains(id.toString()))
+                    .ifPresent(spells::add);
+        }
+        return spells;
+    }
+
+    // Runs on the client too, for the item picker.
+    public static boolean canBindSpell(Level level, ItemStack stack, Optional<ResourceLocation> spellId,
+                                       Optional<ResourceLocation> spellPool, boolean clearExisting, Optional<Integer> maxSpellCap) {
+        List<String> bound = boundSpells(stack, clearExisting);
+        if (maxSpellCap.isPresent() && bound.size() >= maxSpellCap.get()) return false;
+        if (spellId.isPresent()) return !bound.contains(spellId.get().toString());
+        return spellPool.isPresent() && !unboundSpellsInPool(level, spellPool.get(), bound).isEmpty();
+    }
+
+    // Same sequence Spell Engine's own SpellBindRandomlyLootFunction uses. With a pool the spell is rolled
+    // from the ones the item doesn't have yet. Returns false if no spell could be resolved.
+    public static boolean bindSpellToItem(ServerLevel level, ItemStack stack, Optional<ResourceLocation> fixedSpellId,
+                                          Optional<ResourceLocation> spellPool, boolean clearExisting) {
+        ResourceLocation spellId = fixedSpellId.orElse(null);
+        if (spellId == null && spellPool.isPresent()) {
+            List<ResourceLocation> candidates = unboundSpellsInPool(level, spellPool.get(), boundSpells(stack, clearExisting));
+            if (!candidates.isEmpty()) {
+                spellId = candidates.get(level.getRandom().nextInt(candidates.size()));
+            }
+        }
+        if (spellId == null) {
+            QuestAPI.LOGGER.warn("[SpellBindReward] No spell left to bind from pool {}", spellPool.orElse(null));
+            return false;
+        }
+
         Registry<Spell> registry = SpellRegistry.from(level);
         Optional<Holder.Reference<Spell>> holder = registry.getHolder(spellId);
         if (holder.isEmpty()) {

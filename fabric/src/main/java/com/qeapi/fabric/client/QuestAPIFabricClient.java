@@ -1,16 +1,19 @@
 package com.qeapi.fabric.client;
 
 import com.qeapi.QuestAPI;
+import com.qeapi.block.QuestBlockEntities;
 import com.qeapi.client.ClientHudMessageState;
 import com.qeapi.client.ClientQuestCache;
 import com.qeapi.client.QuestAPIClient;
 import com.qeapi.client.QuestKeybinds;
+import com.qeapi.client.render.QuestBlockEntityRenderer;
 import com.qeapi.client.render.QuestHudMessageRenderer;
 import com.qeapi.client.render.QuestMarkerRenderer;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.LivingEntityFeatureRendererRegistrationCallback;
@@ -25,13 +28,18 @@ public final class QuestAPIFabricClient implements ClientModInitializer {
     }
 
     public static void init() {
-        QuestAPI.LOGGER.info("Initializing Fabric client for Quest API");
+        QuestAPI.LOGGER.debug("Initializing Fabric client for Quest API");
 
         registerRenderLayers();
         registerPacketHandlers();
         registerClientEvents();
         registerKeybinds();
         registerHudMessageOverlay();
+        registerBlockEntityRenderer();
+    }
+
+    private static void registerBlockEntityRenderer() {
+        BlockEntityRendererRegistry.register(QuestBlockEntities.QUEST_BLOCK_ENTITY, QuestBlockEntityRenderer::new);
     }
 
     private static void registerKeybinds() {
@@ -51,7 +59,7 @@ public final class QuestAPIFabricClient implements ClientModInitializer {
     }
 
     private static void registerPacketHandlers() {
-        com.qeapi.fabric.network.FabricNetworking.registerClient();
+        FabricClientNetworking.register();
     }
 
     private static void registerClientEvents() {

@@ -3,6 +3,7 @@ package com.qeapi.fabric;
 import com.qeapi.QuestAPI;
 import com.qeapi.advancement.QuestCompleteTrigger;
 import com.qeapi.api.QuestEntityAccess;
+import com.qeapi.block.QuestBlockEntities;
 import com.qeapi.command.QuestCommands;
 import com.qeapi.component.EntityQuestComponent;
 import com.qeapi.component.PlayerQuestData;
@@ -14,6 +15,7 @@ import com.qeapi.event.QuestEventHandler;
 import com.qeapi.fabric.network.FabricNetworking;
 import com.qeapi.item.QuestItems;
 import com.qeapi.loot.ConditionalDropLootSupport;
+import com.qeapi.registry.QEDataComponents;
 import com.qeapi.quest.Quest;
 import com.qeapi.quest.QuestPool;
 import com.qeapi.quest.QuestProgress;
@@ -21,7 +23,9 @@ import com.qeapi.quest.task.BringItemTask;
 import com.qeapi.quest.task.ConditionalDropTask;
 import com.qeapi.quest.task.EntityKillTask;
 import com.qeapi.quest.task.QuestTask;
+import com.qeapi.util.OverworldMessageResolver;
 import net.minecraft.advancements.CriteriaTriggers;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
@@ -74,12 +78,18 @@ public final class QuestAPIFabric implements ModInitializer {
     }
 
     public static void init() {
-        QuestAPI.LOGGER.info("Initializing Fabric-specific Quest API components");
+        QuestAPI.LOGGER.debug("Initializing Fabric-specific Quest API components");
 
-        net.minecraft.core.Registry.register(BuiltInRegistries.ITEM, QuestItems.QUEST_ITEM_ID, QuestItems.QUEST_ITEM);
+        net.minecraft.core.Registry.register(BuiltInRegistries.ITEM, QuestItems.QUEST_ITEM_ID, QuestItems.createQuestItem());
+        QuestBlockEntities.QUEST_BLOCK_ENTITY = new net.minecraft.world.level.block.entity.BlockEntityType<>(
+                com.qeapi.block.QuestBlockEntity::new, QuestBlockEntities.VALID_BLOCKS, null);
+        net.minecraft.core.Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE,
+                QuestAPI.id("quest_block_entity"), QuestBlockEntities.QUEST_BLOCK_ENTITY);
+        net.minecraft.core.Registry.register(BuiltInRegistries.DATA_COMPONENT_TYPE,
+                QEDataComponents.QUEST_POOL_ID, QEDataComponents.QUEST_POOL);
 
         CriteriaTriggers.register(QuestCompleteTrigger.ID.toString(), QuestCompleteTrigger.INSTANCE);
-        QuestAPI.LOGGER.info("Registered advancement trigger: {}", QuestCompleteTrigger.ID);
+        QuestAPI.LOGGER.debug("Registered advancement trigger: {}", QuestCompleteTrigger.ID);
 
         initQuestEntityAccess();
         registerDataLoader();
@@ -96,6 +106,7 @@ public final class QuestAPIFabric implements ModInitializer {
                 (player, data) -> player.setAttached(PLAYER_QUEST_ATTACHMENT, data)
         );
         QuestEntityAccess.initNearbyResyncTrigger(QuestAPIFabric::forceResyncForNearbyPlayers);
+        QuestEntityAccess.initAvailableQuestsResolver(FabricNetworking::getAvailableQuestsForPlayer);
     }
 
     private static void registerDataLoader() {
@@ -105,18 +116,19 @@ public final class QuestAPIFabric implements ModInitializer {
                 .registerReloadListener(new FabricEntityQuestTagLoader());
         ResourceManagerHelper.get(PackType.SERVER_DATA)
                 .registerReloadListener(new FabricEntityQuestAssignmentLoader());
+        ResourceManagerHelper.get(PackType.SERVER_DATA)
+                .registerReloadListener(new FabricBlockQuestAssignmentLoader());
     }
 
     private static void registerCommands() {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
             QuestCommands.register(dispatcher);
-            QuestAPI.LOGGER.info("Registered Quest API commands");
+            QuestAPI.LOGGER.debug("Registered Quest API commands");
         });
     }
 
     // entities each player has already received a sync packet for
     private static final Map<UUID, Set<UUID>> SYNCED_ENTITIES_PER_PLAYER = new HashMap<>();
-    private static final double SYNC_DISTANCE = 32.0;
 
     // same "sync once while nearby" shape as SYNCED_ENTITIES_PER_PLAYER, keyed by the resolved delivery target's UUID instead of a quest giver's
     private static final Map<UUID, Set<UUID>> SYNCED_DELIVERY_TARGETS_PER_PLAYER = new HashMap<>();
@@ -130,7 +142,7 @@ public final class QuestAPIFabric implements ModInitializer {
         UUID entityUuid = entity.getUUID();
 
         if (entity.level() instanceof ServerLevel serverLevel) {
-            AABB searchBox = entity.getBoundingBox().inflate(SYNC_DISTANCE);
+            AABB searchBox = entity.getBoundingBox().inflate(com.qeapi.config.QuestAPIFunctionalConfig.get().entity_sync_radius);
             List<ServerPlayer> nearbyPlayers = serverLevel.getEntitiesOfClass(ServerPlayer.class, searchBox);
 
             for (ServerPlayer player : nearbyPlayers) {
@@ -162,7 +174,7 @@ public final class QuestAPIFabric implements ModInitializer {
 
         if (com.qeapi.compat.SpellEngineCompat.isLoaded()) {
             com.qeapi.compat.SpellEngineCompat.registerCastListener();
-            QuestAPI.LOGGER.info("Spell Engine detected - registered spell cast listener for quest tasks");
+            QuestAPI.LOGGER.debug("Spell Engine detected - registered spell cast listener for quest tasks");
         }
 
         ServerTickEvents.END_SERVER_TICK.register(server -> {
@@ -172,10 +184,14 @@ public final class QuestAPIFabric implements ModInitializer {
                 checkNearbyQuestEntities(player);
                 checkDeliveryTargets(player);
             }
+            com.qeapi.event.QuestWorldTicker.tickSecond(server);
         });
 
         // structure-distance cache is keyed by chunk coords only, not world seed - clear it on stop so a later world in the same JVM can't reuse stale positions
-        ServerLifecycleEvents.SERVER_STOPPING.register(server -> com.qeapi.util.StructureDistanceUtil.clearCache());
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            com.qeapi.util.StructureDistanceUtil.clearCache();
+            com.qeapi.event.QuestWorldTicker.reset();
+        });
 
         // a no-op for tables no ConditionalDropTask targets - see ConditionalDropLootSupport for why matching happens at roll time, not here
         LootTableEvents.MODIFY.register((key, tableBuilder, source) ->
@@ -186,6 +202,7 @@ public final class QuestAPIFabric implements ModInitializer {
                     UUID playerUuid = handler.getPlayer().getUUID();
                     SYNCED_ENTITIES_PER_PLAYER.remove(playerUuid);
                     SYNCED_DELIVERY_TARGETS_PER_PLAYER.remove(playerUuid);
+                    if (com.qeapi.compat.SpellEngineCompat.isLoaded()) com.qeapi.compat.SpellEngineCompat.forgetPlayer(playerUuid);
                 }
         );
 
@@ -203,6 +220,8 @@ public final class QuestAPIFabric implements ModInitializer {
             if (questComponent != null && !questComponent.isNoQuestMarker()) {
                 handleQuestEntityDeath(entity, questComponent);
             }
+
+            com.qeapi.event.QuestEventHandler.onDeliveryTargetDied(entity);
 
             Entity attacker = damageSource.getEntity();
             if (attacker == null) {
@@ -234,7 +253,7 @@ public final class QuestAPIFabric implements ModInitializer {
                 return InteractionResult.PASS;
             }
 
-            if (!com.qeapi.config.QuestAPIConfig.get().hit_cooldown_enabled) {
+            if (!com.qeapi.config.QuestAPIFunctionalConfig.get().hit_cooldown_enabled) {
                 return InteractionResult.PASS;
             }
 
@@ -249,7 +268,7 @@ public final class QuestAPIFabric implements ModInitializer {
                 return InteractionResult.PASS;
             }
 
-            int cooldownMinutes = com.qeapi.config.QuestAPIConfig.get().hit_cooldown_minutes;
+            int cooldownMinutes = com.qeapi.config.QuestAPIFunctionalConfig.get().hit_cooldown_minutes;
 
             // penalty applies regardless of whether the player had an active quest
             boolean hasActiveQuest = component.hasActiveQuest(playerId);
@@ -279,7 +298,10 @@ public final class QuestAPIFabric implements ModInitializer {
                         false,
                         false,
                         false,
-                        true
+                        true,
+                        Optional.empty(),
+                        Optional.empty(),
+                        resolveMarkerTextureOverride(updated, serverPlayer, true, false, false, false, List.of())
                 );
 
                 FabricNetworking.sendHudMessage(serverPlayer, net.minecraft.network.chat.Component.translatable(
@@ -334,7 +356,7 @@ public final class QuestAPIFabric implements ModInitializer {
                                 BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()));
                         return InteractionResult.PASS;
                     }
-                    QuestAPI.LOGGER.info("Assigned quest pool {} to entity {} from data-driven assignment",
+                    QuestAPI.LOGGER.debug("Assigned quest pool {} to entity {} from data-driven assignment",
                             component.questPoolId(), BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()));
                 }
             }
@@ -457,7 +479,7 @@ public final class QuestAPIFabric implements ModInitializer {
         return createComponentFromAssignment(villager, level, assignment);
     }
 
-    // quest_pool always references a tag under tags/entity_quests/, e.g. "quest_api:farm" -> data/quest_api/tags/entity_quests/farm.json
+    // quest_pool always references a tag under tags/quests/, e.g. "quest_api:farm" -> data/quest_api/tags/quests/farm.json
     private static EntityQuestComponent createComponentFromAssignment(Entity entity, ServerLevel level, EntityQuestAssignment assignment) {
         if (assignment.chunkRestrictionRadius().isPresent()) {
             int radius = assignment.chunkRestrictionRadius().get();
@@ -493,12 +515,16 @@ public final class QuestAPIFabric implements ModInitializer {
         QuestAPI.LOGGER.debug("[createComponentFromAssignment] Creating component with tag ID: {}", tagId);
 
         EntityQuestComponent component = EntityQuestComponent.create(tagId,
-                assignment.acceptQuestSoundOverride(), assignment.finishQuestSoundOverride());
+                assignment.acceptQuestSoundOverride(), assignment.finishQuestSoundOverride(),
+                assignment.overworldMessage().flatMap(EntityQuestAssignment.OverworldMessage::renderMessage),
+                assignment.overworldMessage().flatMap(EntityQuestAssignment.OverworldMessage::overrideQuestAvailableText),
+                assignment.overworldMessage().flatMap(EntityQuestAssignment.OverworldMessage::overrideQuestFinishedText),
+                assignment.markerTextureOverride());
 
         List<QuestPool> pools = component.getAllQuestPools();
         if (pools.isEmpty()) {
             QuestAPI.LOGGER.error("[createComponentFromAssignment] WARNING: Tag {} has no quest pools! " +
-                    "Check that data/{}/tags/entity_quests/{}.json exists and references valid quest pool files.",
+                    "Check that data/{}/tags/quests/{}.json exists and references valid quest pool files.",
                     tagId, tagId.getNamespace(), tagId.getPath());
         } else {
             QuestAPI.LOGGER.debug("[createComponentFromAssignment] Tag {} has {} quest pools", tagId, pools.size());
@@ -544,7 +570,7 @@ public final class QuestAPIFabric implements ModInitializer {
         }
 
         UUID entityUuid = entity.getUUID();
-        QuestAPI.LOGGER.info("Quest entity {} died - removing active quests from players",
+        QuestAPI.LOGGER.debug("Quest entity {} died - removing active quests from players",
                 BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()));
 
         ChunkAssignmentTracker.get(level).release(entityUuid);
@@ -574,7 +600,7 @@ public final class QuestAPIFabric implements ModInitializer {
                 player.sendSystemMessage(net.minecraft.network.chat.Component.translatable(
                         "message.quest_api.quest_entity_died").withStyle(net.minecraft.ChatFormatting.RED));
 
-                QuestAPI.LOGGER.info("Removed quest progress for player {} from dead entity {}",
+                QuestAPI.LOGGER.debug("Removed quest progress for player {} from dead entity {}",
                         player.getName().getString(), entityUuid);
             } else {
                 // offline - their progress is cleared next login; the entity data is lost anyway since it's dying
@@ -610,6 +636,8 @@ public final class QuestAPIFabric implements ModInitializer {
                 BuiltInRegistries.ENTITY_TYPE.getKey(killed.getType()), player.getName().getString(), actualDamageType);
 
         Set<UUID> processedEntities = new HashSet<>(); // avoid double-counting an entity handled in both passes below
+
+        if (com.qeapi.api.QuestEntityAccess.getPlayerData(player).isEmpty()) return;
 
         AABB searchBox = player.getBoundingBox().inflate(64.0);
         List<Entity> questEntities = level.getEntities(player, searchBox, entity -> {
@@ -686,7 +714,7 @@ public final class QuestAPIFabric implements ModInitializer {
 
                 if (progressUpdated) {
                     playerData.setProgressForEntity(entityUuid, progress);
-                    QuestAPI.LOGGER.info("Updated kill progress for player {} on quest {} (entity {} unloaded)",
+                    QuestAPI.LOGGER.debug("Updated kill progress for player {} on quest {} (entity {} unloaded)",
                             player.getName().getString(), questId, entityUuid);
                 }
             }
@@ -760,7 +788,7 @@ public final class QuestAPIFabric implements ModInitializer {
                 player.setAttached(PLAYER_QUEST_ATTACHMENT, playerData);
             }
 
-            QuestAPI.LOGGER.info("Updated kill progress for player {} on quest {}",
+            QuestAPI.LOGGER.debug("Updated kill progress for player {} on quest {}",
                     player.getName().getString(), activeQuest.questId());
 
             Set<UUID> syncedEntities = SYNCED_ENTITIES_PER_PLAYER.get(playerId);
@@ -788,7 +816,7 @@ public final class QuestAPIFabric implements ModInitializer {
 
         Set<UUID> syncedEntities = SYNCED_ENTITIES_PER_PLAYER.computeIfAbsent(playerId, k -> new HashSet<>());
 
-        AABB searchBox = player.getBoundingBox().inflate(SYNC_DISTANCE);
+        AABB searchBox = player.getBoundingBox().inflate(com.qeapi.config.QuestAPIFunctionalConfig.get().entity_sync_radius);
         List<Entity> nearbyEntities = level.getEntities(player, searchBox, entity -> {
             EntityQuestComponent component = QuestEntityAccess.getEntityQuestComponent(entity);
             if (component != null) {
@@ -826,7 +854,7 @@ public final class QuestAPIFabric implements ModInitializer {
                             syncedEntities.add(entityUuid);
                             continue;
                         }
-                        QuestAPI.LOGGER.info("Assigned quest pool {} to entity {} on proximity detection",
+                        QuestAPI.LOGGER.debug("Assigned quest pool {} to entity {} on proximity detection",
                                 component.questPoolId(), BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()));
                     }
                 }
@@ -853,7 +881,7 @@ public final class QuestAPIFabric implements ModInitializer {
                                     EntityQuestComponent updated = component.withUpdatedProgress(playerId, storedProgress);
                                     entity.setAttached(ENTITY_QUEST_ATTACHMENT, updated);
                                     component = updated;
-                                    QuestAPI.LOGGER.info("Synced progress from PlayerQuestData to EntityQuestComponent for entity {}",
+                                    QuestAPI.LOGGER.debug("Synced progress from PlayerQuestData to EntityQuestComponent for entity {}",
                                             entityUuid);
                                 }
                             }
@@ -883,14 +911,24 @@ public final class QuestAPIFabric implements ModInitializer {
                     }
 
                     boolean allQuestsCompleted = false;
+                    List<Quest> availableQuests = List.of();
                     if (!hasActiveQuest) {
                         List<QuestPool> pools = component.getAllQuestPools();
                         if (!pools.isEmpty()) {
-                            List<Quest> avail = FabricNetworking.getAvailableQuestsForPlayer(pools, component, player, entity);
+                            availableQuests = FabricNetworking.getAvailableQuestsForPlayer(pools, component, player, entity);
                             Set<ResourceLocation> completed = component.getCompletedQuests(playerId);
-                            allQuestsCompleted = !avail.isEmpty() && avail.stream()
+                            allQuestsCompleted = !availableQuests.isEmpty() && availableQuests.stream()
                                     .allMatch(q -> completed.contains(q.id()));
                         }
+                    }
+
+                    Optional<Component> overworldAvailableText = Optional.empty();
+                    Optional<Component> overworldFinishedText = Optional.empty();
+                    if (hasActiveQuest && isQuestComplete) {
+                        overworldFinishedText = resolveOverworldFinishedText(component, player, entity);
+                    } else if (!hasActiveQuest && !allQuestsCompleted && !availableQuests.isEmpty()) {
+                        overworldAvailableText = OverworldMessageResolver.resolveAvailableText(
+                                availableQuests.get(0), component, entity, player.getName().getString());
                     }
 
                     FabricNetworking.sendSyncEntityQuests(
@@ -901,7 +939,11 @@ public final class QuestAPIFabric implements ModInitializer {
                             hasActiveQuest,
                             isQuestComplete,
                             allQuestsCompleted,
-                            component.isOnCooldown(playerId)
+                            component.isOnCooldown(playerId),
+                            overworldAvailableText,
+                            overworldFinishedText,
+                            resolveMarkerTextureOverride(component, player, component.isOnCooldown(playerId),
+                                    hasActiveQuest, isQuestComplete, allQuestsCompleted, availableQuests)
                     );
 
                     syncedEntities.add(entityUuid);
@@ -909,8 +951,17 @@ public final class QuestAPIFabric implements ModInitializer {
                             entityUuid, player.getName().getString(), hasActiveQuest, isQuestComplete);
                 }
             } else {
-                // already synced this window, but bring_item completion is live and can flip back to false, unlike every other task's monotonic progress - resync it every tick
+                // already synced this window, but the giver's location/name/profession snapshot for the
+                // Journal is still worth refreshing every tick this entity stays in range - otherwise a
+                // profession change (or any other post-accept entity change) never reaches the Journal
+                // for as long as the player stays near the giver without ever leaving sync range
                 EntityQuestComponent component = QuestEntityAccess.getEntityQuestComponent(entity);
+                if (component != null && !component.isNoQuestMarker() && component.hasActiveQuest(playerId) && playerData != null) {
+                    playerData.recordEntityLocation(entity);
+                    player.setAttached(PLAYER_QUEST_ATTACHMENT, playerData);
+                }
+
+                // bring_item completion is live and can flip back to false, unlike every other task's monotonic progress - resync it every tick
                 if (component != null && !component.isNoQuestMarker() && component.hasActiveQuest(playerId)
                         && hasActiveBringItemTask(component, playerId)) {
                     List<QuestPool> refreshPools = component.getAllQuestPools();
@@ -918,12 +969,10 @@ public final class QuestAPIFabric implements ModInitializer {
                         component = FabricNetworking.checkAndUpdateBringItemProgress(player, entity, component, refreshPools.get(0));
                     }
 
-                    if (playerData != null) {
-                        playerData.recordEntityLocation(entity);
-                        player.setAttached(PLAYER_QUEST_ATTACHMENT, playerData);
-                    }
-
                     boolean isQuestComplete = checkQuestCompletion(player, component);
+                    Optional<Component> overworldFinishedText = isQuestComplete
+                            ? resolveOverworldFinishedText(component, player, entity)
+                            : Optional.empty();
 
                     FabricNetworking.sendSyncEntityQuests(
                             player,
@@ -933,7 +982,11 @@ public final class QuestAPIFabric implements ModInitializer {
                             true,
                             isQuestComplete,
                             false,
-                            component.isOnCooldown(playerId)
+                            component.isOnCooldown(playerId),
+                            Optional.empty(),
+                            overworldFinishedText,
+                            resolveMarkerTextureOverride(component, player, component.isOnCooldown(playerId),
+                                    true, isQuestComplete, false, List.of())
                     );
                 }
             }
@@ -974,12 +1027,11 @@ public final class QuestAPIFabric implements ModInitializer {
         UUID playerId = player.getUUID();
         Set<UUID> synced = SYNCED_DELIVERY_TARGETS_PER_PLAYER.computeIfAbsent(playerId, k -> new HashSet<>());
         Set<UUID> currentlyNearby = new HashSet<>();
-        AABB searchBox = player.getBoundingBox().inflate(SYNC_DISTANCE);
+        AABB searchBox = player.getBoundingBox().inflate(com.qeapi.config.QuestAPIFunctionalConfig.get().entity_sync_radius);
 
         for (Map.Entry<UUID, QuestProgress> entry : playerData.getAllProgress().entrySet()) {
-            Optional<UUID> targetUuidOpt = playerData.getDeliveryTarget(entry.getKey());
-            if (targetUuidOpt.isEmpty()) continue;
-            UUID targetUuid = targetUuidOpt.get();
+            List<UUID> pendingTargets = playerData.getPendingDeliveryTargets(entry.getKey());
+            if (pendingTargets.isEmpty()) continue;
 
             QuestProgress progress = entry.getValue();
             Optional<Quest> questOpt = QuestManager.getQuest(progress.getQuestId());
@@ -988,22 +1040,27 @@ public final class QuestAPIFabric implements ModInitializer {
             for (int i = 0; i < questOpt.get().tasks().size(); i++) {
                 QuestTask task = questOpt.get().tasks().get(i);
                 if (!(task instanceof com.qeapi.quest.task.DeliverItemTask deliverTask)) continue;
-                if (progress.getTaskProgress(i) >= deliverTask.amount()) break; // already delivered
+                if (progress.getTaskProgress(i) >= deliverTask.getTargetAmount()) continue; // already delivered
 
-                List<Entity> found = level.getEntities(player, searchBox, e -> e.getUUID().equals(targetUuid));
-                if (found.isEmpty()) break;
+                for (UUID targetUuid : pendingTargets) {
+                    Entity found = level.getEntity(targetUuid);
+                    if (found == null || !searchBox.intersects(found.getBoundingBox())) continue;
 
-                currentlyNearby.add(targetUuid);
-                if (!synced.contains(targetUuid)) {
-                    FabricNetworking.sendSyncDeliveryTarget(player, found.get(0).getId(), targetUuid, true,
-                            deliverTask.itemId(), deliverTask.questItem());
-                    synced.add(targetUuid);
+                    currentlyNearby.add(targetUuid);
+                    if (synced.add(targetUuid)) {
+                        FabricNetworking.sendSyncDeliveryTarget(player, found.getId(), targetUuid, true,
+                                deliverTask.itemId(), deliverTask.questItem());
+                    }
                 }
-                break;
             }
         }
 
-        synced.retainAll(currentlyNearby);
+        // also takes the icon off targets of a dismissed or cancelled quest
+        synced.removeIf(targetUuid -> {
+            if (currentlyNearby.contains(targetUuid)) return false;
+            FabricNetworking.sendSyncDeliveryTarget(player, -1, targetUuid, false, Optional.empty(), Optional.empty());
+            return true;
+        });
     }
 
     private static boolean checkQuestCompletion(ServerPlayer player, EntityQuestComponent component) {
@@ -1027,6 +1084,54 @@ public final class QuestAPIFabric implements ModInitializer {
         }
 
         return false;
+    }
+
+    // only called once checkQuestCompletion already confirmed the active quest is done, so getActiveQuest is expected to be present here
+    private static Optional<Component> resolveOverworldFinishedText(EntityQuestComponent component, ServerPlayer player, Entity entity) {
+        Optional<EntityQuestComponent.ActiveQuestData> activeQuestOpt = component.getActiveQuest(player.getUUID());
+        if (activeQuestOpt.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<Quest> activeQuest = QuestManager.getQuest(activeQuestOpt.get().questId());
+        if (activeQuest.isEmpty()) {
+            return Optional.empty();
+        }
+        return OverworldMessageResolver.resolveFinishedText(activeQuest.get(), component, entity, player.getName().getString());
+    }
+
+    // same quest-over-assignment priority as the sound/text overrides above - a quest's own
+    // override only applies for available/active/ready, since done/enraged aren't tied to one quest
+    private static Optional<ResourceLocation> resolveMarkerTextureOverride(EntityQuestComponent component, ServerPlayer player,
+                                                                            boolean enraged, boolean hasActiveQuest, boolean isQuestComplete,
+                                                                            boolean allQuestsCompleted, List<Quest> availableQuests) {
+        Optional<com.qeapi.data.MarkerTextureOverrides> assignmentOverride = component.markerTextureOverride();
+
+        if (enraged) {
+            return assignmentOverride.flatMap(com.qeapi.data.MarkerTextureOverrides::enraged);
+        }
+
+        if (hasActiveQuest) {
+            Optional<Quest> activeQuest = component.getActiveQuest(player.getUUID())
+                    .flatMap(data -> QuestManager.getQuest(data.questId()));
+            Optional<ResourceLocation> fromQuest = activeQuest.flatMap(q -> q.markerTextureOverride().flatMap(isQuestComplete
+                    ? com.qeapi.data.MarkerTextureOverrides::ready : com.qeapi.data.MarkerTextureOverrides::active));
+            Optional<ResourceLocation> fromAssignment = assignmentOverride.flatMap(isQuestComplete
+                    ? com.qeapi.data.MarkerTextureOverrides::ready : com.qeapi.data.MarkerTextureOverrides::active);
+            return fromQuest.or(() -> fromAssignment);
+        }
+
+        if (allQuestsCompleted) {
+            return assignmentOverride.flatMap(com.qeapi.data.MarkerTextureOverrides::done);
+        }
+
+        if (!availableQuests.isEmpty()) {
+            Optional<ResourceLocation> fromQuest = availableQuests.get(0).markerTextureOverride()
+                    .flatMap(com.qeapi.data.MarkerTextureOverrides::available);
+            Optional<ResourceLocation> fromAssignment = assignmentOverride.flatMap(com.qeapi.data.MarkerTextureOverrides::available);
+            return fromQuest.or(() -> fromAssignment);
+        }
+
+        return Optional.empty();
     }
 
     private static void registerNetworking() {

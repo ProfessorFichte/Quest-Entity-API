@@ -55,10 +55,31 @@ public final class ClientPacketSender {
         }
     }
 
-    // used when opening the Active Quests screen (keybind)
-    public static void sendRequestActiveQuests() {
+    // used when opening the Quest Journal (keybind)
+    public static void sendRequestJournal() {
         if (instance != null) {
-            instance.sendRequestActiveQuests();
+            instance.sendRequestJournal();
+        }
+    }
+
+    // used by the Quest Journal's checkbox-triggered cancel - see DismissJournalQuestPacket
+    public static void sendDismissJournalQuest(java.util.UUID entityUuid, ResourceLocation dimension) {
+        if (instance != null) {
+            instance.sendDismissJournalQuest(entityUuid, dimension);
+        }
+    }
+
+    // used by the Quest Journal's Favorite button - see ToggleFavoriteQuestPacket
+    public static void sendToggleFavoriteQuest(java.util.UUID entityUuid, ResourceLocation questId) {
+        if (instance != null) {
+            instance.sendToggleFavoriteQuest(entityUuid, questId);
+        }
+    }
+
+    // used by the Quest Journal's Teleport button - see TeleportToJournalGiverPacket
+    public static void sendTeleportToJournalGiver(java.util.UUID entityUuid, ResourceLocation dimension) {
+        if (instance != null) {
+            instance.sendTeleportToJournalGiver(entityUuid, dimension);
         }
     }
 
@@ -99,7 +120,10 @@ public final class ClientPacketSender {
                               List<Integer> rewardTargetSlots, List<List<Integer>> bringItemSlots);
         void sendRequestQuestMenu(int entityId);
         void sendRequestMerchantMenu(int entityId);
-        void sendRequestActiveQuests();
+        void sendRequestJournal();
+        void sendDismissJournalQuest(java.util.UUID entityUuid, ResourceLocation dimension);
+        void sendToggleFavoriteQuest(java.util.UUID entityUuid, ResourceLocation questId);
+        void sendTeleportToJournalGiver(java.util.UUID entityUuid, ResourceLocation dimension);
         void sendChooseQuestLine(int entityId, ResourceLocation rootQuestId, String lineId);
         void sendClaimQuestLineRoot(int entityId, ResourceLocation rootQuestId);
         void sendCancelQuestLine(int entityId, ResourceLocation rootQuestId, String lineId);

@@ -54,7 +54,7 @@ dependencies {
 
     modLocalRuntime "net.puffish:skillsmod:$rootProject.pufferfish_skills_version:fabric"
     modLocalRuntime "maven.modrinth:tiny-config:$rootProject.tiny_config_version-fabric"
-    modLocalRuntime files(rootProject.file("libs/dungeon_difficulty-fabric-3.6.10+1.21.1.jar"))
+    modLocalRuntime "maven.modrinth:dungeon-difficulty:$rootProject.dungeon_difficulty_version-fabric"
 
     modImplementation "me.shedaniel.cloth:cloth-config-fabric:$rootProject.cloth_config_version"
     modCompileOnly "maven.modrinth:modmenu:$rootProject.modmenu_version"
@@ -76,4 +76,15 @@ shadowJar {
 
 remapJar {
     inputFile.set shadowJar.archiveFile
+}
+
+// keeps fabric/run/mods stocked with the latest content-pack jars whenever you launch the dev
+// client/server, so new pack content shows up without a manual copy step
+afterEvaluate {
+    tasks.named('runClient') {
+        dependsOn ':packs:villager_quests_fabric:copyToRunMods', ':packs:rpg_series_quests_fabric:copyToRunMods'
+    }
+    tasks.named('runServer') {
+        dependsOn ':packs:villager_quests_fabric:copyToRunMods', ':packs:rpg_series_quests_fabric:copyToRunMods'
+    }
 }

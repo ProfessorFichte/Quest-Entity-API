@@ -5,14 +5,12 @@ import net.fabricmc.api.ModInitializer;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 
-// QuestItemModelProvider touches QuestItems.QUEST_ITEM, which constructs an Item and needs the
-// item registry unfrozen to do it - the real quest_api mod registers it from its own main entrypoint
-// (QuestAPIFabric.init), but that mod isn't loaded here, so this has to happen the same way,
-// at the same "main" lifecycle stage, or QuestItems' class-init crashes once the registry freezes
+// QuestItemModelProvider needs QuestItems.QUEST_ITEM. The real quest_api mod creates and registers it
+// from its own entrypoint, but that mod isn't loaded here, so this has to do the same.
 public class VillagerQuestsInitializer implements ModInitializer {
 
     @Override
     public void onInitialize() {
-        Registry.register(BuiltInRegistries.ITEM, QuestItems.QUEST_ITEM_ID, QuestItems.QUEST_ITEM);
+        Registry.register(BuiltInRegistries.ITEM, QuestItems.QUEST_ITEM_ID, QuestItems.createQuestItem());
     }
 }

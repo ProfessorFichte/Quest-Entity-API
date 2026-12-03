@@ -6,6 +6,7 @@ import com.mojang.math.Axis;
 import com.qeapi.QuestAPI;
 import com.qeapi.api.QuestEntity;
 import com.qeapi.client.ClientQuestCache;
+import com.qeapi.config.QuestAPIVisualConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -18,6 +19,9 @@ import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix4f;
 
+import java.util.Optional;
+import java.util.UUID;
+
 public class QuestMarkerRenderer {
 
     public static final ResourceLocation MARKER_RED = QuestAPI.id("textures/gui/marker/quest_red.png");
@@ -28,23 +32,45 @@ public class QuestMarkerRenderer {
 
     private static final float BOB_AMPLITUDE = 0.1f;
     private static final float BOB_SPEED = 0.12f;
-    private static final float MARKER_SIZE = 0.4f;
     private static final float DELIVERY_ITEM_SPIN_SPEED = 1.5f; // degrees per tick
+
+    // shadow and marker quad sit at the same depth, which was z-fighting (the flicker) - this just
+    // pushes the shadow back a bit so it always loses
+    private static final float SHADOW_DEPTH_BIAS = 0.02f;
 
     public static void render(Entity entity, PoseStack poseStack, MultiBufferSource buffer,
                                float partialTick, int packedLight) {
+        render(entity, poseStack, buffer, partialTick, packedLight, 0f);
+    }
+
+    // extraHeightLift lets QuestOverworldTextRenderer push the marker up when the text below it needs more room
+    public static void render(Entity entity, PoseStack poseStack, MultiBufferSource buffer,
+                               float partialTick, int packedLight, float extraHeightLift) {
         MarkerState state = getMarkerState(entity);
         if (state == MarkerState.NONE) return;
 
+        float height = entity.getBbHeight() + QuestAPIVisualConfig.get().quest_marker_height_offset + extraHeightLift;
+        Optional<ResourceLocation> textureOverride = ClientQuestCache.getMarkerTextureOverride(entity.getUUID());
+        renderAtHeight(state, height, entity.level().getGameTime(), poseStack, buffer, partialTick, packedLight, textureOverride);
+    }
+
+    // Block-position equivalent of render(Entity, ...) - a QuestBlockEntityRenderer computes its own
+    // state/height (blocks have no bob-tied-to-ticking entity and no ClientQuestCache UUID baked in
+    // the same way) and hands them in directly, sharing everything below with the entity path.
+    public static void renderAtHeight(MarkerState state, float height, long gameTime, PoseStack poseStack,
+                                       MultiBufferSource buffer, float partialTick, int packedLight,
+                                       Optional<ResourceLocation> textureOverride) {
+        if (state == MarkerState.NONE) return;
+
+        QuestAPIVisualConfig config = QuestAPIVisualConfig.get();
         Minecraft mc = Minecraft.getInstance();
 
         poseStack.pushPose();
 
-        float height = entity.getBbHeight() + 0.6f;
         poseStack.translate(0, height, 0);
 
         if (state == MarkerState.AVAILABLE || state == MarkerState.READY) {
-            float time = (entity.level().getGameTime() + partialTick) * BOB_SPEED;
+            float time = (gameTime + partialTick) * BOB_SPEED;
             float bob = Mth.sin(time) * BOB_AMPLITUDE;
             poseStack.translate(0, bob, 0);
         }
@@ -54,56 +80,65 @@ public class QuestMarkerRenderer {
         // mirrored the texture horizontally.
         poseStack.mulPose(mc.getEntityRenderDispatcher().cameraOrientation());
 
-        poseStack.scale(MARKER_SIZE, MARKER_SIZE, MARKER_SIZE);
+        poseStack.scale(config.quest_marker_scale, config.quest_marker_scale, config.quest_marker_scale);
 
-        ResourceLocation texture = switch (state) {
+        ResourceLocation texture = textureOverride.orElseGet(() -> switch (state) {
             case AVAILABLE -> MARKER_RED;
             case ACTIVE -> MARKER_GREY;
             case READY -> MARKER_GREEN;
             case DONE -> MARKER_DONE_CHECKMARK;
             case ENRAGED -> MARKER_ENRAGED;
             default -> MARKER_RED;
-        };
+        });
 
-        renderMarkerQuad(poseStack, buffer, texture, packedLight);
+        if (config.quest_marker_shadow_enabled) {
+            poseStack.pushPose();
+            poseStack.translate(config.quest_marker_shadow_offset, -config.quest_marker_shadow_offset, -SHADOW_DEPTH_BIAS);
+            renderMarkerQuad(poseStack, buffer, texture, packedLight,
+                    0f, 0f, 0f, config.quest_marker_shadow_opacity, true);
+            poseStack.popPose();
+        }
+
+        renderMarkerQuad(poseStack, buffer, texture, packedLight, 1f, 1f, 1f, 1f, false);
 
         poseStack.popPose();
     }
 
+    // entityCutoutNoCull is alpha-tested, not blended, so a reduced alpha there still draws fully
+    // opaque - the shadow pass needs entityTranslucent instead to actually show through.
     private static void renderMarkerQuad(PoseStack poseStack, MultiBufferSource buffer,
-                                          ResourceLocation texture, int packedLight) {
-        VertexConsumer vertexConsumer = buffer.getBuffer(RenderType.entityCutoutNoCull(texture));
+                                          ResourceLocation texture, int packedLight,
+                                          float red, float green, float blue, float alpha,
+                                          boolean translucent) {
+        RenderType renderType = translucent ? RenderType.entityTranslucent(texture) : RenderType.entityCutoutNoCull(texture);
+        VertexConsumer vertexConsumer = buffer.getBuffer(renderType);
         Matrix4f matrix = poseStack.last().pose();
 
         float halfSize = 0.5f;
 
-        // Bottom-left
         vertexConsumer.addVertex(matrix, -halfSize, -halfSize, 0)
-                .setColor(1.0f, 1.0f, 1.0f, 1.0f)
+                .setColor(red, green, blue, alpha)
                 .setUv(0, 1)
                 .setOverlay(OverlayTexture.NO_OVERLAY)
                 .setLight(packedLight)
                 .setNormal(0, 0, 1);
 
-        // Bottom-right
         vertexConsumer.addVertex(matrix, halfSize, -halfSize, 0)
-                .setColor(1.0f, 1.0f, 1.0f, 1.0f)
+                .setColor(red, green, blue, alpha)
                 .setUv(1, 1)
                 .setOverlay(OverlayTexture.NO_OVERLAY)
                 .setLight(packedLight)
                 .setNormal(0, 0, 1);
 
-        // Top-right
         vertexConsumer.addVertex(matrix, halfSize, halfSize, 0)
-                .setColor(1.0f, 1.0f, 1.0f, 1.0f)
+                .setColor(red, green, blue, alpha)
                 .setUv(1, 0)
                 .setOverlay(OverlayTexture.NO_OVERLAY)
                 .setLight(packedLight)
                 .setNormal(0, 0, 1);
 
-        // Top-left
         vertexConsumer.addVertex(matrix, -halfSize, halfSize, 0)
-                .setColor(1.0f, 1.0f, 1.0f, 1.0f)
+                .setColor(red, green, blue, alpha)
                 .setUv(0, 0)
                 .setOverlay(OverlayTexture.NO_OVERLAY)
                 .setLight(packedLight)
@@ -117,18 +152,25 @@ public class QuestMarkerRenderer {
             }
         }
 
-        if (ClientQuestCache.isEnraged(entity.getUUID())) {
+        return getMarkerState(entity.getUUID());
+    }
+
+    // Shared by the entity path above and QuestBlockEntityRenderer - ClientQuestCache is keyed by
+    // giver UUID regardless of whether the giver is a real entity or a QuestBlockEntity's
+    // deterministic UUID (see QuestBlockEntity.getGiverUuid), so this half needs no block-specific version.
+    public static MarkerState getMarkerState(UUID giverUuid) {
+        if (ClientQuestCache.isEnraged(giverUuid)) {
             return MarkerState.ENRAGED;
         }
 
-        if (ClientQuestCache.hasQuests(entity.getUUID())) {
-            if (ClientQuestCache.hasActiveQuest(entity.getUUID())) {
-                if (ClientQuestCache.isQuestReadyToClaim(entity.getUUID())) {
+        if (ClientQuestCache.hasQuests(giverUuid)) {
+            if (ClientQuestCache.hasActiveQuest(giverUuid)) {
+                if (ClientQuestCache.isQuestReadyToClaim(giverUuid)) {
                     return MarkerState.READY; // Green - ready to claim
                 }
                 return MarkerState.ACTIVE; // Grey - quest in progress
             }
-            if (ClientQuestCache.allQuestsCompleted(entity.getUUID())) {
+            if (ClientQuestCache.allQuestsCompleted(giverUuid)) {
                 return MarkerState.DONE; // Green checkmark, static - nothing left to accept
             }
             return MarkerState.AVAILABLE; // Red - quests available
@@ -160,11 +202,12 @@ public class QuestMarkerRenderer {
         ItemStack displayStack = item.copy();
         displayStack.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
 
+        QuestAPIVisualConfig config = QuestAPIVisualConfig.get();
         Minecraft mc = Minecraft.getInstance();
 
         poseStack.pushPose();
 
-        float height = entity.getBbHeight() + 0.6f;
+        float height = entity.getBbHeight() + config.delivery_item_height_offset;
         poseStack.translate(0, height, 0);
 
         float time = (entity.level().getGameTime() + partialTick) * BOB_SPEED;
@@ -176,7 +219,7 @@ public class QuestMarkerRenderer {
         float spin = (entity.level().getGameTime() + partialTick) * DELIVERY_ITEM_SPIN_SPEED;
         poseStack.mulPose(Axis.YP.rotationDegrees(spin));
 
-        poseStack.scale(0.5f, 0.5f, 0.5f);
+        poseStack.scale(config.delivery_item_scale, config.delivery_item_scale, config.delivery_item_scale);
 
         mc.getItemRenderer().renderStatic(displayStack, ItemDisplayContext.FIXED, packedLight, OverlayTexture.NO_OVERLAY,
                 poseStack, buffer, entity.level(), 0);

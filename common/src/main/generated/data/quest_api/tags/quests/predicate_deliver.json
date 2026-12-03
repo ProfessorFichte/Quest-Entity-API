@@ -1,0 +1,11 @@
+{
+  "replace": false,
+  "values": [
+    "quest_api:predicate_deliver/spawn_helper",
+    "quest_api:predicate_deliver/spawn_at_y",
+    "quest_api:predicate_deliver/multi_target",
+    "quest_api:predicate_deliver/fail_on_loss",
+    "quest_api:predicate_deliver/villager_farmer",
+    "quest_api:predicate_deliver/villager_librarian"
+  ]
+}

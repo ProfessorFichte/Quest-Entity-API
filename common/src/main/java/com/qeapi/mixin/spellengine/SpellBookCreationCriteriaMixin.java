@@ -8,9 +8,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-// Soft dependency on Spell Engine (see SpellBindingCriteriaMixin) - hooks SpellBookCreationCriteria,
-// fired when a player directly creates a pre-made spellbook at the Spell Binding Table, the other
-// path to a completed spellbook alongside SpellBindingCriteria's isComplete flag.
+// Soft dependency on Spell Engine - hooks SpellBookCreationCriteria, fired when a player directly
+// creates a pre-made spellbook at the Spell Binding Table. Spell Engine has no event for this one.
 @Mixin(targets = "net.spell_engine.spellbinding.SpellBookCreationCriteria", remap = false)
 public abstract class SpellBookCreationCriteriaMixin {
 

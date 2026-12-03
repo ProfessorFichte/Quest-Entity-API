@@ -4,15 +4,19 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.qeapi.QuestAPI;
+import com.qeapi.compat.SpellEngineCompat;
 import com.qeapi.quest.QuestProgress;
 import com.qeapi.util.FlexibleListCodec;
 import com.qeapi.util.TextMutator;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.StringRepresentable;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.level.Level;
 
 import java.util.List;
 import java.util.Map;
@@ -47,13 +51,18 @@ public record ApplyStatusEffectTask(
         }
     }
 
-    public record Filters(Optional<Integer> minAmplifier, Target target) {
-        public static final Filters EMPTY = new Filters(Optional.empty(), Target.EITHER);
+    public record Filters(Optional<Integer> minAmplifier, Target target,
+                           List<ResourceLocation> inSpellIds, List<ResourceLocation> inSpellPools,
+                           List<ResourceLocation> inSpellSchools) {
+        public static final Filters EMPTY = new Filters(Optional.empty(), Target.EITHER, List.of(), List.of(), List.of());
 
         public static final Codec<Filters> CODEC = RecordCodecBuilder.create(instance ->
                 instance.group(
                         Codec.INT.optionalFieldOf("min_amplifier").forGetter(Filters::minAmplifier),
-                        Target.CODEC.optionalFieldOf("target", Target.EITHER).forGetter(Filters::target)
+                        Target.CODEC.optionalFieldOf("target", Target.EITHER).forGetter(Filters::target),
+                        FlexibleListCodec.listOrSingle(ResourceLocation.CODEC).optionalFieldOf("in_spell_ids", List.of()).forGetter(Filters::inSpellIds),
+                        FlexibleListCodec.listOrSingle(ResourceLocation.CODEC).optionalFieldOf("in_spell_pools", List.of()).forGetter(Filters::inSpellPools),
+                        FlexibleListCodec.listOrSingle(ResourceLocation.CODEC).optionalFieldOf("in_spell_schools", List.of()).forGetter(Filters::inSpellSchools)
                 ).apply(instance, Filters::new)
         );
     }
@@ -114,7 +123,7 @@ public record ApplyStatusEffectTask(
         return amount;
     }
 
-    public boolean matches(MobEffectInstance instance, boolean isSelf) {
+    public boolean matches(MobEffectInstance instance, boolean isSelf, ServerPlayer player, Level level) {
         ResourceLocation appliedId = BuiltInRegistries.MOB_EFFECT.getKey(instance.getEffect().value());
 
         if (!effectIds.isEmpty() && effectIds.stream().noneMatch(id -> id.equals(appliedId))) {
@@ -122,6 +131,18 @@ public record ApplyStatusEffectTask(
         }
         if (filters.minAmplifier().isPresent() && instance.getAmplifier() < filters.minAmplifier().get()) {
             return false;
+        }
+
+        if (!filters.inSpellIds().isEmpty() || !filters.inSpellPools().isEmpty() || !filters.inSpellSchools().isEmpty()) {
+            if (!SpellEngineCompat.isLoaded() || !(level instanceof ServerLevel serverLevel)) {
+                return false;
+            }
+            Optional<ResourceLocation> recentSpell = SpellEngineCompat.recentCastSpellId(player.getUUID(), level.getGameTime());
+            if (recentSpell.isEmpty()
+                    || !SpellEngineCompat.matchesSelector(serverLevel, recentSpell.get(),
+                            filters.inSpellIds(), filters.inSpellPools(), filters.inSpellSchools())) {
+                return false;
+            }
         }
 
         return switch (filters.target()) {
@@ -140,6 +161,9 @@ public record ApplyStatusEffectTask(
         private int amount = 1;
         private Optional<Integer> minAmplifier = Optional.empty();
         private Target target = Target.EITHER;
+        private List<ResourceLocation> inSpellIds = List.of();
+        private List<ResourceLocation> inSpellPools = List.of();
+        private List<ResourceLocation> inSpellSchools = List.of();
         private Optional<Integer> taskOrder = Optional.empty();
         private Optional<String> choiceGroup = Optional.empty();
         private Optional<ResourceLocation> textureOverrideId = Optional.empty();
@@ -177,6 +201,41 @@ public record ApplyStatusEffectTask(
             return this;
         }
 
+        public Builder inSpellId(ResourceLocation spellId) {
+            return inSpellIds(spellId);
+        }
+
+        public Builder inSpellId(String spellId) {
+            return inSpellId(ResourceLocation.parse(spellId));
+        }
+
+        public Builder inSpellIds(ResourceLocation... spellIds) {
+            this.inSpellIds = List.of(spellIds);
+            return this;
+        }
+
+        public Builder inSpellPool(ResourceLocation spellPool) {
+            return inSpellPools(spellPool);
+        }
+
+        public Builder inSpellPool(String spellPool) {
+            return inSpellPool(ResourceLocation.parse(spellPool));
+        }
+
+        public Builder inSpellPools(ResourceLocation... spellPools) {
+            this.inSpellPools = List.of(spellPools);
+            return this;
+        }
+
+        public Builder inSpellSchool(ResourceLocation spellSchool) {
+            return inSpellSchools(spellSchool);
+        }
+
+        public Builder inSpellSchools(ResourceLocation... spellSchools) {
+            this.inSpellSchools = List.of(spellSchools);
+            return this;
+        }
+
         public Builder taskOrder(int order) {
             this.taskOrder = Optional.of(order);
             return this;
@@ -193,7 +252,7 @@ public record ApplyStatusEffectTask(
         }
 
         public ApplyStatusEffectTask build() {
-            Filters filters = new Filters(minAmplifier, target);
+            Filters filters = new Filters(minAmplifier, target, inSpellIds, inSpellPools, inSpellSchools);
             return new ApplyStatusEffectTask(effectIds, amount, filters, taskOrder, choiceGroup, textureOverrideId);
         }
     }

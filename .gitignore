@@ -22,3 +22,7 @@
 /.architectury-transformer
 /packs/build
 /packs/.gradle
+.architectury-transformer
+.cache/
+/packs/
+/neoforge/run/mods/

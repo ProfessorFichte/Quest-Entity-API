@@ -48,7 +48,7 @@ public record SkillExperienceReward(
 
     @Override
     public Component getDisplayText() {
-        return Component.translatable("reward.quest_api.skill_experience", amount, skillTreeId.toString());
+        return Component.translatable("reward.quest_api.skill_experience", amount);
     }
 
     @Override

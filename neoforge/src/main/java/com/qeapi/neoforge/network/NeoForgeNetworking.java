@@ -9,13 +9,16 @@ import com.qeapi.network.packet.CancelQuestLinePacket;
 import com.qeapi.network.packet.ChooseQuestLinePacket;
 import com.qeapi.network.packet.ClaimQuestLineRootPacket;
 import com.qeapi.network.packet.ClaimRewardsPacket;
+import com.qeapi.network.packet.DismissJournalQuestPacket;
 import com.qeapi.network.packet.DismissQuestLineRootPacket;
 import com.qeapi.network.packet.DismissQuestPacket;
+import com.qeapi.network.packet.TeleportToJournalGiverPacket;
+import com.qeapi.network.packet.ToggleFavoriteQuestPacket;
 import com.qeapi.network.packet.OpenQuestMenuPacket;
 import com.qeapi.network.packet.QuestProgressPacket;
-import com.qeapi.network.packet.ActiveQuestEntry;
-import com.qeapi.network.packet.ActiveQuestsPacket;
-import com.qeapi.network.packet.RequestActiveQuestsPacket;
+import com.qeapi.network.packet.JournalEntry;
+import com.qeapi.network.packet.JournalPacket;
+import com.qeapi.network.packet.RequestJournalPacket;
 import com.qeapi.network.packet.RequestMerchantMenuPacket;
 import com.qeapi.network.packet.RequestQuestMenuPacket;
 import com.qeapi.network.packet.SyncEntityQuestsPacket;
@@ -27,6 +30,7 @@ import com.qeapi.quest.task.FindStructureTask;
 import com.qeapi.quest.task.QuestLineChoiceTask;
 import com.qeapi.quest.task.QuestTask;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -40,59 +44,130 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-// Server side only. Mirrors fabric.network.FabricNetworking's server handlers and send helpers. S2C payload handlers live in neoforge.client.QuestAPINeoForgeClient
-// instead, since their bodies touch Minecraft client classes that must never load on a dedicated server.
+// Registers all payloads on both sides. S2C handlers only forward to NeoForgeClientBridge,
+// so no client classes get loaded on a dedicated server.
 public final class NeoForgeNetworking {
 
     private NeoForgeNetworking() {}
 
     public static void registerPayloadHandlers(RegisterPayloadHandlersEvent event) {
-        QuestAPI.LOGGER.info("Registering server-side Quest API packets");
+        QuestAPI.LOGGER.debug("Registering server-side Quest API packets");
 
         var registrar = event.registrar("1");
 
+        registrar.playToClient(OpenQuestMenuPacket.TYPE, OpenQuestMenuPacket.STREAM_CODEC,
+                (packet, context) -> context.enqueueWork(() -> {
+                    var h = NeoForgeClientBridge.get();
+                    if (h != null) h.openQuestMenu(packet);
+                }));
+
+        registrar.playToClient(QuestProgressPacket.TYPE, QuestProgressPacket.STREAM_CODEC,
+                (packet, context) -> context.enqueueWork(() -> {
+                    var h = NeoForgeClientBridge.get();
+                    if (h != null) h.questProgress(packet);
+                }));
+
+        registrar.playToClient(SyncEntityQuestsPacket.TYPE, SyncEntityQuestsPacket.STREAM_CODEC,
+                (packet, context) -> context.enqueueWork(() -> {
+                    var h = NeoForgeClientBridge.get();
+                    if (h != null) h.syncEntityQuests(packet);
+                }));
+
+        registrar.playToClient(com.qeapi.network.packet.SyncDeliveryTargetPacket.TYPE,
+                com.qeapi.network.packet.SyncDeliveryTargetPacket.STREAM_CODEC,
+                (packet, context) -> context.enqueueWork(() -> {
+                    var h = NeoForgeClientBridge.get();
+                    if (h != null) h.syncDeliveryTarget(packet);
+                }));
+
+        registrar.playToClient(JournalPacket.TYPE, JournalPacket.STREAM_CODEC,
+                (packet, context) -> context.enqueueWork(() -> {
+                    var h = NeoForgeClientBridge.get();
+                    if (h != null) h.journal(packet);
+                }));
+
+        registrar.playToClient(com.qeapi.network.packet.ShowHudMessagePacket.TYPE,
+                com.qeapi.network.packet.ShowHudMessagePacket.STREAM_CODEC,
+                (packet, context) -> context.enqueueWork(() -> {
+                    var h = NeoForgeClientBridge.get();
+                    if (h != null) h.showHudMessage(packet);
+                }));
+
         registrar.playToServer(AcceptQuestPacket.TYPE, AcceptQuestPacket.STREAM_CODEC,
-                (packet, context) -> context.enqueueWork(() -> handleAcceptQuest((ServerPlayer) context.player(), packet)));
+                (packet, context) -> context.enqueueWork(() -> {
+                    handleAcceptQuest((ServerPlayer) context.player(), packet);
+                    com.qeapi.block.QuestBlockGiverAccess.flushPendingGiver();
+                }));
 
         registrar.playToServer(DismissQuestPacket.TYPE, DismissQuestPacket.STREAM_CODEC,
-                (packet, context) -> context.enqueueWork(() -> handleDismissQuest((ServerPlayer) context.player(), packet)));
+                (packet, context) -> context.enqueueWork(() -> {
+                    handleDismissQuest((ServerPlayer) context.player(), packet);
+                    com.qeapi.block.QuestBlockGiverAccess.flushPendingGiver();
+                }));
 
         registrar.playToServer(ClaimRewardsPacket.TYPE, ClaimRewardsPacket.STREAM_CODEC,
-                (packet, context) -> context.enqueueWork(() -> handleClaimRewards((ServerPlayer) context.player(), packet)));
+                (packet, context) -> context.enqueueWork(() -> {
+                    handleClaimRewards((ServerPlayer) context.player(), packet);
+                    com.qeapi.block.QuestBlockGiverAccess.flushPendingGiver();
+                }));
 
         registrar.playToServer(RequestQuestMenuPacket.TYPE, RequestQuestMenuPacket.STREAM_CODEC,
-                (packet, context) -> context.enqueueWork(() -> handleRequestQuestMenu((ServerPlayer) context.player(), packet)));
+                (packet, context) -> context.enqueueWork(() -> {
+                    handleRequestQuestMenu((ServerPlayer) context.player(), packet);
+                    com.qeapi.block.QuestBlockGiverAccess.flushPendingGiver();
+                }));
 
         registrar.playToServer(RequestMerchantMenuPacket.TYPE, RequestMerchantMenuPacket.STREAM_CODEC,
                 (packet, context) -> context.enqueueWork(() -> handleRequestMerchantMenu((ServerPlayer) context.player(), packet)));
 
-        registrar.playToServer(RequestActiveQuestsPacket.TYPE, RequestActiveQuestsPacket.STREAM_CODEC,
-                (packet, context) -> context.enqueueWork(() -> handleRequestActiveQuests((ServerPlayer) context.player())));
+        registrar.playToServer(RequestJournalPacket.TYPE, RequestJournalPacket.STREAM_CODEC,
+                (packet, context) -> context.enqueueWork(() -> handleRequestJournal((ServerPlayer) context.player())));
+
+        registrar.playToServer(DismissJournalQuestPacket.TYPE, DismissJournalQuestPacket.STREAM_CODEC,
+                (packet, context) -> context.enqueueWork(() -> handleDismissJournalQuest((ServerPlayer) context.player(), packet)));
+
+        registrar.playToServer(ToggleFavoriteQuestPacket.TYPE, ToggleFavoriteQuestPacket.STREAM_CODEC,
+                (packet, context) -> context.enqueueWork(() -> handleToggleFavoriteQuest((ServerPlayer) context.player(), packet)));
+
+        registrar.playToServer(TeleportToJournalGiverPacket.TYPE, TeleportToJournalGiverPacket.STREAM_CODEC,
+                (packet, context) -> context.enqueueWork(() -> handleTeleportToJournalGiver((ServerPlayer) context.player(), packet)));
 
         registrar.playToServer(ChooseQuestLinePacket.TYPE, ChooseQuestLinePacket.STREAM_CODEC,
-                (packet, context) -> context.enqueueWork(() -> handleChooseQuestLine((ServerPlayer) context.player(), packet)));
+                (packet, context) -> context.enqueueWork(() -> {
+                    handleChooseQuestLine((ServerPlayer) context.player(), packet);
+                    com.qeapi.block.QuestBlockGiverAccess.flushPendingGiver();
+                }));
 
         registrar.playToServer(ClaimQuestLineRootPacket.TYPE, ClaimQuestLineRootPacket.STREAM_CODEC,
-                (packet, context) -> context.enqueueWork(() -> handleClaimQuestLineRoot((ServerPlayer) context.player(), packet)));
+                (packet, context) -> context.enqueueWork(() -> {
+                    handleClaimQuestLineRoot((ServerPlayer) context.player(), packet);
+                    com.qeapi.block.QuestBlockGiverAccess.flushPendingGiver();
+                }));
 
         registrar.playToServer(CancelQuestLinePacket.TYPE, CancelQuestLinePacket.STREAM_CODEC,
-                (packet, context) -> context.enqueueWork(() -> handleCancelQuestLine((ServerPlayer) context.player(), packet)));
+                (packet, context) -> context.enqueueWork(() -> {
+                    handleCancelQuestLine((ServerPlayer) context.player(), packet);
+                    com.qeapi.block.QuestBlockGiverAccess.flushPendingGiver();
+                }));
 
         registrar.playToServer(DismissQuestLineRootPacket.TYPE, DismissQuestLineRootPacket.STREAM_CODEC,
-                (packet, context) -> context.enqueueWork(() -> handleDismissQuestLineRoot((ServerPlayer) context.player(), packet)));
+                (packet, context) -> context.enqueueWork(() -> {
+                    handleDismissQuestLineRoot((ServerPlayer) context.player(), packet);
+                    com.qeapi.block.QuestBlockGiverAccess.flushPendingGiver();
+                }));
     }
 
-    // ==================== Server Handlers ====================
 
     private static void handleAcceptQuest(ServerPlayer player, AcceptQuestPacket packet) {
         QuestAPI.LOGGER.debug("Player {} accepting quest {} from entity {}",
                 player.getName().getString(), packet.questId(), packet.entityId());
 
-        Entity entity = player.serverLevel().getEntity(packet.entityId());
+        Entity entity = com.qeapi.block.QuestBlockGiverAccess.resolveGiver(player, packet.entityId());
         if (entity == null) {
             QuestAPI.LOGGER.warn("Entity {} not found for quest accept", packet.entityId());
             return;
         }
+        if (!com.qeapi.event.QuestEventHandler.isInGiverRange(player, entity)) return;
 
         EntityQuestComponent component = entity.getExistingData(QuestAPINeoForge.ENTITY_QUEST_ATTACHMENT).orElse(null);
         if (component == null) {
@@ -130,6 +205,15 @@ public final class NeoForgeNetworking {
         }
 
         if (!quest.meetsRequirements(player)) {
+            player.sendSystemMessage(Component.translatable("message.quest_api.requirements_not_met")
+                    .withStyle(ChatFormatting.RED));
+            return;
+        }
+
+        ResourceLocation requestedQuest = quest.id();
+        boolean offered = getAvailableQuestsForPlayer(allPools, component, player, entity).stream()
+                .anyMatch(available -> available.id().equals(requestedQuest));
+        if (!offered || com.qeapi.event.QuestEventHandler.isTierLocked(allPools, quest, component.getCompletedQuests(playerId))) {
             player.sendSystemMessage(Component.translatable("message.quest_api.requirements_not_met")
                     .withStyle(ChatFormatting.RED));
             return;
@@ -175,10 +259,16 @@ public final class NeoForgeNetworking {
         playerData.recordEntityLocation(entity);
         player.setData(QuestAPINeoForge.PLAYER_QUEST_ATTACHMENT, playerData);
 
-        // Grant a one-time structure map if this quest has a provides_map task (no-op otherwise)
+        // resolves deliver_item's target selector to one concrete entity; refuses the quest if there is none
+        if (!com.qeapi.event.QuestEventHandler.resolveDeliveryTargetIfNeeded(player, entity, quest)) {
+            com.qeapi.api.QuestEntityAccess.dismissQuest(player, entity);
+            player.sendSystemMessage(Component.translatable("message.quest_api.no_delivery_target")
+                    .withStyle(ChatFormatting.RED));
+            sendOpenQuestMenu(player, packet.entityId(), component, getAvailableQuestsForPlayer(allPools, component, player, entity));
+            return;
+        }
+        // grants a one-time structure map if this quest has a provides_map task
         com.qeapi.event.QuestEventHandler.grantStructureMapIfNeeded(player, quest);
-        // resolves deliver_item's target selector to one concrete entity; no-op otherwise
-        com.qeapi.event.QuestEventHandler.resolveDeliveryTargetIfNeeded(player, entity, quest);
         com.qeapi.event.QuestEventHandler.playAcceptSound(player, quest, component);
 
         QuestPool primaryPool = allPools.get(0);
@@ -186,7 +276,7 @@ public final class NeoForgeNetworking {
 
         sendOpenQuestMenu(player, packet.entityId(), finalComponent, getAvailableQuestsForPlayer(allPools, finalComponent, player, entity));
 
-        QuestAPI.LOGGER.info("Player {} accepted quest {} from entity {}",
+        QuestAPI.LOGGER.debug("Player {} accepted quest {} from entity {}",
                 player.getName().getString(), packet.questId(), packet.entityId());
     }
 
@@ -194,11 +284,12 @@ public final class NeoForgeNetworking {
         QuestAPI.LOGGER.debug("Player {} dismissing quest from entity {}",
                 player.getName().getString(), packet.entityId());
 
-        Entity entity = player.serverLevel().getEntity(packet.entityId());
+        Entity entity = com.qeapi.block.QuestBlockGiverAccess.resolveGiver(player, packet.entityId());
         if (entity == null) {
             QuestAPI.LOGGER.warn("Entity {} not found for quest dismiss", packet.entityId());
             return;
         }
+        if (!com.qeapi.event.QuestEventHandler.isInGiverRange(player, entity)) return;
 
         EntityQuestComponent component = entity.getExistingData(QuestAPINeoForge.ENTITY_QUEST_ATTACHMENT).orElse(null);
         if (component == null) {
@@ -239,19 +330,117 @@ public final class NeoForgeNetworking {
             sendOpenQuestMenu(player, packet.entityId(), updatedComponent, getAvailableQuestsForPlayer(allPools, updatedComponent, player, entity));
         }
 
-        QuestAPI.LOGGER.info("Player {} dismissed quest from entity {}",
+        QuestAPI.LOGGER.debug("Player {} dismissed quest from entity {}",
                 player.getName().getString(), packet.entityId());
+    }
+
+    // Same effect as handleDismissQuest, but resolved by UUID+dimension instead of a client-visible
+    // int entity id, since the Journal can list givers the player isn't currently near. Only works for
+    // real entities (see DismissJournalQuestPacket) - quest block givers aren't resolvable this way.
+    // Deliberately doesn't require the giver entity to be loaded (or even alive) - PlayerQuestData is
+    // the player-side source of truth for "do I have this quest active", so it alone is enough to
+    // cancel. If the entity IS reachable, its own component gets cleared too for consistency; if not,
+    // that part is just skipped (logged, not shown to the player - a dead/unloaded giver isn't
+    // something they did wrong) since there's nothing left there to clean up anyway.
+    private static void handleDismissJournalQuest(ServerPlayer player, DismissJournalQuestPacket packet) {
+        PlayerQuestData playerData = player.getData(QuestAPINeoForge.PLAYER_QUEST_ATTACHMENT);
+        if (!playerData.hasActiveQuestForEntity(packet.entityUuid())) {
+            return;
+        }
+
+        Optional<ResourceLocation> dismissedQuestId = playerData.getActiveQuestId(packet.entityUuid());
+
+        net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimKey =
+                net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION, packet.dimension());
+        net.minecraft.server.level.ServerLevel level = player.getServer().getLevel(dimKey);
+        Entity entity = level != null ? level.getEntity(packet.entityUuid()) : null;
+
+        if (entity != null) {
+            EntityQuestComponent component = entity.getExistingData(QuestAPINeoForge.ENTITY_QUEST_ATTACHMENT).orElse(null);
+            if (component != null) {
+                entity.setData(QuestAPINeoForge.ENTITY_QUEST_ATTACHMENT, component.withoutActiveQuest(player.getUUID()));
+            }
+        } else {
+            QuestAPI.LOGGER.debug("Journal cancel for entity {} - giver not loaded, clearing player-side progress only",
+                    packet.entityUuid());
+        }
+
+        playerData.clearEntityProgress(packet.entityUuid());
+
+        Optional<Quest> dismissedQuest = dismissedQuestId.flatMap(com.qeapi.data.QuestManager::getQuest);
+        if (dismissedQuest.isPresent() && dismissedQuest.get().questLine().isPresent()) {
+            UUID entityUuid = packet.entityUuid();
+            playerData.setLineSelection(entityUuid, playerData.getLineSelection(entityUuid).withoutActiveLine());
+        }
+
+        player.setData(QuestAPINeoForge.PLAYER_QUEST_ATTACHMENT, playerData);
+
+        handleRequestJournal(player);
+
+        QuestAPI.LOGGER.debug("Player {} dismissed quest from entity {} via the Journal",
+                player.getName().getString(), packet.entityUuid());
+    }
+
+    private static void handleToggleFavoriteQuest(ServerPlayer player, ToggleFavoriteQuestPacket packet) {
+        PlayerQuestData playerData = player.getData(QuestAPINeoForge.PLAYER_QUEST_ATTACHMENT);
+        playerData.toggleFavoriteQuest(packet.entityUuid(), packet.questId());
+        player.setData(QuestAPINeoForge.PLAYER_QUEST_ATTACHMENT, playerData);
+        handleRequestJournal(player);
+    }
+
+    private static void handleTeleportToJournalGiver(ServerPlayer player, TeleportToJournalGiverPacket packet) {
+        net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimKey =
+                net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION, packet.dimension());
+        net.minecraft.server.level.ServerLevel level = player.getServer().getLevel(dimKey);
+        if (level == null) {
+            QuestAPI.LOGGER.debug("Journal teleport for entity {} failed - dimension not loaded", packet.entityUuid());
+            return;
+        }
+
+        Entity entity = level.getEntity(packet.entityUuid());
+        if (entity == null) {
+            QuestAPI.LOGGER.debug("Journal teleport for entity {} failed - giver not loaded", packet.entityUuid());
+            return;
+        }
+
+        PlayerQuestData playerData = player.getData(QuestAPINeoForge.PLAYER_QUEST_ATTACHMENT);
+
+        // re-validate server-side - never trust the client's decision to show the button as the only gate
+        Optional<ResourceLocation> activeQuestId = playerData.getActiveQuestId(entity.getUUID());
+        if (activeQuestId.isEmpty()) {
+            return;
+        }
+        Optional<Quest> questOpt = com.qeapi.data.QuestManager.getQuest(activeQuestId.get());
+        Optional<QuestProgress> progress = playerData.getProgressForEntity(entity.getUUID());
+        if (questOpt.isEmpty() || progress.isEmpty()) {
+            return;
+        }
+        if (!computeTeleportAvailable(player, questOpt.get(), progress.get())) {
+            return;
+        }
+
+        Optional<com.qeapi.util.EntityTeleportUtil.TeleportSpot> spot =
+                com.qeapi.util.EntityTeleportUtil.findSafeSpotNearEntity(level, entity);
+        if (spot.isEmpty()) {
+            QuestAPI.LOGGER.debug("Journal teleport for entity {} failed - no safe spot found nearby", packet.entityUuid());
+            return;
+        }
+
+        BlockPos pos = spot.get().pos();
+        player.teleportTo(level, pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5,
+                java.util.Set.of(), spot.get().yaw(), player.getXRot());
     }
 
     private static void handleClaimRewards(ServerPlayer player, ClaimRewardsPacket packet) {
         QuestAPI.LOGGER.debug("Player {} claiming rewards from entity {}",
                 player.getName().getString(), packet.entityId());
 
-        Entity entity = player.serverLevel().getEntity(packet.entityId());
+        Entity entity = com.qeapi.block.QuestBlockGiverAccess.resolveGiver(player, packet.entityId());
         if (entity == null) {
             QuestAPI.LOGGER.warn("Entity {} not found for reward claim", packet.entityId());
             return;
         }
+        if (!com.qeapi.event.QuestEventHandler.isInGiverRange(player, entity)) return;
 
         EntityQuestComponent component = entity.getExistingData(QuestAPINeoForge.ENTITY_QUEST_ATTACHMENT).orElse(null);
         if (component == null) {
@@ -270,7 +459,7 @@ public final class NeoForgeNetworking {
 
         EntityQuestComponent.ActiveQuestData activeQuest = activeQuestOpt.get();
 
-        QuestAPI.LOGGER.info("Claim rewards: Active quest {} with entity progress {}",
+        QuestAPI.LOGGER.debug("Claim rewards: Active quest {} with entity progress {}",
                 activeQuest.questId(), activeQuest.progress().getAllTaskProgress());
 
         // Sync progress from player data to entity component (handles unloaded-entity progress)
@@ -278,7 +467,7 @@ public final class NeoForgeNetworking {
         Optional<QuestProgress> playerProgress = playerData.getProgressForEntity(entity.getUUID());
         if (playerProgress.isPresent()) {
             QuestProgress pp = playerProgress.get();
-            QuestAPI.LOGGER.info("Player data has progress: {}", pp.getAllTaskProgress());
+            QuestAPI.LOGGER.debug("Player data has progress: {}", pp.getAllTaskProgress());
 
             Map<Integer, Integer> entityTaskProgress = activeQuest.progress().getAllTaskProgress();
             Map<Integer, Integer> playerTaskProgress = pp.getAllTaskProgress();
@@ -293,7 +482,7 @@ public final class NeoForgeNetworking {
             }
 
             if (needsSync) {
-                QuestAPI.LOGGER.info("Syncing player progress to entity component");
+                QuestAPI.LOGGER.debug("Syncing player progress to entity component");
                 EntityQuestComponent updatedComponent = component.withUpdatedProgress(playerId, pp);
                 entity.setData(QuestAPINeoForge.ENTITY_QUEST_ATTACHMENT, updatedComponent);
                 component = updatedComponent;
@@ -318,7 +507,7 @@ public final class NeoForgeNetworking {
         }
 
         QuestProgress progress = activeQuest.progress().copy();
-        QuestAPI.LOGGER.info("Progress copy before BringItem check: {}", progress.getAllTaskProgress());
+        QuestAPI.LOGGER.debug("Progress copy before BringItem check: {}", progress.getAllTaskProgress());
 
         for (int i = 0; i < quest.tasks().size(); i++) {
             QuestTask task = quest.tasks().get(i);
@@ -330,14 +519,7 @@ public final class NeoForgeNetworking {
             }
         }
 
-        QuestAPI.LOGGER.info("Progress after BringItem check: {}", progress.getAllTaskProgress());
-
-        for (int i = 0; i < quest.tasks().size(); i++) {
-            QuestTask task = quest.tasks().get(i);
-            boolean taskComplete = task.isComplete(progress, i);
-            QuestAPI.LOGGER.info("Task {} ({}): complete={}, progress={}, target={}",
-                    i, task.getTypeId(), taskComplete, progress.getTaskProgress(i), task.getTargetAmount());
-        }
+        QuestAPI.LOGGER.debug("Progress after BringItem check: {}", progress.getAllTaskProgress());
 
         if (!quest.isComplete(progress)) {
             QuestAPI.LOGGER.warn("Quest not complete - cannot claim rewards");
@@ -349,6 +531,12 @@ public final class NeoForgeNetworking {
         if (!quest.isValidPoolChoice(packet.poolChoices())) {
             QuestAPI.LOGGER.warn("Invalid reward pool choice from player {} for quest {}",
                     player.getName().getString(), quest.id());
+            return;
+        }
+
+        if (!quest.hasValidTargetSlots(player, packet.rewardTargetSlots())) {
+            player.sendSystemMessage(Component.translatable("message.quest_api.invalid_reward_target")
+                    .withStyle(ChatFormatting.RED));
             return;
         }
 
@@ -364,6 +552,7 @@ public final class NeoForgeNetworking {
         EntityQuestComponent updatedComponent = postGrantComponent.withCompletedQuest(playerId, activeQuest.questId(),
                 player.serverLevel().getDayTime());
         entity.setData(QuestAPINeoForge.ENTITY_QUEST_ATTACHMENT, updatedComponent);
+        com.qeapi.api.QuestEntityAccess.recordQuestCompletionHistory(player, entity, quest);
         com.qeapi.api.QuestEntityAccess.resolveQuestLineIfNeeded(player, entity, updatedComponent, quest);
 
         // checkNearbyQuestEntities only syncs an entity once per continuous presence in range, so without forcing this the marker won't refresh after claiming
@@ -378,13 +567,14 @@ public final class NeoForgeNetworking {
 
         sendOpenQuestMenu(player, packet.entityId(), updatedComponent, getAvailableQuestsForPlayer(allPools, updatedComponent, player, entity));
 
-        QuestAPI.LOGGER.info("Player {} claimed rewards for quest {} from entity {}",
+        QuestAPI.LOGGER.debug("Player {} claimed rewards for quest {} from entity {}",
                 player.getName().getString(), activeQuest.questId(), packet.entityId());
     }
 
     private static void handleChooseQuestLine(ServerPlayer player, ChooseQuestLinePacket packet) {
-        Entity entity = player.serverLevel().getEntity(packet.entityId());
+        Entity entity = com.qeapi.block.QuestBlockGiverAccess.resolveGiver(player, packet.entityId());
         if (entity == null) return;
+        if (!com.qeapi.event.QuestEventHandler.isInGiverRange(player, entity)) return;
 
         EntityQuestComponent component = entity.getExistingData(QuestAPINeoForge.ENTITY_QUEST_ATTACHMENT).orElse(null);
         if (component == null) return;
@@ -411,19 +601,21 @@ public final class NeoForgeNetworking {
 
         // a quest_line-tagged step quest must be authored with follow_quest_order: false (see the README) - it unlocks off the active line matching, not the root's tier completion
         PlayerQuestData playerData = player.getData(QuestAPINeoForge.PLAYER_QUEST_ATTACHMENT);
+        if (!validateLineRoot(player, entity, component, allPools, root, playerData.getLineSelection(entityUuid))) return;
         playerData.setLineSelection(entityUuid, playerData.getLineSelection(entityUuid).withActiveLine(packet.lineId()));
         player.setData(QuestAPINeoForge.PLAYER_QUEST_ATTACHMENT, playerData);
 
         sendOpenQuestMenu(player, packet.entityId(), component, getAvailableQuestsForPlayer(allPools, component, player, entity));
         QuestAPINeoForge.forceResyncForNearbyPlayers(entity);
 
-        QuestAPI.LOGGER.info("Player {} chose line {} for quest_line_choice root {}",
+        QuestAPI.LOGGER.debug("Player {} chose line {} for quest_line_choice root {}",
                 player.getName().getString(), packet.lineId(), packet.rootQuestId());
     }
 
     private static void handleClaimQuestLineRoot(ServerPlayer player, ClaimQuestLineRootPacket packet) {
-        Entity entity = player.serverLevel().getEntity(packet.entityId());
+        Entity entity = com.qeapi.block.QuestBlockGiverAccess.resolveGiver(player, packet.entityId());
         if (entity == null) return;
+        if (!com.qeapi.event.QuestEventHandler.isInGiverRange(player, entity)) return;
 
         EntityQuestComponent component = entity.getExistingData(QuestAPINeoForge.ENTITY_QUEST_ATTACHMENT).orElse(null);
         if (component == null) return;
@@ -447,6 +639,7 @@ public final class NeoForgeNetworking {
         if (lineState.claimedRoots().contains(root.id()) || !lineChoiceTask.isResolved(lineState.resolvedLines())) {
             return;
         }
+        if (!validateLineRoot(player, entity, component, allPools, root, lineState)) return;
 
         root.grantRewards(player, entity, List.of());
         com.qeapi.event.QuestEventHandler.grantVillagerTradeXp(entity, root.tier());
@@ -456,6 +649,10 @@ public final class NeoForgeNetworking {
         EntityQuestComponent updatedComponent = component.withCompletedQuest(player.getUUID(), root.id(), player.serverLevel().getDayTime());
         entity.setData(QuestAPINeoForge.ENTITY_QUEST_ATTACHMENT, updatedComponent);
 
+        // inlined onto the already-loaded playerData (rather than QuestEntityAccess.recordQuestCompletionHistory's
+        // own get/set) since it's saved together with the line-selection update right below
+        playerData.recordCompletedQuest(root.id(), entity.getUUID(),
+                com.qeapi.component.PlayerQuestData.QuestGiverLocation.of(entity), root.tier(), System.currentTimeMillis());
         playerData.setLineSelection(entityUuid, lineState.withClaimedRoot(root.id()));
         player.setData(QuestAPINeoForge.PLAYER_QUEST_ATTACHMENT, playerData);
 
@@ -463,15 +660,15 @@ public final class NeoForgeNetworking {
         sendOpenQuestMenu(player, packet.entityId(), updatedComponent, getAvailableQuestsForPlayer(allPools, updatedComponent, player, entity));
         QuestAPINeoForge.forceResyncForNearbyPlayers(entity);
 
-        QuestAPI.LOGGER.info("Player {} claimed quest_line_choice root reward {}",
+        QuestAPI.LOGGER.debug("Player {} claimed quest_line_choice root reward {}",
                 player.getName().getString(), packet.rootQuestId());
     }
 
-    // cancels the player's active line for a quest_line_choice root; also clears entityProgress/the active quest if it happens to be a step of the canceled line,
-    // mirroring handleDismissQuest's questLine-clearing hook from the root side
+    // cancels the player's active line for a quest_line_choice root; also clears entityProgress/the active quest if it happens to be a step of the canceled line
     private static void handleCancelQuestLine(ServerPlayer player, CancelQuestLinePacket packet) {
-        Entity entity = player.serverLevel().getEntity(packet.entityId());
+        Entity entity = com.qeapi.block.QuestBlockGiverAccess.resolveGiver(player, packet.entityId());
         if (entity == null) return;
+        if (!com.qeapi.event.QuestEventHandler.isInGiverRange(player, entity)) return;
 
         EntityQuestComponent component = entity.getExistingData(QuestAPINeoForge.ENTITY_QUEST_ATTACHMENT).orElse(null);
         if (component == null) return;
@@ -507,15 +704,16 @@ public final class NeoForgeNetworking {
         sendOpenQuestMenu(player, packet.entityId(), updatedComponent, getAvailableQuestsForPlayer(allPools, updatedComponent, player, entity));
         QuestAPINeoForge.forceResyncForNearbyPlayers(entity);
 
-        QuestAPI.LOGGER.info("Player {} canceled line {} for quest_line_choice root {}",
+        QuestAPI.LOGGER.debug("Player {} canceled line {} for quest_line_choice root {}",
                 player.getName().getString(), packet.lineId(), packet.rootQuestId());
     }
 
     // un-accepts an already-accepted, not-yet-claimed quest_line_choice root; clears activeLine/acceptedRoots and, via the same clearActiveLineStep helper
     // handleCancelQuestLine uses, the active quest if it's a step of the line that was active - never touches resolvedLines/claimedRoots, so claimed steps stay claimed
     private static void handleDismissQuestLineRoot(ServerPlayer player, DismissQuestLineRootPacket packet) {
-        Entity entity = player.serverLevel().getEntity(packet.entityId());
+        Entity entity = com.qeapi.block.QuestBlockGiverAccess.resolveGiver(player, packet.entityId());
         if (entity == null) return;
+        if (!com.qeapi.event.QuestEventHandler.isInGiverRange(player, entity)) return;
 
         EntityQuestComponent component = entity.getExistingData(QuestAPINeoForge.ENTITY_QUEST_ATTACHMENT).orElse(null);
         if (component == null) return;
@@ -553,7 +751,7 @@ public final class NeoForgeNetworking {
         sendOpenQuestMenu(player, packet.entityId(), updatedComponent, getAvailableQuestsForPlayer(allPools, updatedComponent, player, entity));
         QuestAPINeoForge.forceResyncForNearbyPlayers(entity);
 
-        QuestAPI.LOGGER.info("Player {} dismissed quest_line_choice root {}",
+        QuestAPI.LOGGER.debug("Player {} dismissed quest_line_choice root {}",
                 player.getName().getString(), packet.rootQuestId());
     }
 
@@ -590,11 +788,12 @@ public final class NeoForgeNetworking {
         // Close any open container first (e.g., merchant trading screen)
         player.closeContainer();
 
-        Entity entity = player.serverLevel().getEntity(packet.entityId());
+        Entity entity = com.qeapi.block.QuestBlockGiverAccess.resolveGiver(player, packet.entityId());
         if (entity == null) {
             QuestAPI.LOGGER.warn("Entity {} not found for quest menu request", packet.entityId());
             return;
         }
+        if (!com.qeapi.event.QuestEventHandler.isInGiverRange(player, entity)) return;
 
         EntityQuestComponent component = entity.getExistingData(QuestAPINeoForge.ENTITY_QUEST_ATTACHMENT).orElse(null);
         if (component == null) {
@@ -616,7 +815,7 @@ public final class NeoForgeNetworking {
 
         sendOpenQuestMenu(player, packet.entityId(), component, availableQuests);
 
-        QuestAPI.LOGGER.info("Sent quest menu to player {} for entity {}",
+        QuestAPI.LOGGER.debug("Sent quest menu to player {} for entity {}",
                 player.getName().getString(), packet.entityId());
     }
 
@@ -624,14 +823,19 @@ public final class NeoForgeNetworking {
         QuestAPI.LOGGER.debug("Player {} requesting merchant menu for entity {}",
                 player.getName().getString(), packet.entityId());
 
-        Entity entity = player.serverLevel().getEntity(packet.entityId());
+        Entity entity = com.qeapi.block.QuestBlockGiverAccess.resolveGiver(player, packet.entityId());
         if (entity == null) {
             QuestAPI.LOGGER.warn("Entity {} not found for merchant menu request", packet.entityId());
             return;
         }
+        if (!com.qeapi.event.QuestEventHandler.isInGiverRange(player, entity)) return;
 
         if (!(entity instanceof AbstractVillager villager)) {
             QuestAPI.LOGGER.warn("Entity {} is not a merchant", packet.entityId());
+            return;
+        }
+
+        if ((villager.isTrading() && villager.getTradingPlayer() != player) || villager.isBaby() || villager.isSleeping()) {
             return;
         }
 
@@ -666,16 +870,39 @@ public final class NeoForgeNetworking {
             );
         }
 
-        QuestAPI.LOGGER.info("Opened merchant menu for player {} with entity {}",
+        QuestAPI.LOGGER.debug("Opened merchant menu for player {} with entity {}",
                 player.getName().getString(), packet.entityId());
     }
 
-    // gathers every quest the player has active, across every quest-giver, using only PlayerQuestData - no world/entity scan (see QuestGiverLocation for how positions stay fresh)
-    private static void handleRequestActiveQuests(ServerPlayer player) {
-        PlayerQuestData playerData = player.getData(QuestAPINeoForge.PLAYER_QUEST_ATTACHMENT);
-        List<ActiveQuestEntry> entries = new java.util.ArrayList<>();
+    // visible at all only once the feature's enabled (or we're in a dev workspace, which forces every
+    // Journal button on for testing); once visible, actually usable only once the quest's tasks and
+    // requirements are all met, unless dev/creative bypasses that too - see the config's own comment
+    private static boolean computeTeleportAvailable(ServerPlayer player, Quest quest, QuestProgress progress) {
+        boolean devEnv = com.qeapi.compat.ModCompatUtil.isDevelopmentEnvironment();
+        if (!devEnv && !com.qeapi.config.QuestAPIFunctionalConfig.get().teleport_to_quest_entity_enabled) {
+            return false;
+        }
+        if (devEnv || player.isCreative()) {
+            return true;
+        }
+        if (!quest.isComplete(progress)) {
+            return false;
+        }
+        for (com.qeapi.quest.requirement.QuestRequirement requirement : quest.requirements()) {
+            if (!requirement.isMet(player)) {
+                return false;
+            }
+        }
+        return true;
+    }
 
-        boolean showCoords = com.qeapi.config.QuestAPIConfig.get().show_quest_coordinates || player.isCreative();
+    // gathers every quest the player has active or has ever completed, across every quest-giver,
+    // using only PlayerQuestData - no world/entity scan (see QuestGiverLocation for how positions stay fresh)
+    private static void handleRequestJournal(ServerPlayer player) {
+        PlayerQuestData playerData = player.getData(QuestAPINeoForge.PLAYER_QUEST_ATTACHMENT);
+        List<JournalEntry> entries = new java.util.ArrayList<>();
+
+        boolean showCoords = com.qeapi.config.QuestAPIFunctionalConfig.get().show_quest_coordinates || player.isCreative();
 
         for (Map.Entry<UUID, QuestProgress> e : playerData.getAllProgress().entrySet()) {
             UUID entityUuid = e.getKey();
@@ -685,19 +912,37 @@ public final class NeoForgeNetworking {
             if (questOpt.isEmpty()) continue;
 
             Optional<PlayerQuestData.QuestGiverLocation> locOpt = playerData.getEntityLocation(entityUuid);
-            ActiveQuestEntry.GiverLocation location = locOpt
-                    .map(loc -> new ActiveQuestEntry.GiverLocation(loc.entityType(), loc.dimension(), loc.pos(), showCoords, loc.displayName()))
-                    .orElseGet(() -> new ActiveQuestEntry.GiverLocation(
+            JournalEntry.GiverLocation location = locOpt
+                    .map(loc -> new JournalEntry.GiverLocation(loc.entityType(), loc.dimension(), loc.pos(),
+                            showCoords, loc.displayName(), loc.villagerProfession()))
+                    .orElseGet(() -> new JournalEntry.GiverLocation(
                             ResourceLocation.withDefaultNamespace("villager"),
-                            player.level().dimension().location(), player.blockPosition(), false, ""));
+                            player.level().dimension().location(), player.blockPosition(), false, "", Optional.empty()));
 
-            entries.add(new ActiveQuestEntry(entityUuid, location, questOpt.get(), progress));
+            boolean favorited = playerData.isFavoriteQuest(entityUuid, progress.getQuestId());
+            boolean teleportAvailable = computeTeleportAvailable(player, questOpt.get(), progress);
+
+            entries.add(new JournalEntry(entityUuid, location, questOpt.get(),
+                    JournalEntry.Status.ACTIVE, Optional.of(progress), 0L, favorited, teleportAvailable));
         }
 
-        PacketDistributor.sendToPlayer(player, new ActiveQuestsPacket(entries));
+        for (PlayerQuestData.CompletedQuestRecord record : playerData.getCompletedQuestHistory()) {
+            Optional<Quest> questOpt = com.qeapi.data.QuestManager.getQuest(record.questId());
+            if (questOpt.isEmpty()) continue;
+
+            PlayerQuestData.QuestGiverLocation loc = record.giverLocation();
+            JournalEntry.GiverLocation location = new JournalEntry.GiverLocation(
+                    loc.entityType(), loc.dimension(), loc.pos(), showCoords, loc.displayName(), loc.villagerProfession());
+
+            boolean favorited = playerData.isFavoriteQuest(record.giverUuid(), record.questId());
+
+            entries.add(new JournalEntry(record.giverUuid(), location, questOpt.get(),
+                    JournalEntry.Status.COMPLETED, Optional.empty(), record.completedAtMillis(), favorited, false));
+        }
+
+        PacketDistributor.sendToPlayer(player, new JournalPacket(entries));
     }
 
-    // ==================== Send Helpers ====================
 
     public static void sendHudMessage(ServerPlayer player, Component message) {
         PacketDistributor.sendToPlayer(player, new com.qeapi.network.packet.ShowHudMessagePacket(message));
@@ -706,7 +951,7 @@ public final class NeoForgeNetworking {
     // Syncs progress from player data and updates BringItemTask progress before sending the menu.
     public static void sendOpenQuestMenu(ServerPlayer player, int entityId,
                                           EntityQuestComponent component, List<Quest> quests) {
-        Entity entity = player.serverLevel().getEntity(entityId);
+        Entity entity = com.qeapi.block.QuestBlockGiverAccess.currentGiver(player, entityId);
         if (entity != null && component.hasActiveQuest(player.getUUID())) {
             PlayerQuestData playerData = player.getData(QuestAPINeoForge.PLAYER_QUEST_ATTACHMENT);
             Optional<QuestProgress> playerProgress = playerData.getProgressForEntity(entity.getUUID());
@@ -728,7 +973,7 @@ public final class NeoForgeNetworking {
                     }
 
                     if (needsSync) {
-                        QuestAPI.LOGGER.info("Syncing player progress to entity component when opening menu");
+                        QuestAPI.LOGGER.debug("Syncing player progress to entity component when opening menu");
                         component = component.withUpdatedProgress(player.getUUID(), pp);
                         entity.setData(QuestAPINeoForge.ENTITY_QUEST_ATTACHMENT, component);
                     }
@@ -761,8 +1006,12 @@ public final class NeoForgeNetworking {
 
     public static void sendSyncEntityQuests(ServerPlayer player, int entityId, UUID entityUuid,
                                              ResourceLocation questPoolId, boolean hasActiveQuest, boolean isQuestComplete,
-                                             boolean allQuestsCompleted, boolean enraged) {
-        SyncEntityQuestsPacket packet = new SyncEntityQuestsPacket(entityId, entityUuid, questPoolId, hasActiveQuest, isQuestComplete, allQuestsCompleted, enraged);
+                                             boolean allQuestsCompleted, boolean enraged,
+                                             Optional<Component> overworldAvailableText,
+                                             Optional<Component> overworldFinishedText,
+                                             Optional<ResourceLocation> markerTextureOverride) {
+        SyncEntityQuestsPacket packet = new SyncEntityQuestsPacket(entityId, entityUuid, questPoolId, hasActiveQuest, isQuestComplete,
+                allQuestsCompleted, enraged, overworldAvailableText, overworldFinishedText, markerTextureOverride);
         PacketDistributor.sendToPlayer(player, packet);
     }
 
@@ -771,7 +1020,21 @@ public final class NeoForgeNetworking {
         PacketDistributor.sendToPlayer(player, new com.qeapi.network.packet.SyncDeliveryTargetPacket(entityId, entityUuid, active, itemId, questItem));
     }
 
-    // ==================== Helper Methods ====================
+
+    private static boolean validateLineRoot(ServerPlayer player, Entity entity, EntityQuestComponent component,
+                                            List<QuestPool> allPools, Quest root, PlayerQuestData.LineSelectionState lineState) {
+        boolean offered = getAvailableQuestsForPlayer(allPools, component, player, entity).stream()
+                .anyMatch(available -> available.id().equals(root.id()));
+        if (!offered
+                || !lineState.acceptedRoots().contains(root.id())
+                || com.qeapi.event.QuestEventHandler.isTierLocked(allPools, root, component.getCompletedQuests(player.getUUID()))
+                || !root.meetsRequirements(player)) {
+            player.sendSystemMessage(Component.translatable("message.quest_api.requirements_not_met")
+                    .withStyle(ChatFormatting.RED));
+            return false;
+        }
+        return true;
+    }
 
     private static Quest findQuestInPool(QuestPool pool, ResourceLocation questId) {
         for (List<Quest> tierQuests : pool.getQuestsByTier().values()) {
@@ -813,7 +1076,7 @@ public final class NeoForgeNetworking {
                                 }
                             }
                         }
-                        if (!canAccept && !com.qeapi.config.QuestAPIConfig.get().show_all_quests) {
+                        if (!canAccept && !com.qeapi.config.QuestAPIFunctionalConfig.get().show_all_quests) {
                             continue;
                         }
                     }
@@ -957,7 +1220,7 @@ public final class NeoForgeNetworking {
         }
         for (QuestTask task : quest.tasks()) {
             if (task instanceof FindStructureTask findTask
-                    && findTask.resolveNearestStructure(serverLevel, entity.blockPosition()).isEmpty()) {
+                    && !findTask.isAvailableNear(serverLevel, entity.blockPosition())) {
                 return false;
             }
             if (task instanceof com.qeapi.quest.task.DeliverItemTask deliverTask
@@ -1031,7 +1294,9 @@ public final class NeoForgeNetworking {
             entity.setData(QuestAPINeoForge.ENTITY_QUEST_ATTACHMENT, updated);
 
             PlayerQuestData playerData = player.getData(QuestAPINeoForge.PLAYER_QUEST_ATTACHMENT);
-            playerData.setProgressForEntity(entity.getUUID(), progress);
+            QuestProgress updatedProgress = updated.getActiveQuest(playerId)
+                    .map(EntityQuestComponent.ActiveQuestData::progress).orElse(progress);
+            playerData.setProgressForEntity(entity.getUUID(), updatedProgress.copy());
             player.setData(QuestAPINeoForge.PLAYER_QUEST_ATTACHMENT, playerData);
 
             return updated;

@@ -1,5 +1,7 @@
 package com.qeapi.datagen;
 
+import com.qeapi.QuestAPI;
+import com.qeapi.data.MarkerTextureOverrides;
 import net.minecraft.data.PackOutput;
 
 // attaches a quest pool tag to an entity type so it's offered without any code on the entity itself; pools referenced here come from ExampleQuestProvider
@@ -11,22 +13,24 @@ public class ExampleAssignmentProvider extends AssignmentProvider {
 
     @Override
     protected void addAssignments() {
-        assign("villager_generic", "minecraft:villager")
-                .questPool("quest_api:harvest_test")
+        // forces overworld text on for this assignment regardless of the global config, with its own override text
+        assign("villager_overworld_text_test", "minecraft:villager")
+                .questPool("quest_api:overworld_text_test")
                 .questChance(0.25)
+                .overworldMessage(java.util.Optional.of(true),
+                        java.util.Optional.of("quest.quest_api.overworld_text_test.assignment_available"),
+                        java.util.Optional.empty())
                 .add();
 
-        assign("villager_farmer", "minecraft:villager")
-                .questPool("quest_api:brew_master")
-                .villagerProfession("farmer")
-                .add();
-
-        // chunk_restriction caps this to one villager per 2 chunks holding the assignment
-        assign("villager_desert_librarian", "minecraft:villager")
-                .questPool("quest_api:find_mineshaft_map", "quest_api:angler")
-                .villager("desert", "librarian")
-                .questChance(0.5)
-                .chunkRestrictionRadius(2)
+        // quest_marker_texture_override, assignment level - swaps the grey "active" marker for the
+        // enraged one, beaten by a quest's own override (see the quest_marker_texture_test pool)
+        assign("villager_marker_texture_test", "minecraft:villager")
+                .questPool("quest_api:quest_marker_texture_test")
+                .villagerProfession("mason")
+                .markerTextureOverride(new MarkerTextureOverrides(
+                        java.util.Optional.empty(),
+                        java.util.Optional.of(QuestAPI.id("textures/gui/marker/quest_entity_enraged.png")),
+                        java.util.Optional.empty(), java.util.Optional.empty(), java.util.Optional.empty()))
                 .add();
     }
 }

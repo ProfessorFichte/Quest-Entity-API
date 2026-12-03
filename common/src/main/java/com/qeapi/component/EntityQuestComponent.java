@@ -3,18 +3,21 @@ package com.qeapi.component;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.qeapi.QuestAPI;
+import com.qeapi.data.MarkerTextureOverrides;
 import com.qeapi.data.QuestManager;
 import com.qeapi.quest.QuestPool;
 import com.qeapi.quest.QuestProgress;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceLocation;
 
 import java.util.*;
 
-// questPoolId always references a tag under tags/entity_quests/; "quest_api:no_quest" is a special marker meaning the entity was checked but has no quests
+// questPoolId always references a tag under tags/quests/; "quest_api:no_quest" is a special marker meaning the entity was checked but has no quests
 public record EntityQuestComponent(
         ResourceLocation questPoolId,
         Map<UUID, ActiveQuestData> activeQuests,
@@ -23,7 +26,11 @@ public record EntityQuestComponent(
         Map<UUID, String> chosenQuestGroups,  // player -> quest_group chosen for this pool, via SetQuestGroupReward
         Map<UUID, Long> questCooldowns,  // Player UUID -> cooldown end time (System.currentTimeMillis)
         Optional<ResourceLocation> acceptQuestSoundOverride,  // from the EntityQuestAssignment that created this entity's quests, if any
-        Optional<ResourceLocation> finishQuestSoundOverride
+        Optional<ResourceLocation> finishQuestSoundOverride,
+        Optional<Boolean> overworldMessageRenderOverride,  // from the assignment's overworld_message.render_message, if any
+        Optional<Component> overworldAvailableTextOverride,
+        Optional<Component> overworldFinishedTextOverride,
+        Optional<MarkerTextureOverrides> markerTextureOverride
 ) {
     public static final Codec<EntityQuestComponent> CODEC = RecordCodecBuilder.create(instance ->
             instance.group(
@@ -49,7 +56,15 @@ public record EntityQuestComponent(
                     ResourceLocation.CODEC.optionalFieldOf("accept_quest_sound_override")
                             .forGetter(EntityQuestComponent::acceptQuestSoundOverride),
                     ResourceLocation.CODEC.optionalFieldOf("finish_quest_sound_override")
-                            .forGetter(EntityQuestComponent::finishQuestSoundOverride)
+                            .forGetter(EntityQuestComponent::finishQuestSoundOverride),
+                    Codec.BOOL.optionalFieldOf("overworld_message_render_override")
+                            .forGetter(EntityQuestComponent::overworldMessageRenderOverride),
+                    ComponentSerialization.CODEC.optionalFieldOf("overworld_available_text_override")
+                            .forGetter(EntityQuestComponent::overworldAvailableTextOverride),
+                    ComponentSerialization.CODEC.optionalFieldOf("overworld_finished_text_override")
+                            .forGetter(EntityQuestComponent::overworldFinishedTextOverride),
+                    MarkerTextureOverrides.CODEC.optionalFieldOf("marker_texture_override")
+                            .forGetter(EntityQuestComponent::markerTextureOverride)
             ).apply(instance, EntityQuestComponent::new)
     );
 
@@ -66,15 +81,37 @@ public record EntityQuestComponent(
     // sound overrides come from the EntityQuestAssignment that resolved this entity's quest pool, if any
     public static EntityQuestComponent create(ResourceLocation tagId, Optional<ResourceLocation> acceptQuestSoundOverride,
                                                Optional<ResourceLocation> finishQuestSoundOverride) {
+        return create(tagId, acceptQuestSoundOverride, finishQuestSoundOverride,
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+    }
+
+    // overworldMessage* come from the EntityQuestAssignment.OverworldMessage that resolved this entity's quest pool, if any
+    public static EntityQuestComponent create(ResourceLocation tagId, Optional<ResourceLocation> acceptQuestSoundOverride,
+                                               Optional<ResourceLocation> finishQuestSoundOverride,
+                                               Optional<Boolean> overworldMessageRenderOverride,
+                                               Optional<Component> overworldAvailableTextOverride,
+                                               Optional<Component> overworldFinishedTextOverride) {
+        return create(tagId, acceptQuestSoundOverride, finishQuestSoundOverride, overworldMessageRenderOverride,
+                overworldAvailableTextOverride, overworldFinishedTextOverride, Optional.empty());
+    }
+
+    // markerTextureOverride comes from the assignment's quest_marker_texture_override, if any
+    public static EntityQuestComponent create(ResourceLocation tagId, Optional<ResourceLocation> acceptQuestSoundOverride,
+                                               Optional<ResourceLocation> finishQuestSoundOverride,
+                                               Optional<Boolean> overworldMessageRenderOverride,
+                                               Optional<Component> overworldAvailableTextOverride,
+                                               Optional<Component> overworldFinishedTextOverride,
+                                               Optional<MarkerTextureOverrides> markerTextureOverride) {
         QuestAPI.LOGGER.debug("[EntityQuestComponent] Creating component with tag ID: {}", tagId);
         return new EntityQuestComponent(tagId, new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>(),
-                acceptQuestSoundOverride, finishQuestSoundOverride);
+                acceptQuestSoundOverride, finishQuestSoundOverride,
+                overworldMessageRenderOverride, overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride);
     }
 
     public static EntityQuestComponent createNoQuest() {
         QuestAPI.LOGGER.debug("[EntityQuestComponent] Creating NO_QUEST marker component");
         return new EntityQuestComponent(NO_QUEST_MARKER, new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>(),
-                Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     public boolean isNoQuestMarker() {
@@ -100,7 +137,7 @@ public record EntityQuestComponent(
 
         if (pool.isEmpty()) {
             QuestAPI.LOGGER.warn("[EntityQuestComponent] No quest pool found for tag: {}. " +
-                    "Make sure the tag exists at data/{}/tags/entity_quests/{}.json",
+                    "Make sure the tag exists at data/{}/tags/quests/{}.json",
                     questPoolId, questPoolId.getNamespace(), questPoolId.getPath());
             return List.of();
         }
@@ -144,14 +181,16 @@ public record EntityQuestComponent(
         Map<UUID, String> newChosenQuestGroups = new HashMap<>(chosenQuestGroups);
         newChosenQuestGroups.put(playerId, group);
         return new EntityQuestComponent(questPoolId, activeQuests, completedQuests, questCompletionTimes,
-                newChosenQuestGroups, questCooldowns, acceptQuestSoundOverride, finishQuestSoundOverride);
+                newChosenQuestGroups, questCooldowns, acceptQuestSoundOverride, finishQuestSoundOverride,
+                overworldMessageRenderOverride, overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride);
     }
 
     public EntityQuestComponent withoutChosenQuestGroup(UUID playerId) {
         Map<UUID, String> newChosenQuestGroups = new HashMap<>(chosenQuestGroups);
         newChosenQuestGroups.remove(playerId);
         return new EntityQuestComponent(questPoolId, activeQuests, completedQuests, questCompletionTimes,
-                newChosenQuestGroups, questCooldowns, acceptQuestSoundOverride, finishQuestSoundOverride);
+                newChosenQuestGroups, questCooldowns, acceptQuestSoundOverride, finishQuestSoundOverride,
+                overworldMessageRenderOverride, overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride);
     }
 
     public int getHighestCompletedTier(UUID playerId, Map<ResourceLocation, Integer> questTiers) {
@@ -173,13 +212,15 @@ public record EntityQuestComponent(
     public EntityQuestComponent withActiveQuest(UUID playerId, ActiveQuestData questData) {
         Map<UUID, ActiveQuestData> newActiveQuests = new HashMap<>(activeQuests);
         newActiveQuests.put(playerId, questData);
-        return new EntityQuestComponent(questPoolId, newActiveQuests, completedQuests, questCompletionTimes, chosenQuestGroups, questCooldowns, acceptQuestSoundOverride, finishQuestSoundOverride);
+        return new EntityQuestComponent(questPoolId, newActiveQuests, completedQuests, questCompletionTimes, chosenQuestGroups, questCooldowns, acceptQuestSoundOverride, finishQuestSoundOverride,
+                overworldMessageRenderOverride, overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride);
     }
 
     public EntityQuestComponent withoutActiveQuest(UUID playerId) {
         Map<UUID, ActiveQuestData> newActiveQuests = new HashMap<>(activeQuests);
         newActiveQuests.remove(playerId);
-        return new EntityQuestComponent(questPoolId, newActiveQuests, completedQuests, questCompletionTimes, chosenQuestGroups, questCooldowns, acceptQuestSoundOverride, finishQuestSoundOverride);
+        return new EntityQuestComponent(questPoolId, newActiveQuests, completedQuests, questCompletionTimes, chosenQuestGroups, questCooldowns, acceptQuestSoundOverride, finishQuestSoundOverride,
+                overworldMessageRenderOverride, overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride);
     }
 
     // completionDayTime is recorded regardless of whether the quest is repeatable - only consulted for one that is
@@ -197,7 +238,8 @@ public record EntityQuestComponent(
         Map<UUID, ActiveQuestData> newActiveQuests = new HashMap<>(activeQuests);
         newActiveQuests.remove(playerId);
 
-        return new EntityQuestComponent(questPoolId, newActiveQuests, newCompletedQuests, newCompletionTimes, chosenQuestGroups, questCooldowns, acceptQuestSoundOverride, finishQuestSoundOverride);
+        return new EntityQuestComponent(questPoolId, newActiveQuests, newCompletedQuests, newCompletionTimes, chosenQuestGroups, questCooldowns, acceptQuestSoundOverride, finishQuestSoundOverride,
+                overworldMessageRenderOverride, overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride);
     }
 
     // lets every completed quest be re-offered and re-completed, e.g. for testing; doesn't touch activeQuests or questCooldowns
@@ -210,7 +252,8 @@ public record EntityQuestComponent(
         questCompletionTimes.forEach((k, v) -> newCompletionTimes.put(k, new HashMap<>(v)));
         newCompletionTimes.remove(playerId);
 
-        return new EntityQuestComponent(questPoolId, activeQuests, newCompletedQuests, newCompletionTimes, chosenQuestGroups, questCooldowns, acceptQuestSoundOverride, finishQuestSoundOverride);
+        return new EntityQuestComponent(questPoolId, activeQuests, newCompletedQuests, newCompletionTimes, chosenQuestGroups, questCooldowns, acceptQuestSoundOverride, finishQuestSoundOverride,
+                overworldMessageRenderOverride, overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride);
     }
 
     public EntityQuestComponent withUpdatedProgress(UUID playerId, QuestProgress progress) {
@@ -221,7 +264,8 @@ public record EntityQuestComponent(
 
         Map<UUID, ActiveQuestData> newActiveQuests = new HashMap<>(activeQuests);
         newActiveQuests.put(playerId, new ActiveQuestData(currentData.questId(), progress));
-        return new EntityQuestComponent(questPoolId, newActiveQuests, completedQuests, questCompletionTimes, chosenQuestGroups, questCooldowns, acceptQuestSoundOverride, finishQuestSoundOverride);
+        return new EntityQuestComponent(questPoolId, newActiveQuests, completedQuests, questCompletionTimes, chosenQuestGroups, questCooldowns, acceptQuestSoundOverride, finishQuestSoundOverride,
+                overworldMessageRenderOverride, overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride);
     }
 
     public boolean isOnCooldown(UUID playerId) {
@@ -249,13 +293,15 @@ public record EntityQuestComponent(
         Map<UUID, ActiveQuestData> newActiveQuests = new HashMap<>(activeQuests);
         newActiveQuests.remove(playerId);
 
-        return new EntityQuestComponent(questPoolId, newActiveQuests, completedQuests, questCompletionTimes, chosenQuestGroups, newCooldowns, acceptQuestSoundOverride, finishQuestSoundOverride);
+        return new EntityQuestComponent(questPoolId, newActiveQuests, completedQuests, questCompletionTimes, chosenQuestGroups, newCooldowns, acceptQuestSoundOverride, finishQuestSoundOverride,
+                overworldMessageRenderOverride, overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride);
     }
 
     public EntityQuestComponent withoutCooldown(UUID playerId) {
         Map<UUID, Long> newCooldowns = new HashMap<>(questCooldowns);
         newCooldowns.remove(playerId);
-        return new EntityQuestComponent(questPoolId, activeQuests, completedQuests, questCompletionTimes, chosenQuestGroups, newCooldowns, acceptQuestSoundOverride, finishQuestSoundOverride);
+        return new EntityQuestComponent(questPoolId, activeQuests, completedQuests, questCompletionTimes, chosenQuestGroups, newCooldowns, acceptQuestSoundOverride, finishQuestSoundOverride,
+                overworldMessageRenderOverride, overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride);
     }
 
     public record ActiveQuestData(

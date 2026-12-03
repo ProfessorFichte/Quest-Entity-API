@@ -15,11 +15,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-// format mirrors vanilla tags: a "values" list of quest IDs, optionally prefixed with "#" to reference another tag
+// tag format: a "values" list of quest IDs, optionally prefixed with "#" to reference another tag
 public class EntityQuestTagLoader extends SimpleJsonResourceReloadListener {
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final String DIRECTORY = "tags/entity_quests";
+    private static final String DIRECTORY = "tags/quests";
 
     public EntityQuestTagLoader() {
         super(GSON, DIRECTORY);
@@ -27,8 +27,8 @@ public class EntityQuestTagLoader extends SimpleJsonResourceReloadListener {
 
     @Override
     protected void apply(Map<ResourceLocation, JsonElement> jsons, ResourceManager resourceManager, ProfilerFiller profiler) {
-        QuestAPI.LOGGER.info("[TagLoader] Loading entity quest tags...");
-        QuestAPI.LOGGER.info("[TagLoader] Found {} JSON files in tags/entity_quests/", jsons.size());
+        QuestAPI.LOGGER.debug("[TagLoader] Loading entity quest tags...");
+        QuestAPI.LOGGER.debug("[TagLoader] Found {} JSON files in tags/quests/", jsons.size());
 
         QuestManager.clearTags();
 
@@ -48,7 +48,7 @@ public class EntityQuestTagLoader extends SimpleJsonResourceReloadListener {
                     QuestManager.registerEntityQuestTag(tag);
                     successCount++;
 
-                    QuestAPI.LOGGER.info("[TagLoader] Loaded tag: {} -> quests={}, tagRefs={}",
+                    QuestAPI.LOGGER.debug("[TagLoader] Loaded tag: {} -> quests={}, tagRefs={}",
                             id, tag.getQuestIds(), tag.getReferencedTags());
                 } else {
                     QuestAPI.LOGGER.warn("[TagLoader] Invalid tag JSON at {}: expected object", id);
@@ -61,7 +61,7 @@ public class EntityQuestTagLoader extends SimpleJsonResourceReloadListener {
             }
         }
 
-        QuestAPI.LOGGER.info("[TagLoader] Loaded {} entity quest tags ({} failed)", successCount, failCount);
+        QuestAPI.LOGGER.debug("[TagLoader] Loaded {} entity quest tags ({} failed)", successCount, failCount);
     }
 
     private EntityQuestTag parseTag(ResourceLocation id, JsonObject json) {

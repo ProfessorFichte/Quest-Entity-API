@@ -12,7 +12,7 @@ public interface QuestEntity {
 
     /**
      * Quest pool tag ID for this entity, referencing
-     * data/[namespace]/tags/entity_quests/[path].json.
+     * data/[namespace]/tags/quests/[path].json.
      */
     ResourceLocation getQuestPoolId();
 

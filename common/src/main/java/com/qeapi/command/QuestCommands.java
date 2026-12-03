@@ -1,16 +1,18 @@
 package com.qeapi.command;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.qeapi.QuestAPI;
 import com.qeapi.api.QuestEntityAccess;
-import com.qeapi.client.gui.QuestScreen;
 import com.qeapi.component.EntityQuestComponent;
 import com.qeapi.component.PlayerQuestData;
 import com.qeapi.data.EntityQuestTag;
 import com.qeapi.data.QuestManager;
+import com.qeapi.event.QuestStructurePlacer;
 import com.qeapi.quest.Quest;
 import com.qeapi.quest.QuestPool;
+import com.qeapi.quest.task.FindStructureTask;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
@@ -51,11 +53,23 @@ public class QuestCommands {
                         .then(Commands.argument("entity_type", ResourceLocationArgument.id())
                                 .then(Commands.argument("tag", ResourceLocationArgument.id())
                                         .executes(QuestCommands::spawnWithTag))))
+                .then(Commands.literal("place_structure")
+                        .then(Commands.argument("structure_id", ResourceLocationArgument.id())
+                                .executes(ctx -> placeStructure(ctx, 150, 1))
+                                .then(Commands.argument("distance", IntegerArgumentType.integer(48, 10000))
+                                        .executes(ctx -> placeStructure(ctx, IntegerArgumentType.getInteger(ctx, "distance"), 1))
+                                        .then(Commands.argument("max_pieces", IntegerArgumentType.integer(1, 64))
+                                                .executes(ctx -> placeStructure(ctx, IntegerArgumentType.getInteger(ctx, "distance"),
+                                                        IntegerArgumentType.getInteger(ctx, "max_pieces")))))))
                 .then(Commands.literal("reset")
                         .then(Commands.argument("entity", EntityArgument.entity())
                                 .executes(ctx -> resetQuestProgress(ctx, ctx.getSource().getPlayerOrException()))
                                 .then(Commands.argument("player", EntityArgument.player())
                                         .executes(ctx -> resetQuestProgress(ctx, EntityArgument.getPlayer(ctx, "player"))))))
+                .then(Commands.literal("reset_all_data")
+                        .executes(ctx -> resetAllPlayerData(ctx, ctx.getSource().getPlayerOrException()))
+                        .then(Commands.argument("player", EntityArgument.player())
+                                .executes(ctx -> resetAllPlayerData(ctx, EntityArgument.getPlayer(ctx, "player")))))
                 .then(Commands.literal("force_complete")
                         .then(Commands.argument("entity", EntityArgument.entity())
                                 .then(Commands.argument("quest_id", ResourceLocationArgument.id())
@@ -63,6 +77,26 @@ public class QuestCommands {
                                         .then(Commands.argument("player", EntityArgument.player())
                                                 .executes(ctx -> forceCompleteQuest(ctx, EntityArgument.getPlayer(ctx, "player")))))))
         );
+    }
+
+    private static int placeStructure(CommandContext<CommandSourceStack> context, int distance, int maxPieces) {
+        CommandSourceStack source = context.getSource();
+        ResourceLocation structureId = ResourceLocationArgument.getId(context, "structure_id");
+        BlockPos origin = BlockPos.containing(source.getPosition());
+
+        QuestStructurePlacer.request(source.getLevel(), origin, structureId,
+                new FindStructureTask.PlaceStructure(true, distance, maxPieces),
+                result -> {
+                    if (result.isPresent()) {
+                        BlockPos center = result.get().center();
+                        source.sendSuccess(() -> Component.literal("Placed " + structureId + " at "
+                                + center.getX() + " " + center.getY() + " " + center.getZ()), true);
+                    } else {
+                        source.sendFailure(Component.literal("Could not place " + structureId + ", see the log for the reason"));
+                    }
+                });
+        source.sendSuccess(() -> Component.literal("Looking for a spot for " + structureId + " about " + distance + " blocks away..."), false);
+        return 1;
     }
 
     // give_tag still needs an existing entity - this is the "just let me test a quest" one-step version
@@ -139,6 +173,25 @@ public class QuestCommands {
     }
 
     // reward choice pools are left unpicked and target-item rewards are skipped, since there's no GUI picker context here - test those through the normal accept+claim flow
+    // wipes the player's whole PlayerQuestData: active progress on every entity plus the full
+    // completed-quest history (the Journal reads both). Does not touch per-entity quest components,
+    // so an entity a player already completed quests on still remembers that separately.
+    private static int resetAllPlayerData(CommandContext<CommandSourceStack> context, ServerPlayer player) {
+        try {
+            QuestEntityAccess.setPlayerData(player, new PlayerQuestData());
+
+            context.getSource().sendSuccess(() ->
+                Component.literal("Cleared all quest data for " + player.getName().getString()),
+                true
+            );
+
+            return 1;
+        } catch (Exception e) {
+            context.getSource().sendFailure(Component.literal("Error: " + e.getMessage()));
+            return 0;
+        }
+    }
+
     private static int forceCompleteQuest(CommandContext<CommandSourceStack> context, ServerPlayer player) {
         try {
             Entity entity = EntityArgument.getEntity(context, "entity");
@@ -178,6 +231,7 @@ public class QuestCommands {
             EntityQuestComponent updated = postGrantComponent.withCompletedQuest(player.getUUID(), questId,
                     player.serverLevel().getDayTime());
             setEntityQuestComponent(entity, updated);
+            QuestEntityAccess.recordQuestCompletionHistory(player, entity, quest);
             QuestEntityAccess.resolveQuestLineIfNeeded(player, entity, updated, quest);
             QuestEntityAccess.forceResyncNearbyPlayers(entity);
 
@@ -205,7 +259,7 @@ public class QuestCommands {
                 context.getSource().sendFailure(Component.literal("Quest tag not found: " + tagId));
                 var availableTags = QuestManager.getAllEntityQuestTags();
                 if (availableTags.isEmpty()) {
-                    context.getSource().sendFailure(Component.literal("No tags loaded! Check data/[namespace]/tags/entity_quests/ files."));
+                    context.getSource().sendFailure(Component.literal("No tags loaded! Check data/[namespace]/tags/quests/ files."));
                 } else {
                     context.getSource().sendFailure(Component.literal("Available tags: " +
                             availableTags.stream().map(t -> t.getId().toString()).reduce((a, b) -> a + ", " + b).orElse("none")));
@@ -297,7 +351,7 @@ public class QuestCommands {
 
         if (quests.isEmpty() && tags.isEmpty()) {
             context.getSource().sendSuccess(() ->
-                Component.literal("No quests or tags loaded. Check data/[namespace]/entity_quest/ and data/[namespace]/tags/entity_quests/ files."),
+                Component.literal("No quests or tags loaded. Check data/[namespace]/quest/ and data/[namespace]/tags/quests/ files."),
                 false
             );
             return 0;

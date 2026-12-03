@@ -1,0 +1,53 @@
+{
+  "id": "quest_api:predicate_entity_kill/test",
+  "rewards": [
+    {
+      "amount": 200,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "amount": 2,
+      "entity_ids": [
+        "minecraft:zombie"
+      ],
+      "filters": {
+        "entity_predicate": {
+          "equipment_items": [
+            "minecraft:diamond_helmet"
+          ]
+        }
+      },
+      "task": "quest_api:entity_kill"
+    },
+    {
+      "amount": 2,
+      "entity_ids": [
+        "minecraft:zombie"
+      ],
+      "filters": {
+        "entity_predicate": {
+          "custom_name": "Cursed",
+          "required_effects": [
+            "minecraft:weakness"
+          ]
+        }
+      },
+      "task": "quest_api:entity_kill"
+    },
+    {
+      "amount": 2,
+      "entity_ids": [
+        "minecraft:zombie"
+      ],
+      "filters": {
+        "entity_predicate": {
+          "nbt": "{IsBaby:1b}"
+        }
+      },
+      "task": "quest_api:entity_kill"
+    }
+  ],
+  "tier": 1
+}

@@ -1,17 +1,18 @@
 modLoader = "javafml"
 loaderVersion = "[4,)"
-#issueTrackerURL = ""
+issueTrackerURL = "https://github.com/ProfessorFichte/Quest-Entity-API/issues"
 license = "MIT"
 
 [[mods]]
 modId = "quest_api"
 version = "${version}"
 displayName = "Quest API"
+displayURL = "https://github.com/ProfessorFichte/Quest-Entity-API"
 authors = "Fichte"
 description = '''
 A data-driven quest system: give any entity quests with tasks, requirements, and rewards, defined entirely in JSON.
 '''
-#logoFile = ""
+logoFile = "assets/quest_api/icon.png"
 
 [[dependencies.quest_api]]
 modId = "neoforge"
@@ -31,6 +32,13 @@ side = "BOTH"
 modId = "cloth_config"
 type = "required"
 versionRange = "[15.0.0,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.quest_api]]
+modId = "spell_engine"
+type = "optional"
+versionRange = "[1.10.7,)"
 ordering = "NONE"
 side = "BOTH"
 

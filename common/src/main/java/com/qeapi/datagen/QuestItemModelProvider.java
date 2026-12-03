@@ -56,7 +56,7 @@ public class QuestItemModelProvider implements DataProvider {
             JsonObject itemModel = new JsonObject();
             itemModel.addProperty("parent", "minecraft:item/generated");
             JsonObject textures = new JsonObject();
-            textures.addProperty("layer0", definition.texture().toString());
+            textures.addProperty("layer0", definition.texture().orElse(QuestItems.DEFAULT_TEXTURE).toString());
             itemModel.add("textures", textures);
 
             Path modelPath = output.getOutputFolder()
@@ -76,7 +76,7 @@ public class QuestItemModelProvider implements DataProvider {
         JsonObject baseModel = new JsonObject();
         baseModel.addProperty("parent", "minecraft:item/generated");
         JsonObject baseTextures = new JsonObject();
-        baseTextures.addProperty("layer0", modId + ":item/quest_item");
+        baseTextures.addProperty("layer0", QuestItems.DEFAULT_TEXTURE.toString());
         baseModel.add("textures", baseTextures);
         if (!overrides.isEmpty()) {
             baseModel.add("overrides", overrides);
@@ -104,7 +104,8 @@ public class QuestItemModelProvider implements DataProvider {
         QuestItemDefinition existing = definitions.get(def.customModelData());
         if (existing != null && !existing.texture().equals(def.texture())) {
             throw new IllegalStateException("Two different quest items share custom_model_data "
-                    + def.customModelData() + " (" + existing.texture() + " vs " + def.texture()
+                    + def.customModelData() + " (" + existing.texture().map(Object::toString).orElse("<default>")
+                    + " vs " + def.texture().map(Object::toString).orElse("<default>")
                     + "). Give each quest item a unique custom_model_data - see the README.");
         }
         definitions.putIfAbsent(def.customModelData(), def);

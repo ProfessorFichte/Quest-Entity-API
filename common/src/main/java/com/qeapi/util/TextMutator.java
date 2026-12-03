@@ -1,7 +1,6 @@
 package com.qeapi.util;
 
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
 
 import java.util.Map;
 import java.util.regex.Matcher;

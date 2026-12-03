@@ -12,22 +12,26 @@ public final class QuestManager {
 
     private static final Map<ResourceLocation, Quest> QUESTS = new HashMap<>();
     private static final Map<ResourceLocation, EntityQuestTag> ENTITY_QUEST_TAGS = new HashMap<>();
+    private static final Map<ResourceLocation, Optional<QuestPool>> TAG_POOL_CACHE = new HashMap<>();
 
     private QuestManager() {}
 
     public static void clear() {
         QUESTS.clear();
+        TAG_POOL_CACHE.clear();
         // tags are cleared separately via clearTags()
-        QuestAPI.LOGGER.info("Cleared quest data");
+        QuestAPI.LOGGER.debug("Cleared quest data");
     }
 
     public static void clearTags() {
         ENTITY_QUEST_TAGS.clear();
+        TAG_POOL_CACHE.clear();
         QuestAPI.LOGGER.debug("Cleared entity quest tags");
     }
 
     public static void registerQuest(Quest quest) {
         QUESTS.put(quest.id(), quest);
+        TAG_POOL_CACHE.clear();
         QuestAPI.LOGGER.debug("Registered quest: {}", quest.id());
     }
 
@@ -39,16 +43,8 @@ public final class QuestManager {
         return Collections.unmodifiableCollection(QUESTS.values());
     }
 
-    public static int getQuestCount() {
-        return QUESTS.size();
-    }
-
-    public static boolean hasQuest(ResourceLocation id) {
-        return QUESTS.containsKey(id);
-    }
-
     public static void logSummary() {
-        QuestAPI.LOGGER.info("Loaded {} quests, {} entity quest tags",
+        QuestAPI.LOGGER.debug("Loaded {} quests, {} entity quest tags",
                 QUESTS.size(), ENTITY_QUEST_TAGS.size());
     }
 
@@ -56,6 +52,7 @@ public final class QuestManager {
 
     public static void registerEntityQuestTag(EntityQuestTag tag) {
         ENTITY_QUEST_TAGS.put(tag.getId(), tag);
+        TAG_POOL_CACHE.clear();
         QuestAPI.LOGGER.debug("Registered entity quest tag: {}", tag.getId());
     }
 
@@ -71,12 +68,12 @@ public final class QuestManager {
         return Collections.unmodifiableCollection(ENTITY_QUEST_TAGS.values());
     }
 
-    public static int getEntityQuestTagCount() {
-        return ENTITY_QUEST_TAGS.size();
-    }
-
     // builds a synthetic QuestPool from every quest the tag references, directly or through nested tags
     public static Optional<QuestPool> getQuestPoolFromTag(ResourceLocation tagId) {
+        return TAG_POOL_CACHE.computeIfAbsent(tagId, QuestManager::buildQuestPoolFromTag);
+    }
+
+    private static Optional<QuestPool> buildQuestPoolFromTag(ResourceLocation tagId) {
         List<Quest> quests = resolveTagToQuests(tagId, new HashSet<>());
         if (quests.isEmpty()) {
             QuestAPI.LOGGER.warn("[QuestManager] Tag {} resolved to no quests!", tagId);
@@ -115,16 +112,16 @@ public final class QuestManager {
     }
 
     public static void debugPrintAll() {
-        QuestAPI.LOGGER.info("=== QuestManager Debug Info ===");
-        QuestAPI.LOGGER.info("Registered quests ({}):", QUESTS.size());
+        QuestAPI.LOGGER.debug("=== QuestManager Debug Info ===");
+        QuestAPI.LOGGER.debug("Registered quests ({}):", QUESTS.size());
         for (ResourceLocation questId : QUESTS.keySet()) {
-            QuestAPI.LOGGER.info("  - {} (tier {})", questId, QUESTS.get(questId).tier());
+            QuestAPI.LOGGER.debug("  - {} (tier {})", questId, QUESTS.get(questId).tier());
         }
-        QuestAPI.LOGGER.info("Registered entity quest tags ({}):", ENTITY_QUEST_TAGS.size());
+        QuestAPI.LOGGER.debug("Registered entity quest tags ({}):", ENTITY_QUEST_TAGS.size());
         for (ResourceLocation tagId : ENTITY_QUEST_TAGS.keySet()) {
             EntityQuestTag tag = ENTITY_QUEST_TAGS.get(tagId);
-            QuestAPI.LOGGER.info("  - {} -> quests: {}", tagId, tag.getQuestIds());
+            QuestAPI.LOGGER.debug("  - {} -> quests: {}", tagId, tag.getQuestIds());
         }
-        QuestAPI.LOGGER.info("=== End Debug Info ===");
+        QuestAPI.LOGGER.debug("=== End Debug Info ===");
     }
 }

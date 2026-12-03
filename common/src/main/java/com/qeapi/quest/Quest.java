@@ -3,6 +3,7 @@ package com.qeapi.quest;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.qeapi.QuestAPI;
+import com.qeapi.data.MarkerTextureOverrides;
 import com.qeapi.quest.requirement.QuestRequirement;
 import com.qeapi.quest.reward.EntityAwareReward;
 import com.qeapi.quest.reward.QuestReward;
@@ -51,10 +52,12 @@ public record Quest(
         Optional<String> questGroup,
         Optional<String> questLine,
         Optional<ResourceLocation> acceptQuestSoundOverride,
-        Optional<ResourceLocation> finishQuestSoundOverride
+        Optional<ResourceLocation> finishQuestSoundOverride,
+        Optional<Component> overworldAvailableTextOverride,
+        Optional<Component> overworldFinishedTextOverride,
+        Optional<MarkerTextureOverrides> markerTextureOverride
 ) {
     public static final int MIN_TIER = 1;
-    public static final int MAX_TIER = 8;
     public static final int DEFAULT_REPEAT_AFTER_DAYS = 1;
 
     // Governs how the tasks list is judged complete (see isComplete/isTaskUnlocked); DECISION treats the
@@ -84,11 +87,17 @@ public record Quest(
     private record TaskSettings(boolean followQuestOrder, TaskMode taskMode, int decisionCount,
                                  List<TaskChoiceGroup> taskChoiceGroups) {}
 
+    // same 16-arg-cap trick as TaskSettings - the quest-level sound/text/marker-texture overrides
+    // share one nested slot, still flat top-level JSON
+    private record OverrideSettings(Optional<ResourceLocation> acceptQuestSoundOverride, Optional<ResourceLocation> finishQuestSoundOverride,
+                                     Optional<Component> overworldAvailableTextOverride, Optional<Component> overworldFinishedTextOverride,
+                                     Optional<MarkerTextureOverrides> markerTextureOverride) {}
+
     public static final Codec<Quest> CODEC = RecordCodecBuilder.create(instance ->
             instance.group(
                     ResourceLocation.CODEC.optionalFieldOf("id", ResourceLocation.withDefaultNamespace("unknown"))
                             .forGetter(Quest::id),
-                    Codec.intRange(MIN_TIER, MAX_TIER).fieldOf("tier").forGetter(Quest::tier),
+                    Codec.intRange(MIN_TIER, Integer.MAX_VALUE).fieldOf("tier").forGetter(Quest::tier),
                     Codec.STRING.optionalFieldOf("required_mod").forGetter(Quest::requiredMod),
                     instance.group(
                             Codec.BOOL.optionalFieldOf("follow_quest_order", true).forGetter(Quest::followQuestOrder),
@@ -109,15 +118,25 @@ public record Quest(
                     Codec.BOOL.optionalFieldOf("shuffle_refreshing_quests", false).forGetter(Quest::shuffleRefreshingQuests),
                     Codec.STRING.optionalFieldOf("quest_group").forGetter(Quest::questGroup),
                     Codec.STRING.optionalFieldOf("quest_line").forGetter(Quest::questLine),
-                    ResourceLocation.CODEC.optionalFieldOf("accept_quest_sound_override").forGetter(Quest::acceptQuestSoundOverride),
-                    ResourceLocation.CODEC.optionalFieldOf("finish_quest_sound_override").forGetter(Quest::finishQuestSoundOverride)
+                    instance.group(
+                            ResourceLocation.CODEC.optionalFieldOf("accept_quest_sound_override").forGetter(Quest::acceptQuestSoundOverride),
+                            ResourceLocation.CODEC.optionalFieldOf("finish_quest_sound_override").forGetter(Quest::finishQuestSoundOverride),
+                            ComponentSerialization.CODEC.optionalFieldOf("overworld_available_text_override")
+                                    .forGetter(Quest::overworldAvailableTextOverride),
+                            ComponentSerialization.CODEC.optionalFieldOf("overworld_finished_text_override")
+                                    .forGetter(Quest::overworldFinishedTextOverride),
+                            MarkerTextureOverrides.CODEC.optionalFieldOf("quest_marker_texture_override")
+                                    .forGetter(Quest::markerTextureOverride)
+                    ).apply(instance, OverrideSettings::new)
             ).apply(instance, (id, tier, requiredMod, taskSettings, questName, questDescription, requirements,
                     tasks, rewardEntries, weight, repeatAfterDays, shuffleRefreshingQuests, questGroup, questLine,
-                    acceptQuestSoundOverride, finishQuestSoundOverride) ->
+                    overrideSettings) ->
                     new Quest(id, tier, requiredMod, taskSettings.followQuestOrder(), taskSettings.taskMode(),
                             taskSettings.decisionCount(), taskSettings.taskChoiceGroups(), questName, questDescription,
                             requirements, tasks, rewardEntries, weight, repeatAfterDays, shuffleRefreshingQuests, questGroup,
-                            questLine, acceptQuestSoundOverride, finishQuestSoundOverride))
+                            questLine, overrideSettings.acceptQuestSoundOverride(), overrideSettings.finishQuestSoundOverride(),
+                            overrideSettings.overworldAvailableTextOverride(), overrideSettings.overworldFinishedTextOverride(),
+                            overrideSettings.markerTextureOverride()))
     );
 
     public static final StreamCodec<RegistryFriendlyByteBuf, Quest> STREAM_CODEC =
@@ -359,6 +378,26 @@ public record Quest(
         grantRewards(player, entity, poolChoices, List.of());
     }
 
+    // True when every TargetItemReward has a usable target slot picked.
+    public boolean hasValidTargetSlots(ServerPlayer player, List<Integer> rewardTargetSlots) {
+        List<QuestReward> rewards = rewards();
+        for (int i = 0; i < rewards.size(); i++) {
+            TargetItemReward targeted = TargetItemReward.picker(rewards.get(i));
+            if (targeted == null) continue;
+            int slot = (rewardTargetSlots != null && i < rewardTargetSlots.size()) ? rewardTargetSlots.get(i) : -1;
+            if (slot < 0 && targeted.targetOptional() && !hasAnyCandidate(player, targeted)) continue;
+            if (!TargetItemReward.isCandidate(targeted, player, slot)) return false;
+        }
+        return true;
+    }
+
+    private static boolean hasAnyCandidate(ServerPlayer player, TargetItemReward targeted) {
+        for (int slot = 0; slot < TargetItemReward.slotCount(player); slot++) {
+            if (TargetItemReward.isCandidate(targeted, player, slot)) return true;
+        }
+        return false;
+    }
+
     // rewardTargetSlots: per `rewards` entry, the inventory slot the player picked as its target
     // (-1/absent if none) - re-validated here against TargetItemReward.isValidTarget since the
     // client's pick can't be trusted.
@@ -366,19 +405,19 @@ public record Quest(
         List<QuestReward> rewards = rewards();
         for (int i = 0; i < rewards.size(); i++) {
             QuestReward reward = rewards.get(i);
-            if (reward instanceof TargetItemReward targeted) {
+            TargetItemReward targeted = TargetItemReward.picker(reward);
+            if (targeted != null) {
                 int slot = (rewardTargetSlots != null && i < rewardTargetSlots.size()) ? rewardTargetSlots.get(i) : -1;
-                if (slot < 0 || slot >= player.getInventory().items.size()) {
-                    QuestAPI.LOGGER.warn("No valid target slot chosen for reward {} - skipping", reward.getTypeId());
+                if (slot < 0 && targeted.targetOptional()) {
+                    reward.grant(player);
                     continue;
                 }
-                ItemStack stack = player.getInventory().items.get(slot);
-                if (!targeted.isValidTarget(player.level(), stack)) {
+                if (!TargetItemReward.isCandidate(targeted, player, slot)) {
                     QuestAPI.LOGGER.warn("Chosen target slot {} is not valid for reward {} - skipping",
                             slot, reward.getTypeId());
                     continue;
                 }
-                targeted.applyToTarget(player, stack);
+                targeted.applyToTarget(player, TargetItemReward.stackAt(player, slot));
             } else if (reward instanceof EntityAwareReward entityAware) {
                 entityAware.grantWithEntity(player, entity);
             } else {
@@ -410,33 +449,14 @@ public record Quest(
     }
 
     public boolean isModLoaded() {
-        if (requiredMod.isEmpty()) {
-            return true;
-        }
-        // reflection avoids a compile-time dependency on platform-specific code
-        try {
-            Class<?> platformClass = Class.forName("dev.architectury.platform.Platform");
-            java.lang.reflect.Method isModLoaded = platformClass.getMethod("isModLoaded", String.class);
-            return (Boolean) isModLoaded.invoke(null, requiredMod.get());
-        } catch (Exception e) {
-            // fall back to Fabric loader directly
-            try {
-                Class<?> fabricLoader = Class.forName("net.fabricmc.loader.api.FabricLoader");
-                java.lang.reflect.Method getInstance = fabricLoader.getMethod("getInstance");
-                Object instance = getInstance.invoke(null);
-                java.lang.reflect.Method isModLoadedMethod = fabricLoader.getMethod("isModLoaded", String.class);
-                return (Boolean) isModLoadedMethod.invoke(instance, requiredMod.get());
-            } catch (Exception e2) {
-                // assume loaded if we can't check
-                return true;
-            }
-        }
+        return requiredMod.isEmpty() || com.qeapi.compat.ModCompatUtil.isModLoaded(requiredMod.get());
     }
 
     public Quest withId(ResourceLocation newId) {
         return new Quest(newId, tier, requiredMod, followQuestOrder, taskMode, decisionCount, taskChoiceGroups,
                 questName, questDescription, requirements, tasks, rewardEntries, weight, repeatAfterDays,
-                shuffleRefreshingQuests, questGroup, questLine, acceptQuestSoundOverride, finishQuestSoundOverride);
+                shuffleRefreshingQuests, questGroup, questLine, acceptQuestSoundOverride, finishQuestSoundOverride,
+                overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride);
     }
 
     public static Builder builder(ResourceLocation id) {
@@ -464,6 +484,9 @@ public record Quest(
         private Optional<String> questLine = Optional.empty();
         private Optional<ResourceLocation> acceptQuestSoundOverride = Optional.empty();
         private Optional<ResourceLocation> finishQuestSoundOverride = Optional.empty();
+        private Optional<Component> overworldAvailableTextOverride = Optional.empty();
+        private Optional<Component> overworldFinishedTextOverride = Optional.empty();
+        private Optional<MarkerTextureOverrides> markerTextureOverride = Optional.empty();
 
         public Builder(ResourceLocation id) {
             this.id = id;
@@ -606,6 +629,22 @@ public record Quest(
             return this;
         }
 
+        // overworldAvailableTextOverride/overworldFinishedTextOverride: translation-key components, same idiom as name(Component)/description(Component)
+        public Builder overworldAvailableTextOverride(Component text) {
+            this.overworldAvailableTextOverride = Optional.of(text);
+            return this;
+        }
+
+        public Builder overworldFinishedTextOverride(Component text) {
+            this.overworldFinishedTextOverride = Optional.of(text);
+            return this;
+        }
+
+        public Builder markerTextureOverride(MarkerTextureOverrides override) {
+            this.markerTextureOverride = Optional.of(override);
+            return this;
+        }
+
         public Quest build() {
             if (tasks.isEmpty()) {
                 throw new IllegalStateException("Quest must have at least one task");
@@ -623,7 +662,8 @@ public record Quest(
             return new Quest(id, tier, requiredMod, followQuestOrder, taskMode, decisionCount,
                     List.copyOf(taskChoiceGroups), questName, questDescription, requirements, tasks, rewardEntries,
                     weight, repeatAfterDays, shuffleRefreshingQuests, questGroup, questLine,
-                    acceptQuestSoundOverride, finishQuestSoundOverride);
+                    acceptQuestSoundOverride, finishQuestSoundOverride,
+                    overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride);
         }
     }
 }

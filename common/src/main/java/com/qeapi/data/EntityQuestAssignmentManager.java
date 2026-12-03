@@ -17,7 +17,7 @@ public final class EntityQuestAssignmentManager {
     public static void clear() {
         ASSIGNMENTS.clear();
         BY_ENTITY_TYPE.clear();
-        QuestAPI.LOGGER.info("Cleared entity quest assignments");
+        QuestAPI.LOGGER.debug("Cleared entity quest assignments");
     }
 
     public static void register(EntityQuestAssignment assignment) {
@@ -98,33 +98,38 @@ public final class EntityQuestAssignmentManager {
             QuestAPI.LOGGER.debug("[AssignmentManager]   Most specific: pool={}, chance={}", a.questPools(), a.questChance());
         }
 
-        EntityQuestAssignment selected;
-        if (mostSpecific.size() > 1) {
-            int index = random.nextInt(mostSpecific.size());
-            selected = mostSpecific.get(index);
-            QuestAPI.LOGGER.debug("[AssignmentManager] Randomly selected assignment index {}: {} (from {} options)",
-                    index, selected.questPools(), mostSpecific.size());
-        } else {
-            selected = mostSpecific.get(0);
-            QuestAPI.LOGGER.debug("[AssignmentManager] Only one most specific assignment: {}", selected.questPools());
-        }
-
-        double roll = random.nextDouble();
-        QuestAPI.LOGGER.debug("[AssignmentManager] Chance roll: {} vs threshold: {} ({}%)",
-                roll, selected.questChance(), selected.questChance() * 100);
-
-        if (roll < selected.questChance()) {
-            QuestAPI.LOGGER.debug("[AssignmentManager] Assignment {} PASSED chance check (roll={} < {})",
-                    selected.questPools(), roll, selected.questChance());
-            return Optional.of(selected);
-        }
-
-        QuestAPI.LOGGER.debug("[AssignmentManager] Assignment {} FAILED chance check (roll={} >= {})",
-                selected.questPools(), roll, selected.questChance());
-        return Optional.empty();
+        return rollDecisionPool(mostSpecific, random);
     }
 
-    // If multiple assignments match, randomly selects one, then applies its quest chance.
+    // Each candidate gets its own independent quest_chance roll for inclusion in the decision pool
+    // (a 100% one always gets in, a 25% one gets in 25% of the time), then one assignment is picked
+    // uniformly at random from whatever ended up in the pool - so e.g. three mods' assignments on the
+    // same entity all get a fair, independent shot instead of one candidate being picked first and the
+    // rest silently discarded if its own roll happens to fail.
+    private static Optional<EntityQuestAssignment> rollDecisionPool(List<EntityQuestAssignment> candidates, RandomSource random) {
+        List<EntityQuestAssignment> pool = new ArrayList<>();
+        for (EntityQuestAssignment a : candidates) {
+            double roll = random.nextDouble();
+            boolean entered = roll < a.questChance();
+            QuestAPI.LOGGER.debug("[AssignmentManager] Decision pool roll for {}: {} vs threshold {} ({}%) -> {}",
+                    a.questPools(), roll, a.questChance(), a.questChance() * 100, entered ? "entered" : "skipped");
+            if (entered) {
+                pool.add(a);
+            }
+        }
+
+        if (pool.isEmpty()) {
+            QuestAPI.LOGGER.debug("[AssignmentManager] Decision pool empty after chance rolls - no assignment selected");
+            return Optional.empty();
+        }
+
+        EntityQuestAssignment selected = pool.size() > 1 ? pool.get(random.nextInt(pool.size())) : pool.get(0);
+        QuestAPI.LOGGER.debug("[AssignmentManager] Selected {} from a decision pool of {}", selected.questPools(), pool.size());
+        return Optional.of(selected);
+    }
+
+    // If multiple assignments match, each gets an independent quest_chance roll into a decision pool,
+    // then one is picked uniformly at random from the pool (see rollDecisionPool).
     public static Optional<EntityQuestAssignment> findEntityAssignment(
             ResourceLocation entityTypeId, RandomSource random) {
 
@@ -142,18 +147,7 @@ public final class EntityQuestAssignmentManager {
             return Optional.empty();
         }
 
-        EntityQuestAssignment selected;
-        if (nonVillagerAssignments.size() > 1) {
-            selected = nonVillagerAssignments.get(random.nextInt(nonVillagerAssignments.size()));
-        } else {
-            selected = nonVillagerAssignments.get(0);
-        }
-
-        if (random.nextDouble() < selected.questChance()) {
-            return Optional.of(selected);
-        }
-
-        return Optional.empty();
+        return rollDecisionPool(nonVillagerAssignments, random);
     }
 
     private static int getSpecificity(EntityQuestAssignment assignment) {
@@ -173,7 +167,7 @@ public final class EntityQuestAssignmentManager {
     }
 
     public static void logSummary() {
-        QuestAPI.LOGGER.info("Loaded {} entity quest assignments for {} entity types",
+        QuestAPI.LOGGER.debug("Loaded {} entity quest assignments for {} entity types",
                 ASSIGNMENTS.size(), BY_ENTITY_TYPE.size());
     }
 }

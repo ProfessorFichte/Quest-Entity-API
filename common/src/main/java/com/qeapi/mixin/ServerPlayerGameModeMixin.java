@@ -29,7 +29,7 @@ public abstract class ServerPlayerGameModeMixin {
     @Inject(method = "destroyBlock", at = @At("RETURN"))
     private void quest_api$onDestroyBlockEnd(BlockPos pos, CallbackInfoReturnable<Boolean> cir) {
         if (Boolean.TRUE.equals(cir.getReturnValue()) && quest_api$minedState != null) {
-            QuestEventHandler.onBlockMined(player, quest_api$minedState);
+            QuestEventHandler.onBlockMined(player, quest_api$minedState, pos);
         }
         quest_api$minedState = null;
     }

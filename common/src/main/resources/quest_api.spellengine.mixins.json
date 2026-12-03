@@ -3,8 +3,8 @@
   "package": "com.qeapi.mixin.spellengine",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "SpellBindingCriteriaMixin",
-    "SpellBookCreationCriteriaMixin"
+    "SpellBookCreationCriteriaMixin",
+    "SpellImpactsMixin"
   ],
   "injectors": {
     "defaultRequire": 1

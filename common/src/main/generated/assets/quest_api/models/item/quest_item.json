@@ -36,9 +36,15 @@
       "predicate": {
         "custom_model_data": 1006
       }
+    },
+    {
+      "model": "quest_api:item/quest_item/1007",
+      "predicate": {
+        "custom_model_data": 1007
+      }
     }
   ],
   "textures": {
-    "layer0": "quest_api:item/quest_item"
+    "layer0": "quest_api:item/quest_item_default"
   }
 }

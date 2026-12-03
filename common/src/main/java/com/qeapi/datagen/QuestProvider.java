@@ -80,7 +80,7 @@ public abstract class QuestProvider implements DataProvider {
                 Path questPath = output.getOutputFolder()
                         .resolve("data")
                         .resolve(quest.id().getNamespace())
-                        .resolve("entity_quest")
+                        .resolve("quest")
                         .resolve(quest.id().getPath() + ".json");
 
                 JsonElement json = Quest.CODEC.encodeStart(JsonOps.INSTANCE, quest)
@@ -95,7 +95,7 @@ public abstract class QuestProvider implements DataProvider {
             Path tagPath = output.getOutputFolder()
                     .resolve("data")
                     .resolve(tagId.getNamespace())
-                    .resolve("tags/entity_quests")
+                    .resolve("tags/quests")
                     .resolve(tagId.getPath() + ".json");
 
             JsonObject tagJson = new JsonObject();
@@ -246,6 +246,10 @@ public abstract class QuestProvider implements DataProvider {
         return FindStructureTask.of(structureId).withMaxDistance(maxDistance).withMinPowerLevel(minPowerLevel);
     }
 
+    protected FindStructureTask findStructureWithPlacement(String structureId, int blockDistance) {
+        return FindStructureTask.of(structureId).withPlacement(blockDistance);
+    }
+
     protected BringItemTask bringItem(Item item, int amount) {
         return BringItemTask.builder()
                 .item(item)
@@ -297,13 +301,30 @@ public abstract class QuestProvider implements DataProvider {
     }
 
     protected QuestItemDefinition questItem(ResourceLocation texture, int customModelData, String literalName, Rarity rarity) {
-        String key = "quest_item." + modId + "." + customModelData;
-        LangEntries.add(key, literalName);
-        return new QuestItemDefinition(texture, Component.translatable(key), customModelData, rarity);
+        return questItem(Optional.of(texture), customModelData, literalName, rarity);
     }
 
     protected QuestItemDefinition questItem(ResourceLocation texture, int customModelData, Component name, Rarity rarity) {
-        return new QuestItemDefinition(texture, name, customModelData, rarity);
+        return new QuestItemDefinition(Optional.of(texture), name, customModelData, rarity);
+    }
+
+    // no texture yet - falls back to QuestItems.DEFAULT_TEXTURE's model until the author supplies real art
+    protected QuestItemDefinition questItem(int customModelData, String literalName) {
+        return questItem(Optional.empty(), customModelData, literalName, Rarity.COMMON);
+    }
+
+    protected QuestItemDefinition questItem(int customModelData, String literalName, Rarity rarity) {
+        return questItem(Optional.empty(), customModelData, literalName, rarity);
+    }
+
+    protected QuestItemDefinition questItem(int customModelData, Component name, Rarity rarity) {
+        return new QuestItemDefinition(Optional.empty(), name, customModelData, rarity);
+    }
+
+    private QuestItemDefinition questItem(Optional<ResourceLocation> texture, int customModelData, String literalName, Rarity rarity) {
+        String key = "quest_item." + modId + "." + customModelData;
+        LangEntries.add(key, literalName);
+        return new QuestItemDefinition(texture, Component.translatable(key), customModelData, rarity);
     }
 
     protected BlocksTraveledTask blocksTraveled(int distance) {
@@ -824,6 +845,14 @@ public abstract class QuestProvider implements DataProvider {
         return new SpellBindReward(spellId, false, Optional.of(textureOverrideId));
     }
 
+    protected SpellBindReward spellBindRandom(ResourceLocation spellPool) {
+        return SpellBindReward.builder().spellPool(spellPool).build();
+    }
+
+    protected SpellBindReward spellBindRandom(String spellPool) {
+        return SpellBindReward.builder().spellPool(spellPool).build();
+    }
+
     // Dungeon Difficulty integration - raises the chosen item's existing power level by amount, up to cap
     protected IncreasePowerLevelReward increasePowerLevel(int amount, int cap) {
         return new IncreasePowerLevelReward(amount, cap);
@@ -858,6 +887,19 @@ public abstract class QuestProvider implements DataProvider {
 
     protected EnhanceItemReward enhanceItemRestricted(TagKey<Item> restrictionItemTag, ResourceLocation textureOverrideId, EnhanceOperation... operations) {
         return new EnhanceItemReward(List.of(operations), Optional.of(restrictionItemTag), Optional.of(textureOverrideId));
+    }
+
+    // applies its operations to what the player wears or holds right now, no item picker; default slots are armor plus both hands
+    protected EnhanceEquipmentReward enhanceEquipment(EnhanceOperation... operations) {
+        return new EnhanceEquipmentReward(List.of(operations), EnhanceEquipmentReward.DEFAULT_SLOTS, Optional.empty(), Optional.empty());
+    }
+
+    protected EnhanceEquipmentReward enhanceEquipment(List<net.minecraft.world.entity.EquipmentSlot> slots, EnhanceOperation... operations) {
+        return new EnhanceEquipmentReward(List.of(operations), slots, Optional.empty(), Optional.empty());
+    }
+
+    protected EnhanceEquipmentReward enhanceEquipmentRestricted(TagKey<Item> restrictionItemTag, EnhanceOperation... operations) {
+        return new EnhanceEquipmentReward(List.of(operations), EnhanceEquipmentReward.DEFAULT_SLOTS, Optional.of(restrictionItemTag), Optional.empty());
     }
 
     // ==================== Builder Classes ====================
@@ -960,6 +1002,9 @@ public abstract class QuestProvider implements DataProvider {
         private final List<com.qeapi.quest.TaskChoiceGroup> taskChoiceGroups = new ArrayList<>();
         private Optional<ResourceLocation> acceptQuestSoundOverride = Optional.empty();
         private Optional<ResourceLocation> finishQuestSoundOverride = Optional.empty();
+        private Optional<net.minecraft.network.chat.Component> overworldAvailableTextOverride = Optional.empty();
+        private Optional<net.minecraft.network.chat.Component> overworldFinishedTextOverride = Optional.empty();
+        private Optional<com.qeapi.data.MarkerTextureOverrides> markerTextureOverride = Optional.empty();
 
         QuestBuilder(TierBuilder tierBuilder, ResourceLocation id) {
             this.tierBuilder = tierBuilder;
@@ -1095,6 +1140,21 @@ public abstract class QuestProvider implements DataProvider {
             return this;
         }
 
+        public QuestBuilder overworldAvailableTextOverride(net.minecraft.network.chat.Component text) {
+            this.overworldAvailableTextOverride = Optional.of(text);
+            return this;
+        }
+
+        public QuestBuilder overworldFinishedTextOverride(net.minecraft.network.chat.Component text) {
+            this.overworldFinishedTextOverride = Optional.of(text);
+            return this;
+        }
+
+        public QuestBuilder markerTextureOverride(com.qeapi.data.MarkerTextureOverrides override) {
+            this.markerTextureOverride = Optional.of(override);
+            return this;
+        }
+
         public TierBuilder add() {
             boolean followOrder = followQuestOrderOverride.orElse(tierBuilder.poolBuilder.followOrder);
             List<com.qeapi.quest.reward.RewardEntry> rewardEntries = new ArrayList<>();
@@ -1107,7 +1167,8 @@ public abstract class QuestProvider implements DataProvider {
             Quest quest = new Quest(id, tierBuilder.tier, requiredMod, followOrder, taskMode, decisionCount,
                     List.copyOf(taskChoiceGroups), name, description, requirements, tasks, rewardEntries,
                     weight, repeatAfterDays, shuffleRefreshingQuests, questGroup, questLine,
-                    acceptQuestSoundOverride, finishQuestSoundOverride);
+                    acceptQuestSoundOverride, finishQuestSoundOverride,
+                    overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride);
             tierBuilder.addQuest(quest);
             return tierBuilder;
         }

@@ -56,11 +56,11 @@ public class LangProvider implements DataProvider {
 
     private void addStaticTranslations() {
         // GUI
-        LangEntries.add("gui.quest_api.quest_screen.title", "Quests");
+        LangEntries.add("gui.quest_api.quest_screen.title", "%s Quest's");
+        LangEntries.add("gui.quest_api.quest_screen.default_name", "Quest Giver");
         LangEntries.add("gui.quest_api.accept", "Accept");
         LangEntries.add("gui.quest_api.dismiss", "Dismiss");
         LangEntries.add("gui.quest_api.claim", "Claim Rewards");
-        LangEntries.add("gui.quest_api.tier", "Tier %d");
         LangEntries.add("gui.quest_api.tasks", "Tasks:");
         LangEntries.add("gui.quest_api.choose_tasks", "Choose Tasks: (%d/%d)");
         LangEntries.add("gui.quest_api.rewards", "Rewards:");
@@ -78,12 +78,12 @@ public class LangProvider implements DataProvider {
         LangEntries.add("gui.quest_api.loot_table_reward", "Loot Table Reward");
         LangEntries.add("gui.quest_api.pick_item", "Pick an item:");
         LangEntries.add("gui.quest_api.back", "Back");
-        LangEntries.add("gui.quest_api.no_valid_items", "You don't have any valid item for this.");
-        LangEntries.add("gui.quest_api.active_quests_screen.title", "Active Quests");
-        LangEntries.add("gui.quest_api.no_active_quests", "You have no active quests.");
-        LangEntries.add("gui.quest_api.filter_all_tiers", "All Tiers");
-        LangEntries.add("gui.quest_api.giver_coordinates", "%d, %d, %d (%s)");
-        LangEntries.add("gui.quest_api.giver_coordinates_unknown", "Location unknown");
+        LangEntries.add("gui.quest_api.journal_screen.title", "Quest Journal");
+        LangEntries.add("gui.quest_api.journal_title", "%s's Quest Journal");
+        LangEntries.add("gui.quest_api.journal_search", "Search...");
+        LangEntries.add("gui.quest_api.journal_accepted", "Accepted");
+        LangEntries.add("gui.quest_api.journal_completed", "Completed");
+        LangEntries.add("gui.quest_api.no_active_quests", "Select a Quest on the left for information.");
         LangEntries.add("gui.quest_api.quest_line_finished", "Finished all Tasks!");
         LangEntries.add("gui.quest_api.quest_line_not_accepted", "Accept this quest to choose a line.");
         LangEntries.add("gui.quest_api.quest_locked", "Unlock previous quests to unlock this quest.");
@@ -93,6 +93,12 @@ public class LangProvider implements DataProvider {
         LangEntries.add("gui.quest_api.confirm_dismiss_message", "Confirm to dismiss Quest, all progress will be lost");
         LangEntries.add("gui.quest_api.confirm_dismiss", "Yes");
         LangEntries.add("gui.quest_api.cancel_dismiss", "No");
+        LangEntries.add("gui.quest_api.show_description", "Show Description");
+        LangEntries.add("gui.quest_api.coordinates_line", "Coordinates: %d, %d, %d");
+        LangEntries.add("gui.quest_api.dimension_line", "Dimension: %s");
+        LangEntries.add("gui.quest_api.favorite_quest_enable", "Click to highlight this Quest.");
+        LangEntries.add("gui.quest_api.favorite_quest_disable", "Click to not highlight this Quest anymore.");
+        LangEntries.add("gui.quest_api.teleport_to_entity", "Teleport to Entity.");
 
         // Keybinds
         LangEntries.add("key.categories.quest_api", "Quest API");
@@ -120,10 +126,19 @@ public class LangProvider implements DataProvider {
         LangEntries.add("task.quest_api.mine_block.default", "Mine a block");
         LangEntries.add("task.quest_api.spell_cast", "Cast {spell_name} {cast_amount} times ({current_casts}/{cast_amount})");
         LangEntries.add("task.quest_api.spell_cast.default", "Cast a spell");
-        LangEntries.add("task.quest_api.spell_cast_dynamic", "Cast %2$s %1$d times (%3$d/%4$d)");
-        LangEntries.add("task.quest_api.entity_kill.in_spell_id", "Must be killed with spell: %s");
+        LangEntries.add("task.quest_api.spell_cast_dynamic", "Cast a %2$s %1$d Times (%3$d/%4$d)");
+        LangEntries.add("task.quest_api.entity_kill.in_spell_id", "Must be killed with the spell(s): %s");
         LangEntries.add("task.quest_api.entity_kill.in_spell_pool", "Must be killed with a spell from: %s");
-        LangEntries.add("task.quest_api.entity_kill.in_spell_school", "Must be killed with a spell of school: %s");
+        LangEntries.add("task.quest_api.entity_kill.in_spell_school", "Must be killed with a spell of the spell school: %s");
+        LangEntries.add("task.quest_api.deal_damage_amount.in_spell_id", "Damage must be dealt with the spell(s): %s");
+        LangEntries.add("task.quest_api.deal_damage_amount.in_spell_pool", "Damage must be dealt with a spell from: %s");
+        LangEntries.add("task.quest_api.deal_damage_amount.in_spell_school", "Damage must be dealt with a spell of the spell school: %s");
+        LangEntries.add("task.quest_api.do_healing_amount.in_spell_id", "Must be healed with the spell(s): %s");
+        LangEntries.add("task.quest_api.do_healing_amount.in_spell_pool", "Must be healed with a spell from: %s");
+        LangEntries.add("task.quest_api.do_healing_amount.in_spell_school", "Must be healed with a spell of the spell school: %s");
+        LangEntries.add("task.quest_api.apply_status_effect.in_spell_id", "Must be applied with the spell(s): %s");
+        LangEntries.add("task.quest_api.apply_status_effect.in_spell_pool", "Must be applied with a spell from: %s");
+        LangEntries.add("task.quest_api.apply_status_effect.in_spell_school", "Must be applied with a spell of the spell school: %s");
         LangEntries.add("task.quest_api.entity_kill.min_power_level", "Must be power level %d or higher");
         LangEntries.add("task.quest_api.entity_kill.min_range", "Must be at least %s blocks away");
         LangEntries.add("task.quest_api.entity_kill.max_range", "Must be within %s blocks");
@@ -146,8 +161,10 @@ public class LangProvider implements DataProvider {
         LangEntries.add("task.quest_api.enchanting.default", "Enchant an item");
         LangEntries.add("task.quest_api.spell_bind", "Bind {bind_amount}x {spell_pool_name} ({current_binds}/{bind_amount})");
         LangEntries.add("task.quest_api.spell_bind.default", "Bind a spell");
+        LangEntries.add("task.quest_api.spell_bind_dynamic", "Bind %2$s %1$d time(s) (%3$d/%4$d)");
         LangEntries.add("task.quest_api.spell_pool_complete", "Finish binding {spell_pool_name} ({current_completions}/{complete_amount})");
         LangEntries.add("task.quest_api.spell_pool_complete.default", "Finish binding a spell pool");
+        LangEntries.add("task.quest_api.spell_pool_complete_dynamic", "Finish binding %2$s (%3$d/%4$d)");
         LangEntries.add("task.quest_api.conditional_drop", "Find {item_amount}x {item_name} ({current_found}/{item_amount})");
         LangEntries.add("task.quest_api.conditional_drop.default", "Find a rare drop");
         LangEntries.add("task.quest_api.raid_complete", "Win {raid_amount} raid(s) ({current_raids}/{raid_amount})");
@@ -155,6 +172,7 @@ public class LangProvider implements DataProvider {
         LangEntries.add("task.quest_api.trial_spawner_complete", "Clear {spawner_amount} trial spawner(s) ({current_spawners}/{spawner_amount})");
         LangEntries.add("task.quest_api.trial_spawner_complete.default", "Clear a trial spawner");
         LangEntries.add("task.quest_api.deliver_item", "Bring {item_amount}x {item_name} to the marked NPC");
+        LangEntries.add("task.quest_api.deliver_item_multi", "Bring {item_amount}x {item_name} to each of the {target_count} marked NPCs ({delivered_count}/{target_count})");
         LangEntries.add("task.quest_api.deliver_item.default", "Deliver items to an NPC");
         LangEntries.add("task.quest_api.apply_status_effect", "Apply {effect_name} {effect_amount} time(s) ({current_effects}/{effect_amount})");
         LangEntries.add("task.quest_api.apply_status_effect.default", "Apply a status effect");
@@ -185,14 +203,17 @@ public class LangProvider implements DataProvider {
         LangEntries.add("reward.quest_api.loot_table_formatted", "Random rewards from: %s");
         LangEntries.add("reward.quest_api.command", "%s");
         LangEntries.add("reward.quest_api.advancement", "Grants advancement: %s");
-        LangEntries.add("reward.quest_api.skill_experience", "%d Skill Experience (%s)");
-        LangEntries.add("reward.quest_api.skill_level", "%d Skill Level(s) (%s)");
+        LangEntries.add("reward.quest_api.skill_experience", "%d Experience");
+        LangEntries.add("reward.quest_api.skill_level", "%d Level(s)");
         LangEntries.add("reward.quest_api.levelz_skill_level", "%d Level(s) in %s");
         LangEntries.add("reward.quest_api.spell_scroll", "%dx Spell Scroll (%s)");
         LangEntries.add("reward.quest_api.enchant_randomly", "Randomly enchant an item (up to level %d)");
         LangEntries.add("reward.quest_api.enchant_specific", "Enchant an item with %2$s %1$d");
+        LangEntries.add("reward.quest_api.enhance_equipment", "Improve your equipped gear: %s");
         LangEntries.add("reward.quest_api.repair_item", "Fully repair an item's durability");
         LangEntries.add("reward.quest_api.spell_bind", "Bind spell %s to an item");
+        LangEntries.add("reward.quest_api.spell_bind_random", "Bind a random spell from %s to an item");
+        LangEntries.add("reward.quest_api.spell_bind.cap", " (up to %s spells)");
         LangEntries.add("reward.quest_api.increase_power_level", "Increase an item's power level by %d");
         LangEntries.add("reward.quest_api.increase_enchant_slots", "Grant an item %d extra enchantment slot(s)");
         LangEntries.add("reward.quest_api.set_quest_group", "Choose the %s path");
@@ -201,38 +222,65 @@ public class LangProvider implements DataProvider {
         LangEntries.add("reward.quest_api.teleport_to_biome", "Teleport to the nearest %s");
         LangEntries.add("reward.quest_api.map_to_structure", "Map to %s");
 
-        // Config screen
-        LangEntries.add("text.autoconfig.quest_api.title", "Quest API");
-        LangEntries.add("text.autoconfig.quest_api.option.villager_trade_xp_enabled", "Villager trade XP on quest claim");
-        LangEntries.add("text.autoconfig.quest_api.option.villager_trade_xp_enabled.@Tooltip",
+        // Config screens - split into quest_api/visual-client (client rendering) and
+        // quest_api/functional-server (server gameplay logic), see QuestAPIVisualConfig/QuestAPIFunctionalConfig
+        LangEntries.add("text.autoconfig.quest_api/functional-server.title", "Quest API (Functional)");
+        LangEntries.add("text.autoconfig.quest_api/functional-server.option.villager_trade_xp_enabled", "Villager trade XP on quest claim");
+        LangEntries.add("text.autoconfig.quest_api/functional-server.option.villager_trade_xp_enabled.@Tooltip",
                 "Villagers gain trading-level experience when a player claims quest rewards from them.");
-        LangEntries.add("text.autoconfig.quest_api.option.villager_trade_xp_per_tier", "Trade XP per quest tier");
-        LangEntries.add("text.autoconfig.quest_api.option.villager_trade_xp_per_tier.@Tooltip",
+        LangEntries.add("text.autoconfig.quest_api/functional-server.option.villager_trade_xp_per_tier", "Trade XP per quest tier");
+        LangEntries.add("text.autoconfig.quest_api/functional-server.option.villager_trade_xp_per_tier.@Tooltip",
                 "Trading XP granted per quest tier on claim (tier * this value).");
-        LangEntries.add("text.autoconfig.quest_api.option.hit_cooldown_enabled", "Hitting a quest giver cancels quests");
-        LangEntries.add("text.autoconfig.quest_api.option.hit_cooldown_enabled.@Tooltip",
+        LangEntries.add("text.autoconfig.quest_api/functional-server.option.hit_cooldown_enabled", "Hitting a quest giver cancels quests");
+        LangEntries.add("text.autoconfig.quest_api/functional-server.option.hit_cooldown_enabled.@Tooltip",
                 "Attacking a quest giver cancels your active quest with them and puts them on an interaction cooldown.");
-        LangEntries.add("text.autoconfig.quest_api.option.hit_cooldown_minutes", "Hit cooldown (minutes)");
-        LangEntries.add("text.autoconfig.quest_api.option.hit_cooldown_minutes.@Tooltip",
+        LangEntries.add("text.autoconfig.quest_api/functional-server.option.hit_cooldown_minutes", "Hit cooldown (minutes)");
+        LangEntries.add("text.autoconfig.quest_api/functional-server.option.hit_cooldown_minutes.@Tooltip",
                 "How many minutes a quest giver refuses interaction after being hit.");
-        LangEntries.add("text.autoconfig.quest_api.option.show_quest_coordinates", "Show quest giver coordinates");
-        LangEntries.add("text.autoconfig.quest_api.option.show_quest_coordinates.@Tooltip",
+        LangEntries.add("text.autoconfig.quest_api/functional-server.option.show_quest_coordinates", "Show quest giver coordinates");
+        LangEntries.add("text.autoconfig.quest_api/functional-server.option.show_quest_coordinates.@Tooltip",
                 "Show the quest giver's coordinates in the Active Quests screen. Always shown in creative mode regardless of this setting.");
-        LangEntries.add("text.autoconfig.quest_api.option.finish_quest_fireworks_enabled", "Fireworks on quest claim");
-        LangEntries.add("text.autoconfig.quest_api.option.finish_quest_fireworks_enabled.@Tooltip",
+        LangEntries.add("text.autoconfig.quest_api/functional-server.option.finish_quest_fireworks_enabled", "Fireworks on quest claim");
+        LangEntries.add("text.autoconfig.quest_api/functional-server.option.finish_quest_fireworks_enabled.@Tooltip",
                 "Spawn a colorful firework burst on the player when they claim quest rewards.");
-        LangEntries.add("text.autoconfig.quest_api.option.quest_description_typewriter_enabled", "Typewriter quest descriptions");
-        LangEntries.add("text.autoconfig.quest_api.option.quest_description_typewriter_enabled.@Tooltip",
-                "Reveal a quest's description one character at a time the first time its detail pane is opened in a client session.");
-        LangEntries.add("text.autoconfig.quest_api.option.quest_description_typewriter_speed_ms", "Typewriter speed (ms/character)");
-        LangEntries.add("text.autoconfig.quest_api.option.quest_description_typewriter_speed_ms.@Tooltip",
-                "Milliseconds per revealed character for the quest description typewriter effect.");
-        LangEntries.add("text.autoconfig.quest_api.option.show_all_quests", "Show all quest tiers");
-        LangEntries.add("text.autoconfig.quest_api.option.show_all_quests.@Tooltip",
+        LangEntries.add("text.autoconfig.quest_api/functional-server.option.show_all_quests", "Show all quest tiers");
+        LangEntries.add("text.autoconfig.quest_api/functional-server.option.show_all_quests.@Tooltip",
                 "Show all quest tiers in the list at once, with locked ones marked. Off = reveal each tier as you complete the previous one.");
-        LangEntries.add("text.autoconfig.quest_api.option.hud_messages_enabled", "HUD messages");
-        LangEntries.add("text.autoconfig.quest_api.option.hud_messages_enabled.@Tooltip",
+        LangEntries.add("text.autoconfig.quest_api/functional-server.option.entity_sync_radius", "Quest entity sync radius");
+        LangEntries.add("text.autoconfig.quest_api/functional-server.option.entity_sync_radius.@Tooltip",
+                "How close a player has to be to a quest-giving entity or block, in blocks, before its marker/overworld text/quest state syncs to that player.");
+        LangEntries.add("text.autoconfig.quest_api/functional-server.option.interaction_range", "Quest interaction range");
+        LangEntries.add("text.autoconfig.quest_api/functional-server.option.interaction_range.@Tooltip",
+                "How close a player has to be to a quest giver, in blocks, to open its menu or accept, claim and dismiss quests. Quest blocks are measured from their center.");
+
+        LangEntries.add("text.autoconfig.quest_api/visual-client.title", "Quest API (Visual)");
+        LangEntries.add("text.autoconfig.quest_api/visual-client.option.text_typewriter_enabled", "Typewriter quest text");
+        LangEntries.add("text.autoconfig.quest_api/visual-client.option.text_typewriter_enabled.@Tooltip",
+                "Reveal quest text (the quest description pane, and overworld speech text) one character at a time the first time it's shown in a client session.");
+        LangEntries.add("text.autoconfig.quest_api/visual-client.option.text_typewriter_speed_ms", "Typewriter speed (ms/character)");
+        LangEntries.add("text.autoconfig.quest_api/visual-client.option.text_typewriter_speed_ms.@Tooltip",
+                "Milliseconds per revealed character for the typewriter effect.");
+        LangEntries.add("text.autoconfig.quest_api/visual-client.option.hud_messages_enabled", "HUD messages");
+        LangEntries.add("text.autoconfig.quest_api/visual-client.option.hud_messages_enabled.@Tooltip",
                 "Show short fading HUD messages above the hotbar for quest events instead of posting them in chat.");
+        LangEntries.add("text.autoconfig.quest_api/visual-client.option.overworld_text_enabled", "Overworld quest text");
+        LangEntries.add("text.autoconfig.quest_api/visual-client.option.overworld_text_enabled.@Tooltip",
+                "Render a line of speech-like text in the world below a quest giver's marker, announcing that it has a quest available or ready to claim.");
+        LangEntries.add("text.autoconfig.quest_api/visual-client.option.overworld_text_marker_gap", "Overworld text gap below marker");
+        LangEntries.add("text.autoconfig.quest_api/visual-client.option.overworld_text_marker_gap.@Tooltip",
+                "Gap between the bottom of the quest state marker and the top of the overworld text, in blocks.");
+        LangEntries.add("text.autoconfig.quest_api/visual-client.option.overworld_text_fade_ms", "Overworld text fade-out (ms)");
+        LangEntries.add("text.autoconfig.quest_api/visual-client.option.overworld_text_fade_ms.@Tooltip",
+                "How long the overworld text takes to fade out once its visible time is up. 0 disables the fade.");
+        LangEntries.add("text.autoconfig.quest_api/visual-client.option.overworld_text_outline_enabled", "Overworld text outline");
+        LangEntries.add("text.autoconfig.quest_api/visual-client.option.overworld_text_outline_enabled.@Tooltip",
+                "Draw a thin black outline around the overworld text, so it stays readable over any background.");
+        LangEntries.add("text.autoconfig.quest_api/visual-client.option.overworld_text_outline_thickness", "Overworld text outline thickness");
+        LangEntries.add("text.autoconfig.quest_api/visual-client.option.overworld_text_outline_thickness.@Tooltip",
+                "Thickness of the overworld text's outline. Keep this small, values above ~1 get noticeably thick.");
+        LangEntries.add("text.autoconfig.quest_api/visual-client.option.overworld_text_outline_opacity", "Overworld text outline opacity");
+        LangEntries.add("text.autoconfig.quest_api/visual-client.option.overworld_text_outline_opacity.@Tooltip",
+                "Opacity of the overworld text's outline, from 0 (invisible) to 1 (solid black).");
 
         // HUD messages (see ClientHudMessageState/QuestHudMessageRenderer)
         LangEntries.add("hud.quest_api.all_tasks_completed", "Completed all tasks for %s, visit the %s to claim your rewards!");
@@ -240,6 +288,7 @@ public class LangProvider implements DataProvider {
 
         // Messages
         LangEntries.add("message.quest_api.quest_accepted", "Quest accepted!");
+        LangEntries.add("message.quest_api.enhance_equipment_nothing", "Nothing you are wearing or holding could be improved.");
         LangEntries.add("message.quest_api.quest_dismissed", "Quest dismissed.");
         LangEntries.add("message.quest_api.quest_cancelled", "Your quest has been cancelled because the quest giver is no longer available.");
         LangEntries.add("message.quest_api.quest_cancelled_hit", "Your quest has been cancelled because you attacked the quest giver.");
@@ -252,7 +301,15 @@ public class LangProvider implements DataProvider {
         LangEntries.add("message.quest_api.quest_not_complete", "You haven't completed all the tasks yet.");
         LangEntries.add("message.quest_api.no_quests_available", "This entity has no quests available.");
         LangEntries.add("message.quest_api.cooldown_active", "This quest giver is on cooldown for %d more minute(s).");
+        LangEntries.add("message.quest_api.invalid_reward_target", "Pick a valid item for the reward before claiming.");
+        LangEntries.add("message.quest_api.no_delivery_target", "No delivery target could be found, so the quest was not accepted.");
         LangEntries.add("message.quest_api.item_delivered", "Delivered %s!");
+        LangEntries.add("message.quest_api.delivery_target_lost", "Your delivery target is gone - the quest has been cancelled.");
+        LangEntries.add("message.quest_api.structure_placement_failed", "No place for the quest's structure could be found - the quest has been cancelled.");
+
+        // Overworld text (see QuestOverworldTextRenderer/OverworldMessageResolver)
+        LangEntries.add("rendered_text.quest_api.quest_available_default_message", "Hello Adventurer, I might've something for you");
+        LangEntries.add("rendered_text.quest_api.quest_finished_default_message", "I've seen you made progress Adventurer, have your reward!");
     }
 
     @Override

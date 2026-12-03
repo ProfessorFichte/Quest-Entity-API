@@ -1,0 +1,21 @@
+{
+  "id": "quest_api:place_structure_test/structure",
+  "rewards": [
+    {
+      "amount": 150,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "place_structure": {
+        "place_structure_block_distance": 150,
+        "place_structure_near_quest": true
+      },
+      "provides_map": true,
+      "structure_id": "minecraft:ruined_portal",
+      "task": "quest_api:find_structure"
+    }
+  ],
+  "tier": 1
+}

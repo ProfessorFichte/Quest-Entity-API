@@ -8,6 +8,9 @@
     "Fichte"
   ],
   "contact": {
+    "homepage": "https://github.com/ProfessorFichte/Quest-Entity-API",
+    "sources": "https://github.com/ProfessorFichte/Quest-Entity-API",
+    "issues": "https://github.com/ProfessorFichte/Quest-Entity-API/issues"
   },
   "license": "MIT",
   "icon": "assets/quest_api/icon.png",
@@ -37,5 +40,16 @@
     "java": ">=21",
     "fabric-api": "*",
     "cloth-config": ">=15.0.0"
+  },
+  "breaks": {
+    "spell_engine": "<1.10.7"
+  },
+  "custom": {
+    "modmenu": {
+      "links": {
+        "modmenu.discord": "https://discord.gg/AShKd5XrTu",
+        "modmenu.kofi": "https://ko-fi.com/fichteee"
+      }
+    }
   }
 }

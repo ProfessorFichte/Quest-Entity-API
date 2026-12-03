@@ -18,7 +18,7 @@ public record SetComponentsFunction(DataComponentPatch components) implements It
     );
 
     @Override
-    public ItemStack apply(ItemStack stack, ServerPlayer player) {
+    public ItemStack apply(ItemStack stack, ServerPlayer player, net.minecraft.core.HolderLookup.Provider registries) {
         stack.applyComponents(components);
         return stack;
     }

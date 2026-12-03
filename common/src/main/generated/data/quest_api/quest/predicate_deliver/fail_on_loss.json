@@ -1,0 +1,24 @@
+{
+  "id": "quest_api:predicate_deliver/fail_on_loss",
+  "rewards": [
+    {
+      "amount": 150,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "item_id": "minecraft:wheat",
+      "on_target_lost": "fail",
+      "spawn_entity": {
+        "spawn_entity_block_distance": 60,
+        "spawn_entity_near_quest": true
+      },
+      "target_entity_ids": [
+        "minecraft:cow"
+      ],
+      "task": "quest_api:deliver_item"
+    }
+  ],
+  "tier": 1
+}

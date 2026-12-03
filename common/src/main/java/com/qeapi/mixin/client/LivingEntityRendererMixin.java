@@ -2,6 +2,7 @@ package com.qeapi.mixin.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.qeapi.client.render.QuestMarkerRenderer;
+import com.qeapi.client.render.QuestOverworldTextRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
@@ -25,10 +26,12 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity> extends 
                                            PoseStack poseStack, MultiBufferSource buffer,
                                            int packedLight, CallbackInfo ci) {
         if (QuestMarkerRenderer.shouldRender(entity)) {
-            QuestMarkerRenderer.render(entity, poseStack, buffer, partialTick, packedLight);
+            float markerLift = QuestOverworldTextRenderer.getMarkerLift(entity);
+            QuestMarkerRenderer.render(entity, poseStack, buffer, partialTick, packedLight, markerLift);
         }
         if (QuestMarkerRenderer.shouldRenderDeliveryItem(entity)) {
             QuestMarkerRenderer.renderDeliveryItem(entity, poseStack, buffer, partialTick, packedLight);
         }
+        QuestOverworldTextRenderer.render(entity, poseStack, buffer, partialTick, packedLight);
     }
 }

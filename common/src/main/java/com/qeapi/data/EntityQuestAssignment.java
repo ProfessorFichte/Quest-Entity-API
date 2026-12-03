@@ -4,6 +4,8 @@ import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.qeapi.QuestAPI;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
 
@@ -30,6 +32,9 @@ import java.util.Optional;
 // Modded professions use a full resource location, e.g. "wizards:wizard_merchant".
 // "accept_quest_sound_override"/"finish_quest_sound_override" are optional per-assignment sound
 // overrides - see the priority chain in QuestEventHandler.playAcceptSound/playClaimEffects.
+// "overworld_message" is an optional per-assignment override for the floating overworld text -
+// see the priority chain in OverworldMessageResolver.
+// "quest_marker_texture_override" overrides the world marker texture per state, same priority as the sound/text ones above.
 public record EntityQuestAssignment(
         ResourceLocation entityId,
         List<String> questPools,
@@ -37,7 +42,9 @@ public record EntityQuestAssignment(
         Optional<Integer> chunkRestrictionRadius,
         Optional<VillagerMatcher> villagerData,
         Optional<ResourceLocation> acceptQuestSoundOverride,
-        Optional<ResourceLocation> finishQuestSoundOverride
+        Optional<ResourceLocation> finishQuestSoundOverride,
+        Optional<OverworldMessage> overworldMessage,
+        Optional<MarkerTextureOverrides> markerTextureOverride
 ) {
     private static final Codec<List<String>> QUEST_POOLS_CODEC = Codec.either(Codec.STRING, Codec.STRING.listOf())
             .xmap(
@@ -53,7 +60,9 @@ public record EntityQuestAssignment(
                     Codec.INT.optionalFieldOf("chunk_restriction_radius").forGetter(EntityQuestAssignment::chunkRestrictionRadius),
                     VillagerMatcher.CODEC.optionalFieldOf("villager_data").forGetter(EntityQuestAssignment::villagerData),
                     ResourceLocation.CODEC.optionalFieldOf("accept_quest_sound_override").forGetter(EntityQuestAssignment::acceptQuestSoundOverride),
-                    ResourceLocation.CODEC.optionalFieldOf("finish_quest_sound_override").forGetter(EntityQuestAssignment::finishQuestSoundOverride)
+                    ResourceLocation.CODEC.optionalFieldOf("finish_quest_sound_override").forGetter(EntityQuestAssignment::finishQuestSoundOverride),
+                    OverworldMessage.CODEC.optionalFieldOf("overworld_message").forGetter(EntityQuestAssignment::overworldMessage),
+                    MarkerTextureOverrides.CODEC.optionalFieldOf("quest_marker_texture_override").forGetter(EntityQuestAssignment::markerTextureOverride)
             ).apply(instance, EntityQuestAssignment::new)
     );
 
@@ -125,5 +134,24 @@ public record EntityQuestAssignment(
             QuestAPI.LOGGER.debug("[VillagerMatcher]   MATCHED!");
             return true;
         }
+    }
+
+    // renderMessage lets an assignment force the overworld text on/off for its entities regardless
+    // of the global overworld_text_enabled config; the override text fields are translation keys,
+    // resolved the same translation-key-vs-literal-component way as Quest.questName/questDescription.
+    public record OverworldMessage(
+            Optional<Boolean> renderMessage,
+            Optional<Component> overrideQuestAvailableText,
+            Optional<Component> overrideQuestFinishedText
+    ) {
+        public static final Codec<OverworldMessage> CODEC = RecordCodecBuilder.create(instance ->
+                instance.group(
+                        Codec.BOOL.optionalFieldOf("render_message").forGetter(OverworldMessage::renderMessage),
+                        ComponentSerialization.CODEC.optionalFieldOf("override_quest_available_text")
+                                .forGetter(OverworldMessage::overrideQuestAvailableText),
+                        ComponentSerialization.CODEC.optionalFieldOf("override_quest_finished_text")
+                                .forGetter(OverworldMessage::overrideQuestFinishedText)
+                ).apply(instance, OverworldMessage::new)
+        );
     }
 }

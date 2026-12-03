@@ -5,13 +5,17 @@ import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.qeapi.QuestAPI;
 import com.qeapi.quest.QuestProgress;
+import com.qeapi.util.LocationMatchUtil;
 import com.qeapi.util.TextMutator;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -26,6 +30,8 @@ import java.util.Optional;
 public record HarvestCropsTask(
         Optional<ResourceLocation> cropId,
         Optional<TagKey<Block>> cropTag,
+        Optional<ResourceLocation> inBiome,
+        Optional<TagKey<Biome>> inBiomeTag,
         int amount,
         Optional<Integer> taskOrder,
         Optional<String> choiceGroup,
@@ -38,6 +44,8 @@ public record HarvestCropsTask(
             instance.group(
                     ResourceLocation.CODEC.optionalFieldOf("crop_id").forGetter(HarvestCropsTask::cropId),
                     TagKey.codec(Registries.BLOCK).optionalFieldOf("crop_tag").forGetter(HarvestCropsTask::cropTag),
+                    ResourceLocation.CODEC.optionalFieldOf("in_biome").forGetter(HarvestCropsTask::inBiome),
+                    TagKey.codec(Registries.BIOME).optionalFieldOf("in_biome_tag").forGetter(HarvestCropsTask::inBiomeTag),
                     Codec.INT.optionalFieldOf("amount", 1).forGetter(HarvestCropsTask::amount),
                     Codec.INT.optionalFieldOf("task_order").forGetter(HarvestCropsTask::taskOrder),
                     Codec.STRING.optionalFieldOf("choice_group").forGetter(HarvestCropsTask::choiceGroup),
@@ -91,7 +99,7 @@ public record HarvestCropsTask(
         return amount;
     }
 
-    public boolean matches(BlockState minedState) {
+    public boolean matches(BlockState minedState, ServerLevel level, BlockPos pos) {
         boolean typeMatches;
         if (cropId.isPresent()) {
             ResourceLocation minedId = BuiltInRegistries.BLOCK.getKey(minedState.getBlock());
@@ -102,7 +110,18 @@ public record HarvestCropsTask(
             typeMatches = minedState.is(BlockTags.CROPS);
         }
 
-        return typeMatches && isFullyGrown(minedState);
+        if (!typeMatches || !isFullyGrown(minedState)) {
+            return false;
+        }
+
+        if (inBiome.isPresent() && !LocationMatchUtil.isInBiome(level, pos, inBiome.get())) {
+            return false;
+        }
+        if (inBiomeTag.isPresent() && !LocationMatchUtil.isInBiomeTag(level, pos, inBiomeTag.get())) {
+            return false;
+        }
+
+        return true;
     }
 
     // non-CropBlock age plants (nether wart, stems) fall back to their raw "age" property max instead of hardcoding each block
@@ -129,6 +148,8 @@ public record HarvestCropsTask(
     public static class Builder {
         private Optional<ResourceLocation> cropId = Optional.empty();
         private Optional<TagKey<Block>> cropTag = Optional.empty();
+        private Optional<ResourceLocation> inBiome = Optional.empty();
+        private Optional<TagKey<Biome>> inBiomeTag = Optional.empty();
         private int amount = 1;
         private Optional<Integer> taskOrder = Optional.empty();
         private Optional<String> choiceGroup = Optional.empty();
@@ -149,6 +170,16 @@ public record HarvestCropsTask(
 
         public Builder cropTag(TagKey<Block> tag) {
             this.cropTag = Optional.of(tag);
+            return this;
+        }
+
+        public Builder inBiome(ResourceLocation biome) {
+            this.inBiome = Optional.of(biome);
+            return this;
+        }
+
+        public Builder inBiomeTag(TagKey<Biome> biomeTag) {
+            this.inBiomeTag = Optional.of(biomeTag);
             return this;
         }
 
@@ -173,7 +204,7 @@ public record HarvestCropsTask(
         }
 
         public HarvestCropsTask build() {
-            return new HarvestCropsTask(cropId, cropTag, amount, taskOrder, choiceGroup, textureOverrideId);
+            return new HarvestCropsTask(cropId, cropTag, inBiome, inBiomeTag, amount, taskOrder, choiceGroup, textureOverrideId);
         }
     }
 }

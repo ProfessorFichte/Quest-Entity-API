@@ -1,0 +1,19 @@
+{
+  "id": "quest_api:spell_engine_trials/random_bind",
+  "required_mod": "spell_engine",
+  "rewards": [
+    {
+      "max_spell_cap": 3,
+      "restriction_item_tag": "rpg_series:weapon_type/damage_staff",
+      "reward": "spell_engine:spell_bind",
+      "spell_pool": "wizards:spell_book/fire"
+    }
+  ],
+  "tasks": [
+    {
+      "item_id": "minecraft:stick",
+      "task": "quest_api:bring_item"
+    }
+  ],
+  "tier": 1
+}

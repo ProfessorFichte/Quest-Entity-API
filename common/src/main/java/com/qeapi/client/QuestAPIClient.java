@@ -7,7 +7,7 @@ public final class QuestAPIClient {
     private QuestAPIClient() {}
 
     public static void init() {
-        QuestAPI.LOGGER.info("Initializing Quest API client");
+        QuestAPI.LOGGER.debug("Initializing Quest API client");
 
         registerPacketHandlers();
         registerRenderers();

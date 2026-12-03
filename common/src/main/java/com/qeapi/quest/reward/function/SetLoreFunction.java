@@ -22,7 +22,7 @@ public record SetLoreFunction(List<Component> lore) implements ItemFunction {
     );
 
     @Override
-    public ItemStack apply(ItemStack stack, ServerPlayer player) {
+    public ItemStack apply(ItemStack stack, ServerPlayer player, net.minecraft.core.HolderLookup.Provider registries) {
         stack.set(DataComponents.LORE, new ItemLore(lore));
         return stack;
     }
