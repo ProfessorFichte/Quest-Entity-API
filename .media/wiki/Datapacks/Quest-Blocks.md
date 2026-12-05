@@ -1,0 +1,30 @@
+# Quest Blocks
+
+Blocks can give quests too, not only entities. A quest block is a normal block from your mod. Right-clicking it opens the same quest screen as an entity giver and uses the same marker rendering. For the Java side, see [Mod Author API](Mod-Author-API).
+
+A placed quest block gets its quest pool in one of two ways:
+
+1. **Per instance, with the `quest_api:quest_pool` item component.** Set it on the block's item before it's placed, for example `/give @s mymod:notice_board[quest_api:quest_pool="mymod:notice_board_quests"]`. You can also set it on the `ItemStack` in code. This always wins.
+2. **Per block type, with `data/<namespace>/block_quest_assignment/<name>.json`.** This works like [Entity Assignments](Entity-Assignments), but simpler. A block giver is always assigned and never skipped by a chance roll. There is no chunk restriction or villager matcher, because a block sits in one fixed spot.
+
+```json
+{
+  "block_id": "mymod:notice_board",
+  "quest_pool": ["mymod:notice_board_quests"]
+}
+```
+
+| Field | Required | Notes |
+|---|---|---|
+| `block_id` | **yes** | The block's registry ID |
+| `quest_pool` | **yes** | A tag reference, or a list of them. One is picked at random per placed instance |
+| `accept_quest_sound_override` | no | Sound ID on accept, for every instance of this block |
+| `finish_quest_sound_override` | no | Sound ID on claim, for every instance of this block |
+| `quest_marker_texture_override` | no | Marker texture for every instance of this block |
+
+If several assignments target the same `block_id`, one is picked at random for each placed instance. The assignment happens once, when the block is placed. Breaking and placing the block again rolls it again.
+
+## Known limitations
+
+- The floating delivery icon isn't shown for block givers yet.
+- The exclamation mark marker only shows after a player has opened that block's quest screen once in the current session. Proximity sync like entities get is not implemented yet.

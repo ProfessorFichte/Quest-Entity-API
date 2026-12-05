@@ -1,7 +1,7 @@
 <!-- IMAGE: .media/images/quest_api_banner.png | Quest API banner -->
 
 <div align="center" style="text-align:center">
-<h1>🗺️ Give any entity a quest, no code needed</h1>
+<h1> Create quests for entities or blocks!</h1>
 <!-- TODO: CurseForge badge, Quest API slug unknown -->
 <!-- TODO: Modrinth badge, Quest API slug unknown -->
 <a href="https://discord.com/invite/AShKd5XrTu"><img src="https://img.shields.io/discord/1209063880790376468?style=for-the-badge&amp;logo=discord&amp;label=discord&amp;labelColor=black&amp;color=grey" alt="Discord"></a> <a href="https://ko-fi.com/fichteee"><img src="https://img.shields.io/badge/donations-black?style=for-the-badge&amp;logo=kofi&amp;labelColor=black&amp;color=grey" alt="Ko-fi"></a> <a href="https://github.com/ProfessorFichte/Quest-Entity-API"><img src="https://img.shields.io/badge/github-black?style=for-the-badge&amp;logo=github&amp;labelColor=black&amp;color=grey" alt="GitHub"></a>
@@ -9,17 +9,15 @@
 
 ---
 
-Quest API is a data-driven quest system for Minecraft. Give any entity, a villager, a custom mob or anything else, one or more quests with tasks, requirements and rewards. All of it is defined in JSON. A small Java API is there for mod authors who want to hook their own entities in directly.
+A villager, a custom mob or anything else can give one or more quests with tasks, requirements and rewards.
+Everything is defined in JSON. If you're a mod author and want to hook your own entities or blocks in directly, there's a small Java API for that.
 
 ---
 
 ## 📂 Installation
 
-Drop the jar in your `mods` folder or use a launcher like the CurseForge app.
 
 **IMPORTANT:** On its own this mod does nothing. Quests only show up once a content mod or datapack that adds quests is installed.
-
-Works on Minecraft 1.21.1 with Fabric (Fabric Loader 0.18.4 or newer) or NeoForge (21.1 or newer), and needs Java 21.
 
 ### 🚨 Required Mods
 
@@ -28,6 +26,7 @@ Works on Minecraft 1.21.1 with Fabric (Fabric Loader 0.18.4 or newer) or NeoForg
 <tbody>
 <tr><td><b>Fabric API</b> (Fabric only)</td><td><a href="https://www.curseforge.com/minecraft/mc-mods/fabric-api"><img src="https://img.shields.io/badge/-CurseForge-F16436?style=flat-square&logo=curseforge&logoColor=white" alt="CurseForge"></a> <a href="https://modrinth.com/mod/fabric-api"><img src="https://img.shields.io/badge/-Modrinth-00AF5C?style=flat-square&logo=modrinth&logoColor=white" alt="Modrinth"></a></td></tr>
 <tr><td><b>Cloth Config</b></td><td><!-- TODO: CurseForge link, Cloth Config slug unknown --><a href="https://modrinth.com/mod/cloth-config"><img src="https://img.shields.io/badge/-Modrinth-00AF5C?style=flat-square&logo=modrinth&logoColor=white" alt="Modrinth"></a></td></tr>
+<tr><td><b>More RPG Library</b> (2.9.0 or newer)</td><td><a href="https://www.curseforge.com/minecraft/mc-mods/more-rpg-library"><img src="https://img.shields.io/badge/-CurseForge-F16436?style=flat-square&logo=curseforge&logoColor=white" alt="CurseForge"></a> <a href="https://modrinth.com/mod/more-rpg-library"><img src="https://img.shields.io/badge/-Modrinth-00AF5C?style=flat-square&logo=modrinth&logoColor=white" alt="Modrinth"></a></td></tr>
 </tbody></table>
 
 ### 👍 Highly Recommended / Compatibility Mods
@@ -55,23 +54,23 @@ For more details on what each integration adds, see the [Compatibility](https://
 
 ## 🕹️ Features
 
-Quest API is built around quests that live in data files. Modpack makers and datapack makers can make quests without writing Java. Mod authors can go deeper with the Java API.
+Quests live in data files, so modpack and datapack makers can add them without writing any Java. Mod authors can go deeper with the Java API.
 
 <!-- IMAGE: .media/images/features_quest_givers.png | Quest givers with the quest marker above them -->
 
 **Quest givers**
-Any entity can give quests. Villagers can get quests from a datapack, and mod authors can hook in their own mobs or blocks. Each player has their own progress, and a giver only offers one quest per tier. See [Quest Givers](https://github.com/ProfessorFichte/Quest-Entity-API/wiki/Quest-Givers).
+Any entity can give quests. Villagers can get theirs from a datapack, and mod authors can hook in their own mobs or blocks. Every player has their own progress, and a giver offers only one quest per tier. See [Quest Givers](https://github.com/ProfessorFichte/Quest-Entity-API/wiki/Quest-Givers).
 
 **Tasks and requirements**
-Tasks cover a lot of ground: killing mobs, bringing or delivering items, mining, crafting, fishing, visiting biomes and finding structures. Requirements check things like advancements, experience level or items before a quest can be accepted. See [Tasks](https://github.com/ProfessorFichte/Quest-Entity-API/wiki/Tasks) and [Requirements](https://github.com/ProfessorFichte/Quest-Entity-API/wiki/Requirements).
+Tasks can be killing mobs, bringing or delivering items, mining, crafting, fishing, visiting biomes or finding structures. Requirements check things like advancements, experience level or items before a quest can be accepted. See [Tasks](https://github.com/ProfessorFichte/Quest-Entity-API/wiki/Tasks) and [Requirements](https://github.com/ProfessorFichte/Quest-Entity-API/wiki/Requirements).
 
 **Rewards**
-Give experience, items, status effects, loot tables, teleports or run commands. Reward choice pools let the player pick one of several rewards, and target-item rewards can enchant or repair an item the player already owns. See [Rewards](https://github.com/ProfessorFichte/Quest-Entity-API/wiki/Rewards).
+Rewards can be experience, items, status effects, loot tables, teleports or commands. Reward choice pools let the player pick one of several rewards. Target-item rewards can enchant or repair an item the player already owns. See [Rewards](https://github.com/ProfessorFichte/Quest-Entity-API/wiki/Rewards).
 
 <!-- IMAGE: .media/images/features_journal.png | Quest Journal -->
 
 **Quest Journal**
-Press J to open an overview of every quest you have in progress or have completed. Favorite a quest, check where its giver is, or teleport back to a giver once its tasks are done. See [GUI and Quest Journal](https://github.com/ProfessorFichte/Quest-Entity-API/wiki/GUI-and-Quest-Journal).
+Press J, or open it from the RPG Hub of More RPG Library, to see every quest you have in progress or have completed. You can favorite a quest, check where its giver is, or teleport back to the giver once the tasks are done. See [GUI and Quest Journal](https://github.com/ProfessorFichte/Quest-Entity-API/wiki/GUI-and-Quest-Journal).
 
 **Quest paths and quest lines**
 Branch a quest pool into paths that players pick, or offer a visible story menu with several quest lines. See [Quest Paths and Quest Lines](https://github.com/ProfessorFichte/Quest-Entity-API/wiki/Quest-Paths-and-Lines).
@@ -112,8 +111,7 @@ Settings can be changed in-game with Cloth Config, and Mod Menu opens the client
 <table>
 <thead><tr><th>Who</th><th>Contribution</th></tr></thead>
 <tbody>
-<tr><td>Fichte</td><td>Created Quest API</td></tr>
-<tr><td>Daedelus</td><td>Created the Spell Engine API, which the Spell Engine integration is built on</td></tr>
+<tr><td>Daedelus</td><td>Created the Spell Engine API</td></tr>
 </tbody></table>
 
 </details>
@@ -138,5 +136,5 @@ Settings can be changed in-game with Cloth Config, and Mod Menu opens the client
 ---
 
 <div align="center" style="text-align:center">
-<p>Questions, bugs or ideas? Join the <a href="https://discord.com/invite/AShKd5XrTu">Discord</a> or open an issue on <a href="https://github.com/ProfessorFichte/Quest-Entity-API/issues">GitHub Issues</a>.</p>
+<p>Found a bug or have an idea? Let me know on the <a href="https://discord.com/invite/AShKd5XrTu">Discord</a> or open an issue on <a href="https://github.com/ProfessorFichte/Quest-Entity-API/issues">GitHub Issues</a>.</p>
 </div>
