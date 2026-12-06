@@ -21,6 +21,10 @@ A placed quest block gets its quest pool in one of two ways:
 | `accept_quest_sound_override` | no | Sound ID on accept, for every instance of this block |
 | `finish_quest_sound_override` | no | Sound ID on claim, for every instance of this block |
 | `quest_marker_texture_override` | no | Marker texture for every instance of this block |
+| `tier_gating` | no (`order`) | How higher tiers unlock: `order`, `free` or `full_tier`. See [Pool behavior](Entity-Assignments#pool-behavior) |
+| `selection` | no (`one_per_tier`) | What the giver offers: `one_per_tier`, `all`, `random_n` or `rotating` |
+| `count` | for `random_n`/`rotating` | How many quests are offered, 1 to 64 |
+| `refresh_days` | no (`1`) | `rotating` only. In-game days until a new set is rolled |
 
 If several assignments target the same `block_id`, one is picked at random for each placed instance. The assignment happens once, when the block is placed. Breaking and placing the block again rolls it again.
 

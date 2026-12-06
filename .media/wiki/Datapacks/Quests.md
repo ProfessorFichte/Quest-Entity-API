@@ -20,7 +20,7 @@ A quest is a JSON file under `data/<namespace>/quest/<path>.json`. One file defi
 | `id` | no | Defaults to the file's own location |
 | `tier` | **yes** | 1 or higher, no cap |
 | `quest_name` / `quest_description` | no | A text component. `{entity_name}` is supported. Falls back to `quest.<namespace>.<path>.name` and `.desc` |
-| `follow_quest_order` | no (`true`) | If true, one quest from every lower tier in the pool must be done first. See [Tags and Pools](Tags-and-Pools) |
+| `follow_quest_order` | no | `true` keeps the tier lock, `false` removes it. Left out, the giver's `tier_gating` decides. See [Tags and Pools](Tags-and-Pools) |
 | `type` | no (`"all"`) | How this quest's own tasks are judged complete: `"all"`, `"order"` or `"decision"`. See [Task Completion Modes](Task-Completion-Modes) |
 | `decision_count` | no (`1`) | Only used with `type: "decision"`. How many tasks must be completed |
 | `task_choice_groups` | no (`[]`) | Explicit alternative to `type: "decision"`. See [Task Completion Modes](Task-Completion-Modes) |
@@ -39,7 +39,7 @@ A quest is a JSON file under `data/<namespace>/quest/<path>.json`. One file defi
 | `overworld_finished_text_override` | no | Translation key for the overworld text once the quest is ready to claim. Highest priority |
 | `quest_marker_texture_override` | no | Overrides the marker texture for one or more states. Highest priority, see [Text, Icons and Overworld](Text-Icons-and-Overworld#marker-texture-overrides) |
 
-`follow_quest_order` decides whether you have to finish the tiered quests of a pool in order before the higher tiers unlock.
+`follow_quest_order` decides whether you have to finish the tiered quests of a pool in order before the higher tiers unlock. If you leave it out, the giver's assignment decides, and without one the tiers are in order.
 
 ## Optional elements
 

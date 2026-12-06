@@ -10,8 +10,8 @@ Quests are grouped into pools with standard vanilla tags. A tag is a list of que
 
 - A pool can have any number of tiers. There is no cap.
 - The tag resolves to every quest it references, grouped by each quest's `tier`.
-- A giver offers only one quest per tier. It is picked once, weighted-random, and seeded by that entity's UUID. The pick stays the same for that entity.
+- By default a giver offers only one quest per tier. It is picked once, weighted-random, and seeded by that entity's UUID. The pick stays the same for that entity. An assignment can change this with `selection`, see [Entity Assignments](Entity-Assignments#pool-behavior).
 
 ## Order of tiers
 
-By default, you must finish the tiers of a pool in order to unlock the next tier. This is `follow_quest_order: true` on each quest. Set `follow_quest_order` to `false` to let players resolve the tiers in any order.
+By default, you must finish the tiers of a pool in order to unlock the next tier. The assignment's `tier_gating` can turn this off (`free`) or make it stricter (`full_tier`). A quest's own `follow_quest_order` beats that: `false` lets players take it in any order, `true` keeps it locked.
