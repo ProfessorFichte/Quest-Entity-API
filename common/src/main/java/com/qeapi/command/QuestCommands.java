@@ -125,6 +125,7 @@ public class QuestCommands {
             }
 
             setEntityQuestComponent(entity, EntityQuestComponent.create(tagId));
+            QuestEntityAccess.forceResyncNearbyPlayers(entity);
 
             context.getSource().sendSuccess(() ->
                 Component.literal("Spawned " + entityTypeId + " (id " + entity.getId() + ") with quest tag '" + tagId + "'"),
@@ -157,8 +158,9 @@ public class QuestCommands {
             setEntityQuestComponent(entity, updated);
 
             PlayerQuestData playerData = QuestEntityAccess.getPlayerData(player);
-            playerData.clearEntityProgress(entity.getUUID());
+            com.qeapi.event.QuestEventHandler.endQuest(player, playerData, entity.getUUID());
             QuestEntityAccess.setPlayerData(player, playerData);
+            QuestEntityAccess.forceResyncNearbyPlayers(entity);
 
             context.getSource().sendSuccess(() ->
                 Component.literal("Reset quest progress for " + player.getName().getString() + " on entity " + entity.getId()),
@@ -179,6 +181,7 @@ public class QuestCommands {
     private static int resetAllPlayerData(CommandContext<CommandSourceStack> context, ServerPlayer player) {
         try {
             QuestEntityAccess.setPlayerData(player, new PlayerQuestData());
+            com.qeapi.event.QuestServerEvents.forgetSyncedFor(player.getUUID());
 
             context.getSource().sendSuccess(() ->
                 Component.literal("Cleared all quest data for " + player.getName().getString()),
@@ -220,7 +223,7 @@ public class QuestCommands {
             com.qeapi.event.QuestEventHandler.grantVillagerTradeXp(entity, quest.tier());
 
             PlayerQuestData playerData = QuestEntityAccess.getPlayerData(player);
-            playerData.clearEntityProgress(entity.getUUID());
+            com.qeapi.event.QuestEventHandler.endQuest(player, playerData, entity.getUUID());
             QuestEntityAccess.setPlayerData(player, playerData);
 
             // re-fetch rather than reusing the pre-grant component, since an EntityAwareReward may have already written its own update during grantRewards above
@@ -269,6 +272,7 @@ public class QuestCommands {
 
             EntityQuestComponent component = EntityQuestComponent.create(tagId);
             setEntityQuestComponent(entity, component);
+            QuestEntityAccess.forceResyncNearbyPlayers(entity);
 
             context.getSource().sendSuccess(() ->
                 Component.literal("Gave quest tag '" + tagId + "' to entity " + entity.getName().getString()),
@@ -320,7 +324,7 @@ public class QuestCommands {
         }
     }
 
-    // Called from platform-specific code; on Fabric this goes through FabricNetworking.sendOpenQuestMenu.
+    // Called from platform-specific code; both loaders go through QuestServerNetworking.sendOpenQuestMenu.
     public static void openQuestGui(ServerPlayer player, int entityId,
                                      EntityQuestComponent component, List<Quest> quests) {
         QuestGuiOpener.open(player, entityId, component, quests);

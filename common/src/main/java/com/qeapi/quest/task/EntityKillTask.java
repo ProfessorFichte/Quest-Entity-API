@@ -85,7 +85,7 @@ public record EntityKillTask(
             EntityMatchPredicate entityPredicate,
             VillagerFilterData villagerFilter
     ) {
-        public static final ResourceLocation DEFAULT_ATTRIBUTE_ID = ResourceLocation.withDefaultNamespace("max_health");
+        public static final ResourceLocation DEFAULT_ATTRIBUTE_ID = ResourceLocation.withDefaultNamespace("generic.max_health");
 
         public static final Filters EMPTY = new Filters(List.of(), Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.empty(), List.of(), List.of(), List.of(),
@@ -336,6 +336,22 @@ public record EntityKillTask(
     }
 
     // player is the credited killer - the direct attacker, or a nearby player being checked for teammate/environmental crediting
+    private static final java.util.Set<ResourceLocation> WARNED_ATTRIBUTES = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** Resolves an attribute id; accepts 1.21.2+ style ids without the "generic." prefix as fallback. */
+    private static Holder<Attribute> resolveAttribute(ResourceLocation id) {
+        Holder<Attribute> attribute = BuiltInRegistries.ATTRIBUTE.getHolder(id).orElse(null);
+        if (attribute == null && !id.getPath().contains(".")) {
+            attribute = BuiltInRegistries.ATTRIBUTE
+                    .getHolder(ResourceLocation.fromNamespaceAndPath(id.getNamespace(), "generic." + id.getPath()))
+                    .orElse(null);
+        }
+        if (attribute == null && WARNED_ATTRIBUTES.add(id)) {
+            QuestAPI.LOGGER.warn("Unknown attribute '{}' in kill task filter; the task can never match", id);
+        }
+        return attribute;
+    }
+
     public boolean matches(LivingEntity killed, DamageSource source, Level level, ServerPlayer player) {
         ResourceLocation killedId = BuiltInRegistries.ENTITY_TYPE.getKey(killed.getType());
 
@@ -463,7 +479,7 @@ public record EntityKillTask(
         }
 
         if (filters.minAttributeValue().isPresent() || filters.maxAttributeValue().isPresent()) {
-            Holder<Attribute> attribute = BuiltInRegistries.ATTRIBUTE.getHolder(filters.requiredAttributeId()).orElse(null);
+            Holder<Attribute> attribute = resolveAttribute(filters.requiredAttributeId());
             if (attribute == null || !killed.getAttributes().hasAttribute(attribute)) {
                 QuestAPI.LOGGER.debug("Killed entity has no attribute: {}", filters.requiredAttributeId());
                 return false;
