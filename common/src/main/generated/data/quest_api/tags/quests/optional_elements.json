@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "quest_api:optional_elements/missing_mod",
+    "quest_api:optional_elements/random_books",
+    "quest_api:optional_elements/any_wool"
+  ]
+}

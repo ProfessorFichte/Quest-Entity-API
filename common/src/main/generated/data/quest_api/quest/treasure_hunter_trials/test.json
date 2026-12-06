@@ -49,7 +49,7 @@
         "name": {
           "translate": "quest_item.quest_api.1002"
         },
-        "texture": "quest_api:item/piglin_trophy"
+        "texture": "minecraft:item/gold_ingot"
       },
       "task": "quest_api:conditional_drop"
     },
@@ -59,14 +59,14 @@
         "name": {
           "translate": "quest_item.quest_api.1002"
         },
-        "texture": "quest_api:item/piglin_trophy"
+        "texture": "minecraft:item/gold_ingot"
       },
       "task": "quest_api:bring_item"
     },
     {
       "chest_loot_filters": {
         "chest_in_structures": [
-          "minecraft:nether_fortress"
+          "minecraft:fortress"
         ],
         "drop_chance": 0.2
       },
@@ -75,7 +75,7 @@
         "name": {
           "translate": "quest_item.quest_api.1003"
         },
-        "texture": "quest_api:item/fortress_relic"
+        "texture": "minecraft:item/blaze_rod"
       },
       "task": "quest_api:conditional_drop"
     },
@@ -85,7 +85,7 @@
         "name": {
           "translate": "quest_item.quest_api.1003"
         },
-        "texture": "quest_api:item/fortress_relic"
+        "texture": "minecraft:item/blaze_rod"
       },
       "task": "quest_api:bring_item"
     },
@@ -101,7 +101,7 @@
         "name": {
           "translate": "quest_item.quest_api.1004"
         },
-        "texture": "quest_api:item/miners_locket"
+        "texture": "minecraft:item/amethyst_shard"
       },
       "task": "quest_api:conditional_drop"
     },
@@ -111,7 +111,7 @@
         "name": {
           "translate": "quest_item.quest_api.1004"
         },
-        "texture": "quest_api:item/miners_locket"
+        "texture": "minecraft:item/amethyst_shard"
       },
       "task": "quest_api:bring_item"
     },
@@ -119,7 +119,7 @@
       "chest_loot_filters": {
         "drop_chance": 0.2,
         "loot_table_ids": [
-          "minecraft:gameplay/fishing/treasure"
+          "minecraft:gameplay/fishing"
         ]
       },
       "quest_item": {
@@ -127,7 +127,7 @@
         "name": {
           "translate": "quest_item.quest_api.1005"
         },
-        "texture": "quest_api:item/anglers_charm"
+        "texture": "minecraft:item/prismarine_shard"
       },
       "task": "quest_api:conditional_drop"
     },
@@ -137,7 +137,7 @@
         "name": {
           "translate": "quest_item.quest_api.1005"
         },
-        "texture": "quest_api:item/anglers_charm"
+        "texture": "minecraft:item/prismarine_shard"
       },
       "task": "quest_api:bring_item"
     },
@@ -153,7 +153,7 @@
         "name": {
           "translate": "quest_item.quest_api.1006"
         },
-        "texture": "quest_api:item/farmers_bounty"
+        "texture": "minecraft:item/wheat"
       },
       "task": "quest_api:conditional_drop"
     },
@@ -163,7 +163,7 @@
         "name": {
           "translate": "quest_item.quest_api.1006"
         },
-        "texture": "quest_api:item/farmers_bounty"
+        "texture": "minecraft:item/wheat"
       },
       "task": "quest_api:bring_item"
     }

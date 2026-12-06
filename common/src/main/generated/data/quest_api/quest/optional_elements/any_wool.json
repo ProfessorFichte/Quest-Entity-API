@@ -1,0 +1,28 @@
+{
+  "id": "quest_api:optional_elements/any_wool",
+  "rewards": [
+    {
+      "max_distance_range": 6000,
+      "reward": "quest_api:map_to_structure",
+      "structure_ids": [
+        "minecraft:trail_ruins",
+        "minecraft:shipwreck",
+        "minecraft:ruined_portal",
+        "minecraft:igloo"
+      ]
+    },
+    {
+      "max_distance_range": 6000,
+      "reward": "quest_api:map_to_structure",
+      "structure_tag": "minecraft:on_trial_chambers_maps"
+    }
+  ],
+  "tasks": [
+    {
+      "amount": 8,
+      "item_tag": "minecraft:wool",
+      "task": "quest_api:bring_item"
+    }
+  ],
+  "tier": 3
+}

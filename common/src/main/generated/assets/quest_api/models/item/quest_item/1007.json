@@ -1,6 +1,6 @@
 {
   "parent": "minecraft:item/generated",
   "textures": {
-    "layer0": "quest_api:item/guard_helm"
+    "layer0": "minecraft:item/iron_helmet"
   }
 }

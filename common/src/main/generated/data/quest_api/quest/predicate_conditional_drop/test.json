@@ -23,7 +23,7 @@
         "name": {
           "translate": "quest_item.quest_api.1007"
         },
-        "texture": "quest_api:item/guard_helm"
+        "texture": "minecraft:item/iron_helmet"
       },
       "task": "quest_api:conditional_drop"
     },
@@ -33,7 +33,7 @@
         "name": {
           "translate": "quest_item.quest_api.1007"
         },
-        "texture": "quest_api:item/guard_helm"
+        "texture": "minecraft:item/iron_helmet"
       },
       "task": "quest_api:bring_item"
     }
