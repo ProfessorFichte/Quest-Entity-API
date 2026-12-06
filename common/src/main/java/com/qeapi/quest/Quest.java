@@ -265,15 +265,19 @@ public record Quest(
                     .findFirst()
                     .map(TaskChoiceGroup::requiredCount)
                     .orElse(1);
-            effective.add(new ResolvedChoiceGroup(entry.getValue(), requiredCount));
+            // a member skipped for a missing mod leaves the group, so the count can't outgrow it
+            effective.add(new ResolvedChoiceGroup(entry.getValue(), Math.min(requiredCount, entry.getValue().size())));
         }
 
         if (taskMode == TaskMode.DECISION) {
             List<Integer> allIndices = new ArrayList<>();
             for (int i = 0; i < tasks.size(); i++) {
-                allIndices.add(i);
+                // a skipped placeholder must not fill a pick for free
+                if (!(tasks.get(i) instanceof com.qeapi.quest.task.SkippedTask)) allIndices.add(i);
             }
-            effective.add(new ResolvedChoiceGroup(allIndices, decisionCount));
+            if (!allIndices.isEmpty()) {
+                effective.add(new ResolvedChoiceGroup(allIndices, Math.min(decisionCount, allIndices.size())));
+            }
         }
         return effective;
     }
@@ -562,7 +566,7 @@ public record Quest(
 
         // Marks this quest as one step of a named quest line - only offered while that line is the
         // player's active line for this giver (see the questLine filter in
-        // FabricNetworking/NeoForgeNetworking.getAvailableQuestsForPlayer).
+        // QuestServerNetworking.getAvailableQuestsForPlayer).
         public Builder questLine(String lineId) {
             this.questLine = Optional.of(lineId);
             return this;

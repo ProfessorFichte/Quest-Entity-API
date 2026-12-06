@@ -63,6 +63,13 @@ public class QuestLoader extends SimpleJsonResourceReloadListener {
             json.addProperty("id", fileId.toString());
         }
 
+        // a quest whose every task needs a missing mod is hidden like one with a quest-level required_mod
+        if (!QuestModGate.apply(fileId, json) && !json.has("required_mod")
+                && json.get("tasks") instanceof com.google.gson.JsonArray tasks && !tasks.isEmpty()
+                && tasks.get(0) instanceof JsonObject first && first.has("required_mod")) {
+            json.add("required_mod", first.get("required_mod"));
+        }
+
         Quest.CODEC.parse(JsonOps.INSTANCE, json)
                 .resultOrPartial(error -> QuestAPI.LOGGER.error("Failed to parse quest {}: {}", fileId, error))
                 .ifPresent(quest -> {

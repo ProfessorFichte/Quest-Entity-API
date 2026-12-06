@@ -149,7 +149,7 @@ public final class ConditionalDropLootSupport {
 
                 int current = progress.getTaskProgress(i);
                 // self-heal against a lost item - forgets credit the player no longer holds, so the cap can't permanently lock them out
-                int held = dropTask.countMatchingItems(player.getInventory().items);
+                int held = dropTask.countHeldOrNearby(player);
                 if (held < current) {
                     current = held;
                     progress.setTaskProgress(i, current);

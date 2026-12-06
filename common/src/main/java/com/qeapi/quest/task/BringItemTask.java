@@ -10,6 +10,8 @@ import com.qeapi.quest.QuestProgress;
 import com.qeapi.util.TextMutator;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.tags.TagKey;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
@@ -18,7 +20,8 @@ import net.minecraft.world.item.ItemStack;
 import java.util.Map;
 import java.util.Optional;
 
-// exactly one of itemId/questItem is set - itemId for any registered item, questItem for an inline quest-only item (see QuestItemDefinition)
+// exactly one of itemId/questItem/itemTag is set - itemId for any registered item, questItem for an inline quest-only item
+// (see QuestItemDefinition), itemTag for any item of a tag (e.g. any wool)
 public record BringItemTask(
         Optional<ResourceLocation> itemId,
         Optional<QuestItemDefinition> questItem,
@@ -27,7 +30,8 @@ public record BringItemTask(
         ItemMatchPredicate itemPredicate,
         Optional<Integer> taskOrder,
         Optional<String> choiceGroup,
-        Optional<ResourceLocation> textureOverrideId
+        Optional<ResourceLocation> textureOverrideId,
+        Optional<TagKey<Item>> itemTag
 ) implements QuestTask {
 
     public static final MapCodec<BringItemTask> CODEC = RecordCodecBuilder.mapCodec(instance ->
@@ -39,7 +43,8 @@ public record BringItemTask(
                     ItemMatchPredicate.CODEC.optionalFieldOf("item_predicate", ItemMatchPredicate.EMPTY).forGetter(BringItemTask::itemPredicate),
                     Codec.INT.optionalFieldOf("task_order").forGetter(BringItemTask::taskOrder),
                     Codec.STRING.optionalFieldOf("choice_group").forGetter(BringItemTask::choiceGroup),
-                    ResourceLocation.CODEC.optionalFieldOf("texture_override_id").forGetter(BringItemTask::textureOverrideId)
+                    ResourceLocation.CODEC.optionalFieldOf("texture_override_id").forGetter(BringItemTask::textureOverrideId),
+                    TagKey.codec(Registries.ITEM).optionalFieldOf("item_tag").forGetter(BringItemTask::itemTag)
             ).apply(instance, BringItemTask::new)
     );
 
@@ -64,12 +69,36 @@ public record BringItemTask(
             Item item = BuiltInRegistries.ITEM.get(itemId.get());
             return item != null ? item.getDescription().getString() : itemId.get().toString();
         }
+        if (itemTag.isPresent()) {
+            return tagDisplayName(itemTag.get());
+        }
         return questItem.map(def -> def.name().getString()).orElse("item");
+    }
+
+    // "minecraft:wool" -> "Wool", "c:dyes/red" -> "Red Dyes" style title case of the tag path
+    private static String tagDisplayName(TagKey<Item> tag) {
+        String[] parts = tag.location().getPath().split("/");
+        StringBuilder name = new StringBuilder();
+        for (int i = parts.length - 1; i >= 0; i--) {
+            for (String word : parts[i].split("_")) {
+                if (word.isEmpty()) continue;
+                if (!name.isEmpty()) name.append(' ');
+                name.append(Character.toUpperCase(word.charAt(0))).append(word.substring(1));
+            }
+        }
+        return name.toString();
     }
 
     public ItemStack getDisplayStack() {
         if (questItem.isPresent()) {
             return questItem.get().createStack(1);
+        }
+        if (itemTag.isPresent()) {
+            // cycles through the tag's items once a second
+            var members = BuiltInRegistries.ITEM.getTag(itemTag.get()).map(set -> set.stream().toList()).orElse(java.util.List.of());
+            if (members.isEmpty()) return ItemStack.EMPTY;
+            int index = (int) ((System.currentTimeMillis() / 1000L) % members.size());
+            return new ItemStack(members.get(index));
         }
         return itemId.map(id -> new ItemStack(BuiltInRegistries.ITEM.get(id))).orElse(ItemStack.EMPTY);
     }
@@ -96,9 +125,13 @@ public record BringItemTask(
             return questItem.get().matches(stack);
         }
 
-        ResourceLocation stackItemId = BuiltInRegistries.ITEM.getKey(stack.getItem());
-        if (!stackItemId.equals(itemId.orElse(null))) {
-            return false;
+        if (itemTag.isPresent()) {
+            if (!stack.is(itemTag.get())) return false;
+        } else {
+            ResourceLocation stackItemId = BuiltInRegistries.ITEM.getKey(stack.getItem());
+            if (!stackItemId.equals(itemId.orElse(null))) {
+                return false;
+            }
         }
 
         if (hasComponent.isPresent()) {
@@ -134,6 +167,12 @@ public record BringItemTask(
         private Optional<Integer> taskOrder = Optional.empty();
         private Optional<String> choiceGroup = Optional.empty();
         private Optional<ResourceLocation> textureOverrideId = Optional.empty();
+        private Optional<TagKey<Item>> itemTag = Optional.empty();
+
+        public Builder itemTag(TagKey<Item> tag) {
+            this.itemTag = Optional.of(tag);
+            return this;
+        }
 
         public Builder itemId(ResourceLocation id) {
             this.itemId = Optional.of(id);
@@ -184,10 +223,11 @@ public record BringItemTask(
         }
 
         public BringItemTask build() {
-            if (itemId.isEmpty() == questItem.isEmpty()) {
-                throw new IllegalStateException("BringItemTask requires exactly one of itemId or questItem");
+            int sources = (itemId.isPresent() ? 1 : 0) + (questItem.isPresent() ? 1 : 0) + (itemTag.isPresent() ? 1 : 0);
+            if (sources != 1) {
+                throw new IllegalStateException("BringItemTask requires exactly one of itemId, questItem or itemTag");
             }
-            return new BringItemTask(itemId, questItem, amount, hasComponent, itemPredicate, taskOrder, choiceGroup, textureOverrideId);
+            return new BringItemTask(itemId, questItem, amount, hasComponent, itemPredicate, taskOrder, choiceGroup, textureOverrideId, itemTag);
         }
     }
 }

@@ -18,10 +18,12 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -250,6 +252,19 @@ public record ConditionalDropTask(
         }
         return count;
     }
+
+    // inventory plus matching items still lying near the player: a drop that wasn't picked up yet
+    // must not be "self-healed" away, or the next roll re-grants it and progress falls behind the items
+    public int countHeldOrNearby(ServerPlayer player) {
+        int count = countMatchingItems(player.getInventory().items);
+        for (ItemEntity itemEntity : player.level().getEntitiesOfClass(ItemEntity.class,
+                player.getBoundingBox().inflate(NEARBY_DROP_RADIUS), entity -> matches(entity.getItem()))) {
+            count += itemEntity.getItem().getCount();
+        }
+        return count;
+    }
+
+    private static final double NEARBY_DROP_RADIUS = 16.0;
 
     public static Builder builder() {
         return new Builder();

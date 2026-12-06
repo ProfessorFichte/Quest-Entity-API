@@ -14,11 +14,16 @@ import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
 
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 // shared biome/structure location-matching helpers, used by both EntityKillTask and ConditionalDropTask's mob-drop targeting
 public final class LocationMatchUtil {
 
     private LocationMatchUtil() {}
+
+    // runs on every loot roll for chest_in_structures tasks, so an unknown id is reported once, not per roll
+    private static final Set<ResourceLocation> WARNED_UNKNOWN_STRUCTURES = ConcurrentHashMap.newKeySet();
 
     public static boolean isInBiome(ServerLevel level, BlockPos pos, ResourceLocation biomeId) {
         Holder<Biome> biomeHolder = level.getBiome(pos);
@@ -41,7 +46,9 @@ public final class LocationMatchUtil {
 
         Structure targetStructure = structureRegistry.get(structureId);
         if (targetStructure == null) {
-            QuestAPI.LOGGER.warn("Structure {} not found in registry", structureId);
+            if (WARNED_UNKNOWN_STRUCTURES.add(structureId)) {
+                QuestAPI.LOGGER.warn("Structure {} not found in registry", structureId);
+            }
             return false;
         }
 

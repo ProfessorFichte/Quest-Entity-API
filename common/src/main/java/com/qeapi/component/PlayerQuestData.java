@@ -59,6 +59,9 @@ public class PlayerQuestData {
     private final Map<ResourceLocation, CompletedQuestRecord> completedQuestHistory;
     private static final int MAX_COMPLETED_HISTORY = 2000;
 
+    // every quest id ever claimed; unlike completedQuestHistory it is never trimmed, so pool-completion checks stay valid
+    private final Set<ResourceLocation> claimedQuests;
+
     // the one Journal entry currently pinned to the top of the list - see setFavoriteQuest
     private Optional<FavoriteQuestRef> favoriteQuest;
 
@@ -220,7 +223,9 @@ public class PlayerQuestData {
                             .optionalFieldOf("completed_quest_history", Map.of())
                             .forGetter(d -> d.completedQuestHistory),
                     FavoriteQuestRef.CODEC.optionalFieldOf("favorite_quest")
-                            .forGetter(d -> d.favoriteQuest)
+                            .forGetter(d -> d.favoriteQuest),
+                    ResourceLocation.CODEC.listOf().optionalFieldOf("claimed_quests", List.of())
+                            .forGetter(d -> new ArrayList<>(d.claimedQuests))
             ).apply(instance, PlayerQuestData::new)
     );
 
@@ -233,6 +238,7 @@ public class PlayerQuestData {
         this.lineSelections = new HashMap<>();
         this.completedQuestHistory = new LinkedHashMap<>();
         this.favoriteQuest = Optional.empty();
+        this.claimedQuests = new HashSet<>();
     }
 
     public PlayerQuestData(Map<UUID, QuestProgress> entityProgress) {
@@ -244,6 +250,7 @@ public class PlayerQuestData {
         this.lineSelections = new HashMap<>();
         this.completedQuestHistory = new LinkedHashMap<>();
         this.favoriteQuest = Optional.empty();
+        this.claimedQuests = new HashSet<>();
     }
 
     public PlayerQuestData(Map<UUID, QuestProgress> entityProgress, List<String> mapsGranted) {
@@ -255,6 +262,7 @@ public class PlayerQuestData {
         this.lineSelections = new HashMap<>();
         this.completedQuestHistory = new LinkedHashMap<>();
         this.favoriteQuest = Optional.empty();
+        this.claimedQuests = new HashSet<>();
     }
 
     public PlayerQuestData(Map<UUID, QuestProgress> entityProgress, List<String> mapsGranted,
@@ -267,6 +275,7 @@ public class PlayerQuestData {
         this.lineSelections = new HashMap<>();
         this.completedQuestHistory = new LinkedHashMap<>();
         this.favoriteQuest = Optional.empty();
+        this.claimedQuests = new HashSet<>();
     }
 
     public PlayerQuestData(Map<UUID, QuestProgress> entityProgress, List<String> mapsGranted,
@@ -279,6 +288,7 @@ public class PlayerQuestData {
         this.lineSelections = new HashMap<>();
         this.completedQuestHistory = new LinkedHashMap<>();
         this.favoriteQuest = Optional.empty();
+        this.claimedQuests = new HashSet<>();
     }
 
     public PlayerQuestData(Map<UUID, QuestProgress> entityProgress, List<String> mapsGranted,
@@ -292,6 +302,7 @@ public class PlayerQuestData {
         this.lineSelections = new HashMap<>();
         this.completedQuestHistory = new LinkedHashMap<>();
         this.favoriteQuest = Optional.empty();
+        this.claimedQuests = new HashSet<>();
     }
 
     public PlayerQuestData(Map<UUID, QuestProgress> entityProgress, List<String> mapsGranted,
@@ -306,6 +317,7 @@ public class PlayerQuestData {
         this.lineSelections = new HashMap<>(lineSelections);
         this.completedQuestHistory = new LinkedHashMap<>();
         this.favoriteQuest = Optional.empty();
+        this.claimedQuests = new HashSet<>();
     }
 
     public PlayerQuestData(Map<UUID, QuestProgress> entityProgress, List<String> mapsGranted,
@@ -323,6 +335,16 @@ public class PlayerQuestData {
                             Map<UUID, LineSelectionState> lineSelections,
                             Map<ResourceLocation, CompletedQuestRecord> completedQuestHistory,
                             Optional<FavoriteQuestRef> favoriteQuest) {
+        this(entityProgress, mapsGranted, entityLocations, deliveryTargets, visitedBiomes, lineSelections,
+                completedQuestHistory, favoriteQuest, List.of());
+    }
+
+    public PlayerQuestData(Map<UUID, QuestProgress> entityProgress, List<String> mapsGranted,
+                            Map<UUID, QuestGiverLocation> entityLocations, Map<UUID, DeliveryTargets> deliveryTargets,
+                            Map<UUID, Map<Integer, Set<ResourceLocation>>> visitedBiomes,
+                            Map<UUID, LineSelectionState> lineSelections,
+                            Map<ResourceLocation, CompletedQuestRecord> completedQuestHistory,
+                            Optional<FavoriteQuestRef> favoriteQuest, Collection<ResourceLocation> claimedQuests) {
         this.entityProgress = new HashMap<>(entityProgress);
         this.mapsGranted = new HashSet<>(mapsGranted);
         this.entityLocations = new HashMap<>(entityLocations);
@@ -331,6 +353,7 @@ public class PlayerQuestData {
         this.lineSelections = new HashMap<>(lineSelections);
         this.completedQuestHistory = new LinkedHashMap<>(completedQuestHistory);
         this.favoriteQuest = favoriteQuest;
+        this.claimedQuests = new HashSet<>(claimedQuests);
     }
 
     public void recordEntityLocation(UUID entityUuid, QuestGiverLocation location) {
@@ -379,6 +402,14 @@ public class PlayerQuestData {
         deliveryTargets.put(giverUuid, new DeliveryTargets(pending, targets.delivered()));
     }
 
+    public List<UUID> getDeliveredTargets(UUID giverUuid) {
+        return deliveryTargets.getOrDefault(giverUuid, DeliveryTargets.EMPTY).delivered();
+    }
+
+    public void clearDeliveryTargets(UUID giverUuid) {
+        deliveryTargets.remove(giverUuid);
+    }
+
     public List<UUID> giversWaitingOn(UUID targetUuid) {
         List<UUID> givers = new ArrayList<>();
         deliveryTargets.forEach((giverUuid, targets) -> {
@@ -415,6 +446,14 @@ public class PlayerQuestData {
         QuestProgress progress = new QuestProgress(questId);
         entityProgress.put(entityUuid, progress);
         return progress;
+    }
+
+    // drops per-giver data left behind by quests that ended in older versions; returns true if anything changed
+    public boolean pruneEndedQuests() {
+        boolean changed = entityLocations.keySet().retainAll(entityProgress.keySet());
+        changed |= deliveryTargets.keySet().retainAll(entityProgress.keySet());
+        changed |= visitedBiomes.keySet().retainAll(entityProgress.keySet());
+        return changed;
     }
 
     public void clearEntityProgress(UUID entityUuid) {
@@ -465,6 +504,7 @@ public class PlayerQuestData {
     // proper "least recently completed" order rather than "first ever completed".
     public void recordCompletedQuest(ResourceLocation questId, UUID giverUuid, QuestGiverLocation giverLocation,
                                       int tier, long completedAtMillis) {
+        claimedQuests.add(questId);
         completedQuestHistory.remove(questId);
         completedQuestHistory.put(questId, new CompletedQuestRecord(questId, giverUuid, giverLocation, tier, completedAtMillis));
         while (completedQuestHistory.size() > MAX_COMPLETED_HISTORY) {
@@ -472,6 +512,14 @@ public class PlayerQuestData {
             it.next();
             it.remove();
         }
+    }
+
+    public boolean hasClaimedQuest(ResourceLocation questId) {
+        return claimedQuests.contains(questId) || completedQuestHistory.containsKey(questId);
+    }
+
+    public Set<ResourceLocation> getClaimedQuests() {
+        return Collections.unmodifiableSet(claimedQuests);
     }
 
     public Collection<CompletedQuestRecord> getCompletedQuestHistory() {
@@ -508,7 +556,7 @@ public class PlayerQuestData {
 
         return new PlayerQuestData(newProgress, new ArrayList<>(mapsGranted), new HashMap<>(entityLocations),
                 new HashMap<>(deliveryTargets), newVisitedBiomes, newLineSelections,
-                new LinkedHashMap<>(completedQuestHistory), favoriteQuest);
+                new LinkedHashMap<>(completedQuestHistory), favoriteQuest, claimedQuests);
     }
 
     public boolean isEmpty() {
