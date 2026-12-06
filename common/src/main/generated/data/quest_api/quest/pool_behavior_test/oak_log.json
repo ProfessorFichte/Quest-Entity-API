@@ -1,0 +1,18 @@
+{
+  "id": "quest_api:pool_behavior_test/oak_log",
+  "repeat_after_days": 2,
+  "rewards": [
+    {
+      "amount": 40,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "amount": 4,
+      "item_id": "minecraft:oak_log",
+      "task": "quest_api:bring_item"
+    }
+  ],
+  "tier": 2
+}

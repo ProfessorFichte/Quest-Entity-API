@@ -32,5 +32,12 @@ public class ExampleAssignmentProvider extends AssignmentProvider {
                         java.util.Optional.of(QuestAPI.id("textures/gui/marker/quest_entity_enraged.png")),
                         java.util.Optional.empty(), java.util.Optional.empty(), java.util.Optional.empty()))
                 .add();
+
+        // tier_gating free + rotating: 3 quests out of pool_behavior_test, new set every 2 days
+        assign("trader_pool_behavior_test", "minecraft:wandering_trader")
+                .questPool("quest_api:pool_behavior_test")
+                .tierGating(com.qeapi.quest.PoolBehavior.TierGating.FREE)
+                .rotating(3, 2)
+                .add();
     }
 }

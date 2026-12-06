@@ -1,0 +1,18 @@
+{
+  "follow_quest_order": true,
+  "id": "quest_api:pool_behavior_test/iron",
+  "rewards": [
+    {
+      "amount": 80,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "amount": 4,
+      "item_id": "minecraft:iron_ingot",
+      "task": "quest_api:bring_item"
+    }
+  ],
+  "tier": 3
+}

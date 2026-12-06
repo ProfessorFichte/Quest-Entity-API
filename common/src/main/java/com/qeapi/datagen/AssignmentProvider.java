@@ -3,9 +3,11 @@ package com.qeapi.datagen;
 import com.google.gson.JsonElement;
 import com.mojang.serialization.JsonOps;
 import com.qeapi.QuestAPI;
+import com.qeapi.data.BlockQuestAssignment;
 import com.qeapi.data.EntityQuestAssignment;
 import com.qeapi.data.EntityQuestAssignment.VillagerMatcher;
 import com.qeapi.data.MarkerTextureOverrides;
+import com.qeapi.quest.PoolBehavior;
 import net.minecraft.data.CachedOutput;
 import net.minecraft.data.DataProvider;
 import net.minecraft.data.PackOutput;
@@ -25,6 +27,7 @@ public abstract class AssignmentProvider implements DataProvider {
     protected final PackOutput output;
     protected final String modId;
     private final Map<String, EntityQuestAssignment> assignments = new LinkedHashMap<>();
+    private final Map<String, BlockQuestAssignment> blockAssignments = new LinkedHashMap<>();
 
     protected AssignmentProvider(PackOutput output, String modId) {
         this.output = output;
@@ -36,6 +39,7 @@ public abstract class AssignmentProvider implements DataProvider {
     @Override
     public CompletableFuture<?> run(CachedOutput cache) {
         assignments.clear();
+        blockAssignments.clear();
         addAssignments();
 
         List<CompletableFuture<?>> futures = new ArrayList<>();
@@ -46,6 +50,19 @@ public abstract class AssignmentProvider implements DataProvider {
 
             JsonElement json = EntityQuestAssignment.CODEC.encodeStart(JsonOps.INSTANCE, entry.getValue())
                     .resultOrPartial(error -> QuestAPI.LOGGER.error("Failed to encode assignment {}: {}", entry.getKey(), error))
+                    .orElse(null);
+
+            if (json != null) {
+                futures.add(DataProvider.saveStable(cache, json, path));
+            }
+        }
+        for (Map.Entry<String, BlockQuestAssignment> entry : blockAssignments.entrySet()) {
+            Path path = output.getOutputFolder()
+                    .resolve("data").resolve(modId).resolve("block_quest_assignment")
+                    .resolve(entry.getKey() + ".json");
+
+            JsonElement json = BlockQuestAssignment.CODEC.encodeStart(JsonOps.INSTANCE, entry.getValue())
+                    .resultOrPartial(error -> QuestAPI.LOGGER.error("Failed to encode block assignment {}: {}", entry.getKey(), error))
                     .orElse(null);
 
             if (json != null) {
@@ -64,6 +81,10 @@ public abstract class AssignmentProvider implements DataProvider {
         return new AssignmentBuilder(fileName, ResourceLocation.parse(entityId));
     }
 
+    protected BlockAssignmentBuilder assignBlock(String fileName, String blockId) {
+        return new BlockAssignmentBuilder(fileName, ResourceLocation.parse(blockId));
+    }
+
     public class AssignmentBuilder {
         private final String fileName;
         private final ResourceLocation entityId;
@@ -75,6 +96,7 @@ public abstract class AssignmentProvider implements DataProvider {
         private Optional<ResourceLocation> finishQuestSoundOverride = Optional.empty();
         private Optional<EntityQuestAssignment.OverworldMessage> overworldMessage = Optional.empty();
         private Optional<MarkerTextureOverrides> markerTextureOverride = Optional.empty();
+        private final PoolBehaviorBuilder behavior = new PoolBehaviorBuilder();
 
         AssignmentBuilder(String fileName, ResourceLocation entityId) {
             this.fileName = fileName;
@@ -137,10 +159,109 @@ public abstract class AssignmentProvider implements DataProvider {
             return this;
         }
 
+        public AssignmentBuilder tierGating(PoolBehavior.TierGating gating) {
+            behavior.tierGating = gating;
+            return this;
+        }
+
+        public AssignmentBuilder selectAll() {
+            behavior.select(PoolBehavior.Selection.ALL, Optional.empty(), 1);
+            return this;
+        }
+
+        public AssignmentBuilder randomN(int count) {
+            behavior.select(PoolBehavior.Selection.RANDOM_N, Optional.of(count), 1);
+            return this;
+        }
+
+        // a new set of `count` quests every `refreshDays` in-game days
+        public AssignmentBuilder rotating(int count, int refreshDays) {
+            behavior.select(PoolBehavior.Selection.ROTATING, Optional.of(count), refreshDays);
+            return this;
+        }
+
         public void add() {
             assignments.put(fileName, new EntityQuestAssignment(
                     entityId, List.copyOf(questPools), questChance, chunkRestrictionRadius, villagerData,
-                    acceptQuestSoundOverride, finishQuestSoundOverride, overworldMessage, markerTextureOverride));
+                    acceptQuestSoundOverride, finishQuestSoundOverride, overworldMessage, markerTextureOverride,
+                    behavior.build()));
+        }
+    }
+
+    public class BlockAssignmentBuilder {
+        private final String fileName;
+        private final ResourceLocation blockId;
+        private final List<String> questPools = new ArrayList<>();
+        private Optional<ResourceLocation> acceptQuestSoundOverride = Optional.empty();
+        private Optional<ResourceLocation> finishQuestSoundOverride = Optional.empty();
+        private Optional<MarkerTextureOverrides> markerTextureOverride = Optional.empty();
+        private final PoolBehaviorBuilder behavior = new PoolBehaviorBuilder();
+
+        BlockAssignmentBuilder(String fileName, ResourceLocation blockId) {
+            this.fileName = fileName;
+            this.blockId = blockId;
+        }
+
+        public BlockAssignmentBuilder questPool(String... pools) {
+            questPools.addAll(Arrays.asList(pools));
+            return this;
+        }
+
+        public BlockAssignmentBuilder acceptQuestSoundOverride(ResourceLocation soundId) {
+            this.acceptQuestSoundOverride = Optional.of(soundId);
+            return this;
+        }
+
+        public BlockAssignmentBuilder finishQuestSoundOverride(ResourceLocation soundId) {
+            this.finishQuestSoundOverride = Optional.of(soundId);
+            return this;
+        }
+
+        public BlockAssignmentBuilder markerTextureOverride(MarkerTextureOverrides override) {
+            this.markerTextureOverride = Optional.of(override);
+            return this;
+        }
+
+        public BlockAssignmentBuilder tierGating(PoolBehavior.TierGating gating) {
+            behavior.tierGating = gating;
+            return this;
+        }
+
+        public BlockAssignmentBuilder selectAll() {
+            behavior.select(PoolBehavior.Selection.ALL, Optional.empty(), 1);
+            return this;
+        }
+
+        public BlockAssignmentBuilder randomN(int count) {
+            behavior.select(PoolBehavior.Selection.RANDOM_N, Optional.of(count), 1);
+            return this;
+        }
+
+        public BlockAssignmentBuilder rotating(int count, int refreshDays) {
+            behavior.select(PoolBehavior.Selection.ROTATING, Optional.of(count), refreshDays);
+            return this;
+        }
+
+        public void add() {
+            blockAssignments.put(fileName, new BlockQuestAssignment(blockId, List.copyOf(questPools),
+                    acceptQuestSoundOverride, finishQuestSoundOverride, markerTextureOverride, behavior.build()));
+        }
+    }
+
+    private static class PoolBehaviorBuilder {
+        private PoolBehavior.TierGating tierGating = PoolBehavior.TierGating.ORDER;
+        private PoolBehavior.Selection selection = PoolBehavior.Selection.ONE_PER_TIER;
+        private Optional<Integer> count = Optional.empty();
+        private int refreshDays = 1;
+
+        void select(PoolBehavior.Selection selection, Optional<Integer> count, int refreshDays) {
+            this.selection = selection;
+            this.count = count;
+            this.refreshDays = refreshDays;
+        }
+
+        PoolBehavior build() {
+            return new PoolBehavior(tierGating, selection, count, refreshDays);
         }
     }
 }

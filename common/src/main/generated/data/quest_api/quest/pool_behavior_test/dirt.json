@@ -1,0 +1,18 @@
+{
+  "id": "quest_api:pool_behavior_test/dirt",
+  "repeat_after_days": 2,
+  "rewards": [
+    {
+      "amount": 20,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "amount": 4,
+      "item_id": "minecraft:dirt",
+      "task": "quest_api:bring_item"
+    }
+  ],
+  "tier": 1
+}

@@ -86,6 +86,7 @@ public class LangProvider implements DataProvider {
         LangEntries.add("gui.quest_api.no_active_quests", "Select a Quest on the left for information.");
         LangEntries.add("gui.quest_api.quest_line_finished", "Finished all Tasks!");
         LangEntries.add("gui.quest_api.quest_line_not_accepted", "Accept this quest to choose a line.");
+        LangEntries.add("gui.quest_api.quest_screen.not_offered", "Not offered right now");
         LangEntries.add("gui.quest_api.quest_locked", "Unlock previous quests to unlock this quest.");
         LangEntries.add("gui.quest_api.task_locked", "(Locked)");
         LangEntries.add("gui.quest_api.task_or_hint", "(OR)");
@@ -308,6 +309,7 @@ public class LangProvider implements DataProvider {
         LangEntries.add("message.quest_api.hit_quest_giver", "Attacking a quest giver puts them on cooldown - be gentle!");
         LangEntries.add("message.quest_api.rewards_claimed", "Rewards claimed!");
         LangEntries.add("message.quest_api.requirements_not_met", "You don't meet the requirements for this quest.");
+        LangEntries.add("message.quest_api.not_offered", "This quest isn't offered right now.");
         LangEntries.add("message.quest_api.already_has_quest", "You already have an active quest with this entity.");
         LangEntries.add("message.quest_api.already_completed", "You have already completed this quest.");
         LangEntries.add("message.quest_api.no_active_quest", "You don't have an active quest to claim.");

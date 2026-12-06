@@ -336,7 +336,6 @@ public class ExampleQuestProvider extends QuestProvider {
 
         // water/earth are gated behind required_mod on both the reward option and the tier-2 quest itself, in case a player already had that group set
         createPool("wizard_paths")
-                .followOrder(true)
 
                 .tier(1)
                     .quest("wizard_root")
@@ -460,7 +459,6 @@ public class ExampleQuestProvider extends QuestProvider {
                 .build();
 
         createPool("locked_tier_test")
-                .followOrder(true)
                 .tier(1)
                     .quest("step_one")
                         .name("Locked Test - Step 1")
@@ -484,6 +482,56 @@ public class ExampleQuestProvider extends QuestProvider {
                         .task(bringItem(Items.DIAMOND, 2))
                         .reward(experience(150))
                         .weight(100)
+                        .add()
+                .build();
+
+        // offered by a wandering trader with tier_gating free + rotating (see ExampleAssignmentProvider);
+        // the tier-3 quest keeps follow_quest_order, so it stays locked anyway
+        createPool("pool_behavior_test")
+                .tier(1)
+                    .quest("dirt")
+                        .name("Pool Test - Dirt")
+                        .description("Test - bring {amount} dirt.")
+                        .task(bringItem(Items.DIRT, 4))
+                        .reward(experience(20))
+                        .repeatAfterDays(2)
+                        .add()
+                    .quest("cobblestone")
+                        .name("Pool Test - Cobblestone")
+                        .description("Test - bring {amount} cobblestone.")
+                        .task(bringItem(Items.COBBLESTONE, 4))
+                        .reward(experience(20))
+                        .repeatAfterDays(2)
+                        .add()
+                    .quest("sand")
+                        .name("Pool Test - Sand")
+                        .description("Test - bring {amount} sand.")
+                        .task(bringItem(Items.SAND, 4))
+                        .reward(experience(20))
+                        .repeatAfterDays(2)
+                        .add()
+                .tier(2)
+                    .quest("oak_log")
+                        .name("Pool Test - Oak Logs")
+                        .description("Test - bring {amount} oak logs.")
+                        .task(bringItem(Items.OAK_LOG, 4))
+                        .reward(experience(40))
+                        .repeatAfterDays(2)
+                        .add()
+                    .quest("coal")
+                        .name("Pool Test - Coal")
+                        .description("Test - bring {amount} coal.")
+                        .task(bringItem(Items.COAL, 4))
+                        .reward(experience(40))
+                        .repeatAfterDays(2)
+                        .add()
+                .tier(3)
+                    .quest("iron")
+                        .name("Pool Test - Iron (locked)")
+                        .description("Test - bring {amount} iron ingots. Stays locked until tier 1 and 2 are done.")
+                        .task(bringItem(Items.IRON_INGOT, 4))
+                        .reward(experience(80))
+                        .followQuestOrder(true)
                         .add()
                 .build();
 

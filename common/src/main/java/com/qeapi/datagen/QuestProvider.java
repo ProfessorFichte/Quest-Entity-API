@@ -942,7 +942,7 @@ public abstract class QuestProvider implements DataProvider {
 
     public class PoolBuilder {
         private final ResourceLocation id;
-        private boolean followOrder = true;
+        private Optional<Boolean> followOrder = Optional.empty();
         private final Map<Integer, List<Quest>> tiers = new HashMap<>();
         private final List<String> extraTagValues = new ArrayList<>();
 
@@ -950,8 +950,9 @@ public abstract class QuestProvider implements DataProvider {
             this.id = id;
         }
 
+        // Writes follow_quest_order into every quest of this pool, which then beats the giver's tier_gating.
         public PoolBuilder followOrder(boolean follow) {
-            this.followOrder = follow;
+            this.followOrder = Optional.of(follow);
             return this;
         }
 
@@ -983,7 +984,7 @@ public abstract class QuestProvider implements DataProvider {
         }
 
         public void build() {
-            QuestPool pool = new QuestPool(id, followOrder, tiers);
+            QuestPool pool = new QuestPool(id, tiers);
             pools.put(id, pool);
             poolExtraTagValues.put(id, List.copyOf(extraTagValues));
         }
@@ -1216,7 +1217,7 @@ public abstract class QuestProvider implements DataProvider {
         }
 
         public TierBuilder add() {
-            boolean followOrder = followQuestOrderOverride.orElse(tierBuilder.poolBuilder.followOrder);
+            Optional<Boolean> followOrder = followQuestOrderOverride.or(() -> tierBuilder.poolBuilder.followOrder);
             List<com.qeapi.quest.reward.RewardEntry> rewardEntries = new ArrayList<>();
             for (QuestReward reward : rewards) {
                 rewardEntries.add(new com.qeapi.quest.reward.RewardEntry.All(reward));

@@ -1,0 +1,8 @@
+{
+  "count": 3,
+  "entity_id": "minecraft:wandering_trader",
+  "quest_pool": "quest_api:pool_behavior_test",
+  "refresh_days": 2,
+  "selection": "rotating",
+  "tier_gating": "free"
+}
