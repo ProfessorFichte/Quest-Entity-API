@@ -37,7 +37,7 @@ public record Quest(
         ResourceLocation id,
         int tier,
         Optional<String> requiredMod,
-        boolean followQuestOrder,
+        Optional<Boolean> followQuestOrderOverride,
         TaskMode taskMode,
         int decisionCount,
         List<TaskChoiceGroup> taskChoiceGroups,
@@ -84,7 +84,7 @@ public record Quest(
     // RecordCodecBuilder.group() caps at 16 args and Quest has more fields than that, so the task settings
     // are folded into one nested group slot to fit (same trick as EntityKillTask.ExtraFilters) - still
     // serializes as flat top-level JSON, not a nested object.
-    private record TaskSettings(boolean followQuestOrder, TaskMode taskMode, int decisionCount,
+    private record TaskSettings(Optional<Boolean> followQuestOrderOverride, TaskMode taskMode, int decisionCount,
                                  List<TaskChoiceGroup> taskChoiceGroups) {}
 
     // same 16-arg-cap trick as TaskSettings - the quest-level sound/text/marker-texture overrides
@@ -100,7 +100,7 @@ public record Quest(
                     Codec.intRange(MIN_TIER, Integer.MAX_VALUE).fieldOf("tier").forGetter(Quest::tier),
                     Codec.STRING.optionalFieldOf("required_mod").forGetter(Quest::requiredMod),
                     instance.group(
-                            Codec.BOOL.optionalFieldOf("follow_quest_order", true).forGetter(Quest::followQuestOrder),
+                            Codec.BOOL.optionalFieldOf("follow_quest_order").forGetter(Quest::followQuestOrderOverride),
                             TaskMode.CODEC.optionalFieldOf("type", TaskMode.ALL).forGetter(Quest::taskMode),
                             Codec.intRange(1, 64).optionalFieldOf("decision_count", 1).forGetter(Quest::decisionCount),
                             TaskChoiceGroup.CODEC.listOf().optionalFieldOf("task_choice_groups", List.of())
@@ -131,7 +131,7 @@ public record Quest(
             ).apply(instance, (id, tier, requiredMod, taskSettings, questName, questDescription, requirements,
                     tasks, rewardEntries, weight, repeatAfterDays, shuffleRefreshingQuests, questGroup, questLine,
                     overrideSettings) ->
-                    new Quest(id, tier, requiredMod, taskSettings.followQuestOrder(), taskSettings.taskMode(),
+                    new Quest(id, tier, requiredMod, taskSettings.followQuestOrderOverride(), taskSettings.taskMode(),
                             taskSettings.decisionCount(), taskSettings.taskChoiceGroups(), questName, questDescription,
                             requirements, tasks, rewardEntries, weight, repeatAfterDays, shuffleRefreshingQuests, questGroup,
                             questLine, overrideSettings.acceptQuestSoundOverride(), overrideSettings.finishQuestSoundOverride(),
@@ -456,8 +456,14 @@ public record Quest(
         return requiredMod.isEmpty() || com.qeapi.compat.ModCompatUtil.isModLoaded(requiredMod.get());
     }
 
+    // Without an explicit follow_quest_order the giver's tier_gating decides, see PoolBehavior.
+    @Deprecated
+    public boolean followQuestOrder() {
+        return followQuestOrderOverride.orElse(true);
+    }
+
     public Quest withId(ResourceLocation newId) {
-        return new Quest(newId, tier, requiredMod, followQuestOrder, taskMode, decisionCount, taskChoiceGroups,
+        return new Quest(newId, tier, requiredMod, followQuestOrderOverride, taskMode, decisionCount, taskChoiceGroups,
                 questName, questDescription, requirements, tasks, rewardEntries, weight, repeatAfterDays,
                 shuffleRefreshingQuests, questGroup, questLine, acceptQuestSoundOverride, finishQuestSoundOverride,
                 overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride);
@@ -471,7 +477,7 @@ public record Quest(
         private final ResourceLocation id;
         private int tier = 1;
         private Optional<String> requiredMod = Optional.empty();
-        private boolean followQuestOrder = true;
+        private Optional<Boolean> followQuestOrder = Optional.empty();
         private TaskMode taskMode = TaskMode.ALL;
         private int decisionCount = 1;
         private List<TaskChoiceGroup> taskChoiceGroups = new ArrayList<>();
@@ -507,7 +513,7 @@ public record Quest(
         }
 
         public Builder followQuestOrder(boolean follow) {
-            this.followQuestOrder = follow;
+            this.followQuestOrder = Optional.of(follow);
             return this;
         }
 

@@ -80,7 +80,7 @@ public class QuestBlockEntity extends BlockEntity {
 
         this.questComponent = EntityQuestComponent.create(ResourceLocation.parse(poolRef),
                 assignment.acceptQuestSoundOverride(), assignment.finishQuestSoundOverride(),
-                Optional.empty(), Optional.empty(), Optional.empty(), assignment.markerTextureOverride());
+                Optional.empty(), Optional.empty(), Optional.empty(), assignment.markerTextureOverride(), assignment.poolBehavior());
         setChanged();
     }
 

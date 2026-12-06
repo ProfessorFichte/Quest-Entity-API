@@ -3,6 +3,7 @@ package com.qeapi.data;
 import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import com.qeapi.quest.PoolBehavior;
 import com.qeapi.QuestAPI;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
@@ -35,6 +36,7 @@ import java.util.Optional;
 // "overworld_message" is an optional per-assignment override for the floating overworld text -
 // see the priority chain in OverworldMessageResolver.
 // "quest_marker_texture_override" overrides the world marker texture per state, same priority as the sound/text ones above.
+// "tier_gating" and "selection" (+ "count", "refresh_days") set how the pool is offered, see PoolBehavior.
 public record EntityQuestAssignment(
         ResourceLocation entityId,
         List<String> questPools,
@@ -44,7 +46,8 @@ public record EntityQuestAssignment(
         Optional<ResourceLocation> acceptQuestSoundOverride,
         Optional<ResourceLocation> finishQuestSoundOverride,
         Optional<OverworldMessage> overworldMessage,
-        Optional<MarkerTextureOverrides> markerTextureOverride
+        Optional<MarkerTextureOverrides> markerTextureOverride,
+        PoolBehavior poolBehavior
 ) {
     private static final Codec<List<String>> QUEST_POOLS_CODEC = Codec.either(Codec.STRING, Codec.STRING.listOf())
             .xmap(
@@ -62,7 +65,8 @@ public record EntityQuestAssignment(
                     ResourceLocation.CODEC.optionalFieldOf("accept_quest_sound_override").forGetter(EntityQuestAssignment::acceptQuestSoundOverride),
                     ResourceLocation.CODEC.optionalFieldOf("finish_quest_sound_override").forGetter(EntityQuestAssignment::finishQuestSoundOverride),
                     OverworldMessage.CODEC.optionalFieldOf("overworld_message").forGetter(EntityQuestAssignment::overworldMessage),
-                    MarkerTextureOverrides.CODEC.optionalFieldOf("quest_marker_texture_override").forGetter(EntityQuestAssignment::markerTextureOverride)
+                    MarkerTextureOverrides.CODEC.optionalFieldOf("quest_marker_texture_override").forGetter(EntityQuestAssignment::markerTextureOverride),
+                    PoolBehavior.MAP_CODEC.forGetter(EntityQuestAssignment::poolBehavior)
             ).apply(instance, EntityQuestAssignment::new)
     );
 

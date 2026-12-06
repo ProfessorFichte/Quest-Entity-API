@@ -469,7 +469,7 @@ public final class QuestServerEvents {
                 assignment.overworldMessage().flatMap(EntityQuestAssignment.OverworldMessage::renderMessage),
                 assignment.overworldMessage().flatMap(EntityQuestAssignment.OverworldMessage::overrideQuestAvailableText),
                 assignment.overworldMessage().flatMap(EntityQuestAssignment.OverworldMessage::overrideQuestFinishedText),
-                assignment.markerTextureOverride());
+                assignment.markerTextureOverride(), assignment.poolBehavior());
 
         List<QuestPool> pools = component.getAllQuestPools();
         if (pools.isEmpty()) {

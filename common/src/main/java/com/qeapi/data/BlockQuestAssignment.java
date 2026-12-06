@@ -3,6 +3,7 @@ package com.qeapi.data;
 import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import com.qeapi.quest.PoolBehavior;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
 
@@ -17,14 +18,18 @@ import java.util.Optional;
 // Example JSON:
 // {
 //   "block_id": "mymod:notice_board",
-//   "quest_pool": "quest_api:test_quests"
+//   "quest_pool": "quest_api:test_quests",
+//   "tier_gating": "free",
+//   "selection": "all"
 // }
+// "tier_gating"/"selection" work the same as on entity assignments, see PoolBehavior.
 public record BlockQuestAssignment(
         ResourceLocation blockId,
         List<String> questPools,
         Optional<ResourceLocation> acceptQuestSoundOverride,
         Optional<ResourceLocation> finishQuestSoundOverride,
-        Optional<MarkerTextureOverrides> markerTextureOverride
+        Optional<MarkerTextureOverrides> markerTextureOverride,
+        PoolBehavior poolBehavior
 ) {
     private static final Codec<List<String>> QUEST_POOLS_CODEC = Codec.either(Codec.STRING, Codec.STRING.listOf())
             .xmap(
@@ -38,7 +43,8 @@ public record BlockQuestAssignment(
                     QUEST_POOLS_CODEC.fieldOf("quest_pool").forGetter(BlockQuestAssignment::questPools),
                     ResourceLocation.CODEC.optionalFieldOf("accept_quest_sound_override").forGetter(BlockQuestAssignment::acceptQuestSoundOverride),
                     ResourceLocation.CODEC.optionalFieldOf("finish_quest_sound_override").forGetter(BlockQuestAssignment::finishQuestSoundOverride),
-                    MarkerTextureOverrides.CODEC.optionalFieldOf("quest_marker_texture_override").forGetter(BlockQuestAssignment::markerTextureOverride)
+                    MarkerTextureOverrides.CODEC.optionalFieldOf("quest_marker_texture_override").forGetter(BlockQuestAssignment::markerTextureOverride),
+                    PoolBehavior.MAP_CODEC.forGetter(BlockQuestAssignment::poolBehavior)
             ).apply(instance, BlockQuestAssignment::new)
     );
 

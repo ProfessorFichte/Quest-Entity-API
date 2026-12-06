@@ -5,6 +5,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.qeapi.QuestAPI;
 import com.qeapi.data.MarkerTextureOverrides;
 import com.qeapi.data.QuestManager;
+import com.qeapi.quest.PoolBehavior;
 import com.qeapi.quest.QuestPool;
 import com.qeapi.quest.QuestProgress;
 import net.minecraft.core.UUIDUtil;
@@ -30,7 +31,8 @@ public record EntityQuestComponent(
         Optional<Boolean> overworldMessageRenderOverride,  // from the assignment's overworld_message.render_message, if any
         Optional<Component> overworldAvailableTextOverride,
         Optional<Component> overworldFinishedTextOverride,
-        Optional<MarkerTextureOverrides> markerTextureOverride
+        Optional<MarkerTextureOverrides> markerTextureOverride,
+        PoolBehavior poolBehavior  // tier_gating/selection from the assignment, DEFAULT without one
 ) {
     public static final Codec<EntityQuestComponent> CODEC = RecordCodecBuilder.create(instance ->
             instance.group(
@@ -64,7 +66,9 @@ public record EntityQuestComponent(
                     ComponentSerialization.CODEC.optionalFieldOf("overworld_finished_text_override")
                             .forGetter(EntityQuestComponent::overworldFinishedTextOverride),
                     MarkerTextureOverrides.CODEC.optionalFieldOf("marker_texture_override")
-                            .forGetter(EntityQuestComponent::markerTextureOverride)
+                            .forGetter(EntityQuestComponent::markerTextureOverride),
+                    PoolBehavior.CODEC.optionalFieldOf("pool_behavior", PoolBehavior.DEFAULT)
+                            .forGetter(EntityQuestComponent::poolBehavior)
             ).apply(instance, EntityQuestComponent::new)
     );
 
@@ -102,16 +106,27 @@ public record EntityQuestComponent(
                                                Optional<Component> overworldAvailableTextOverride,
                                                Optional<Component> overworldFinishedTextOverride,
                                                Optional<MarkerTextureOverrides> markerTextureOverride) {
+        return create(tagId, acceptQuestSoundOverride, finishQuestSoundOverride, overworldMessageRenderOverride,
+                overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride, PoolBehavior.DEFAULT);
+    }
+
+    public static EntityQuestComponent create(ResourceLocation tagId, Optional<ResourceLocation> acceptQuestSoundOverride,
+                                               Optional<ResourceLocation> finishQuestSoundOverride,
+                                               Optional<Boolean> overworldMessageRenderOverride,
+                                               Optional<Component> overworldAvailableTextOverride,
+                                               Optional<Component> overworldFinishedTextOverride,
+                                               Optional<MarkerTextureOverrides> markerTextureOverride,
+                                               PoolBehavior poolBehavior) {
         QuestAPI.LOGGER.debug("[EntityQuestComponent] Creating component with tag ID: {}", tagId);
         return new EntityQuestComponent(tagId, new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>(),
                 acceptQuestSoundOverride, finishQuestSoundOverride,
-                overworldMessageRenderOverride, overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride);
+                overworldMessageRenderOverride, overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride, poolBehavior);
     }
 
     public static EntityQuestComponent createNoQuest() {
         QuestAPI.LOGGER.debug("[EntityQuestComponent] Creating NO_QUEST marker component");
         return new EntityQuestComponent(NO_QUEST_MARKER, new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>(),
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), PoolBehavior.DEFAULT);
     }
 
     public boolean isNoQuestMarker() {
@@ -182,7 +197,7 @@ public record EntityQuestComponent(
         newChosenQuestGroups.put(playerId, group);
         return new EntityQuestComponent(questPoolId, activeQuests, completedQuests, questCompletionTimes,
                 newChosenQuestGroups, questCooldowns, acceptQuestSoundOverride, finishQuestSoundOverride,
-                overworldMessageRenderOverride, overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride);
+                overworldMessageRenderOverride, overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride, poolBehavior);
     }
 
     public EntityQuestComponent withoutChosenQuestGroup(UUID playerId) {
@@ -190,7 +205,7 @@ public record EntityQuestComponent(
         newChosenQuestGroups.remove(playerId);
         return new EntityQuestComponent(questPoolId, activeQuests, completedQuests, questCompletionTimes,
                 newChosenQuestGroups, questCooldowns, acceptQuestSoundOverride, finishQuestSoundOverride,
-                overworldMessageRenderOverride, overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride);
+                overworldMessageRenderOverride, overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride, poolBehavior);
     }
 
     public int getHighestCompletedTier(UUID playerId, Map<ResourceLocation, Integer> questTiers) {
@@ -213,14 +228,14 @@ public record EntityQuestComponent(
         Map<UUID, ActiveQuestData> newActiveQuests = new HashMap<>(activeQuests);
         newActiveQuests.put(playerId, questData);
         return new EntityQuestComponent(questPoolId, newActiveQuests, completedQuests, questCompletionTimes, chosenQuestGroups, questCooldowns, acceptQuestSoundOverride, finishQuestSoundOverride,
-                overworldMessageRenderOverride, overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride);
+                overworldMessageRenderOverride, overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride, poolBehavior);
     }
 
     public EntityQuestComponent withoutActiveQuest(UUID playerId) {
         Map<UUID, ActiveQuestData> newActiveQuests = new HashMap<>(activeQuests);
         newActiveQuests.remove(playerId);
         return new EntityQuestComponent(questPoolId, newActiveQuests, completedQuests, questCompletionTimes, chosenQuestGroups, questCooldowns, acceptQuestSoundOverride, finishQuestSoundOverride,
-                overworldMessageRenderOverride, overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride);
+                overworldMessageRenderOverride, overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride, poolBehavior);
     }
 
     // completionDayTime is recorded regardless of whether the quest is repeatable - only consulted for one that is
@@ -239,7 +254,7 @@ public record EntityQuestComponent(
         newActiveQuests.remove(playerId);
 
         return new EntityQuestComponent(questPoolId, newActiveQuests, newCompletedQuests, newCompletionTimes, chosenQuestGroups, questCooldowns, acceptQuestSoundOverride, finishQuestSoundOverride,
-                overworldMessageRenderOverride, overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride);
+                overworldMessageRenderOverride, overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride, poolBehavior);
     }
 
     // lets every completed quest be re-offered and re-completed, e.g. for testing; doesn't touch activeQuests or questCooldowns
@@ -253,7 +268,7 @@ public record EntityQuestComponent(
         newCompletionTimes.remove(playerId);
 
         return new EntityQuestComponent(questPoolId, activeQuests, newCompletedQuests, newCompletionTimes, chosenQuestGroups, questCooldowns, acceptQuestSoundOverride, finishQuestSoundOverride,
-                overworldMessageRenderOverride, overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride);
+                overworldMessageRenderOverride, overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride, poolBehavior);
     }
 
     public EntityQuestComponent withUpdatedProgress(UUID playerId, QuestProgress progress) {
@@ -265,7 +280,7 @@ public record EntityQuestComponent(
         Map<UUID, ActiveQuestData> newActiveQuests = new HashMap<>(activeQuests);
         newActiveQuests.put(playerId, new ActiveQuestData(currentData.questId(), progress));
         return new EntityQuestComponent(questPoolId, newActiveQuests, completedQuests, questCompletionTimes, chosenQuestGroups, questCooldowns, acceptQuestSoundOverride, finishQuestSoundOverride,
-                overworldMessageRenderOverride, overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride);
+                overworldMessageRenderOverride, overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride, poolBehavior);
     }
 
     public boolean isOnCooldown(UUID playerId) {
@@ -296,14 +311,14 @@ public record EntityQuestComponent(
         newActiveQuests.remove(playerId);
 
         return new EntityQuestComponent(questPoolId, newActiveQuests, completedQuests, questCompletionTimes, chosenQuestGroups, newCooldowns, acceptQuestSoundOverride, finishQuestSoundOverride,
-                overworldMessageRenderOverride, overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride);
+                overworldMessageRenderOverride, overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride, poolBehavior);
     }
 
     public EntityQuestComponent withoutCooldown(UUID playerId) {
         Map<UUID, Long> newCooldowns = new HashMap<>(questCooldowns);
         newCooldowns.remove(playerId);
         return new EntityQuestComponent(questPoolId, activeQuests, completedQuests, questCompletionTimes, chosenQuestGroups, newCooldowns, acceptQuestSoundOverride, finishQuestSoundOverride,
-                overworldMessageRenderOverride, overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride);
+                overworldMessageRenderOverride, overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride, poolBehavior);
     }
 
     public record ActiveQuestData(

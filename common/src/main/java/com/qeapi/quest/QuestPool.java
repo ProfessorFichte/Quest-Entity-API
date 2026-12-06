@@ -7,13 +7,17 @@ import java.util.*;
 // Built at runtime from the quests a tag resolves to (see QuestManager.getQuestPoolFromTag), not loaded directly from JSON.
 public class QuestPool {
     private final ResourceLocation id;
-    private final boolean followQuestOrder;
     private final Map<Integer, List<Quest>> questsByTier;
 
-    public QuestPool(ResourceLocation id, boolean followQuestOrder, Map<Integer, List<Quest>> questsByTier) {
+    public QuestPool(ResourceLocation id, Map<Integer, List<Quest>> questsByTier) {
         this.id = id;
-        this.followQuestOrder = followQuestOrder;
         this.questsByTier = new HashMap<>(questsByTier);
+    }
+
+    // Tier order is set per giver now (PoolBehavior), the flag is ignored.
+    @Deprecated
+    public QuestPool(ResourceLocation id, boolean followQuestOrder, Map<Integer, List<Quest>> questsByTier) {
+        this(id, questsByTier);
     }
 
     public static QuestPool fromQuests(ResourceLocation id, List<Quest> quests) {
@@ -21,7 +25,7 @@ public class QuestPool {
         for (Quest quest : quests) {
             questsByTier.computeIfAbsent(quest.tier(), k -> new ArrayList<>()).add(quest);
         }
-        return new QuestPool(id, true, questsByTier);
+        return new QuestPool(id, questsByTier);
     }
 
     public ResourceLocation getId() {

@@ -1381,19 +1381,18 @@ public static void onPlayerMove(ServerPlayer player, Vec3 from, Vec3 to, double 
         return player.level() == giver.level() && player.distanceToSqr(giver) <= range * range;
     }
 
-    // same order check as the quest list: with follow_quest_order every lower tier of the pool needs one completed quest
+    // same lock check as the quest list, using the giver's tier_gating (see PoolBehavior)
+    public static boolean isTierLocked(List<com.qeapi.quest.QuestPool> pools, com.qeapi.component.EntityQuestComponent component,
+                                       net.minecraft.server.level.ServerPlayer player, java.util.UUID giverUuid, Quest quest) {
+        java.util.UUID playerId = player.getUUID();
+        return component.poolBehavior().isLocked(pools, quest, component.getCompletedQuests(playerId),
+                component.getChosenQuestGroup(playerId),
+                com.qeapi.api.QuestEntityAccess.getPlayerData(player).getLineSelection(giverUuid).activeLine());
+    }
+
+    @Deprecated
     public static boolean isTierLocked(List<com.qeapi.quest.QuestPool> pools, Quest quest, Set<ResourceLocation> completedQuests) {
-        if (!quest.followQuestOrder() || quest.tier() <= 1) return false;
-        for (com.qeapi.quest.QuestPool pool : pools) {
-            if (pool.getQuestsForTier(quest.tier()).stream().noneMatch(q -> q.id().equals(quest.id()))) continue;
-            for (int lowerTier = 1; lowerTier < quest.tier(); lowerTier++) {
-                List<Quest> lowerTierQuests = pool.getQuestsForTier(lowerTier);
-                if (!lowerTierQuests.isEmpty() && lowerTierQuests.stream().noneMatch(q -> completedQuests.contains(q.id()))) {
-                    return true;
-                }
-            }
-        }
-        return false;
+        return com.qeapi.quest.PoolBehavior.DEFAULT.isLocked(pools, quest, completedQuests, java.util.Optional.empty(), java.util.Optional.empty());
     }
 
     // Players can move or turn these off in the More RPG Library HUD settings
