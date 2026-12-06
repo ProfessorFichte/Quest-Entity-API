@@ -11,7 +11,9 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 
 import java.util.List;
@@ -36,9 +38,14 @@ public record SetEnchantmentsFunction(List<EnchantmentEntry> enchantments, boole
 
     @Override
     public ItemStack apply(ItemStack stack, ServerPlayer player, HolderLookup.Provider registries) {
+        // a book becomes an enchanted book; its enchantments live in STORED_ENCHANTMENTS so the anvil can apply them
+        if (stack.is(Items.BOOK)) {
+            stack = stack.transmuteCopy(Items.ENCHANTED_BOOK, stack.getCount());
+        }
+        var componentType = stack.is(Items.ENCHANTED_BOOK) ? DataComponents.STORED_ENCHANTMENTS : DataComponents.ENCHANTMENTS;
         ItemEnchantments.Mutable mutable;
         if (add) {
-            ItemEnchantments existing = stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
+            ItemEnchantments existing = stack.getOrDefault(componentType, ItemEnchantments.EMPTY);
             mutable = new ItemEnchantments.Mutable(existing);
         } else {
             mutable = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
@@ -56,7 +63,7 @@ public record SetEnchantmentsFunction(List<EnchantmentEntry> enchantments, boole
             }
         }
 
-        stack.set(DataComponents.ENCHANTMENTS, mutable.toImmutable());
+        stack.set(componentType, mutable.toImmutable());
         return stack;
     }
 

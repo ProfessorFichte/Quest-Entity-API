@@ -111,14 +111,20 @@ public record EnhanceEquipmentReward(List<EnhanceOperation> operations, List<Equ
                 if (!(op instanceof SpellBindReward)) continue;
                 spellBound[i] = true;
                 if (!op.isValidTarget(player.level(), bindTarget)) continue;
-                op.applyToTarget(player, bindTarget);
-                anyApplied = true;
+                if (applyOperation(op, player, bindTarget)) anyApplied = true;
             }
         }
 
+        List<ItemStack> skippedHandItems = new java.util.ArrayList<>();
         for (EquipmentSlot slot : slots) {
             ItemStack stack = player.getItemBySlot(slot);
-            if (stack.isEmpty() || !matchesRestriction(stack)) continue;
+            if (stack.isEmpty()) continue;
+            boolean isHand = slot.getType() == EquipmentSlot.Type.HAND;
+            if (!matchesRestriction(stack)) {
+                if (isHand && stack != bindTarget) skippedHandItems.add(stack);
+                continue;
+            }
+            boolean slotApplied = false;
 
             for (int i = 0; i < operations.size(); i++) {
                 EnhanceOperation op = operations.get(i);
@@ -126,15 +132,31 @@ public record EnhanceEquipmentReward(List<EnhanceOperation> operations, List<Equ
                 if (isSpellBind && spellBound[i]) continue;
                 if (!op.isValidTarget(player.level(), stack)) continue;
 
-                op.applyToTarget(player, stack);
+                if (!applyOperation(op, player, stack)) continue;
                 anyApplied = true;
+                slotApplied = true;
                 if (isSpellBind) spellBound[i] = true;
             }
+            if (!slotApplied && isHand && stack != bindTarget) skippedHandItems.add(stack);
         }
 
         if (!anyApplied) {
             player.sendSystemMessage(Component.translatable("message.quest_api.enhance_equipment_nothing"));
+        } else {
+            // e.g. an ingot or torch in hand next to improved armor - say why the hand item stayed as it was
+            for (ItemStack skipped : skippedHandItems) {
+                player.sendSystemMessage(Component.translatable("message.quest_api.enhance_equipment_skipped",
+                        skipped.getHoverName()));
+            }
         }
+    }
+
+    private static boolean applyOperation(EnhanceOperation op, ServerPlayer player, ItemStack stack) {
+        if (op instanceof SpellBindReward spellBind) {
+            return spellBind.bindToTarget(player, stack);
+        }
+        op.applyToTarget(player, stack);
+        return true;
     }
 
     @Override

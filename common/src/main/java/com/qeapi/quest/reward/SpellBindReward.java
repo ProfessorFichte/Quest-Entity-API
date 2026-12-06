@@ -65,11 +65,15 @@ public record SpellBindReward(Optional<ResourceLocation> spellId, Optional<Resou
 
     @Override
     public void applyToTarget(ServerPlayer player, ItemStack stack) {
+        bindToTarget(player, stack);
+    }
+
+    public boolean bindToTarget(ServerPlayer player, ItemStack stack) {
         if (!SpellEngineCompat.isLoaded()) {
             QuestAPI.LOGGER.warn("[SpellBindReward] Spell Engine isn't loaded - skipping reward");
-            return;
+            return false;
         }
-        SpellEngineCompat.bindSpellToItem(player.serverLevel(), stack, spellId, spellPool, clearExisting);
+        return SpellEngineCompat.bindSpellToItem(player.serverLevel(), stack, spellId, spellPool, clearExisting);
     }
 
     @Override

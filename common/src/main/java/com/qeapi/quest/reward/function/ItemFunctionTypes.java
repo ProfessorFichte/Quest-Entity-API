@@ -20,6 +20,7 @@ public final class ItemFunctionTypes {
         register(QuestAPI.id("set_name"), SetNameFunction.CODEC);
         register(QuestAPI.id("set_lore"), SetLoreFunction.CODEC);
         register(QuestAPI.id("set_power_level"), SetPowerLevelFunction.CODEC);
+        register(QuestAPI.id("random_enchantment"), RandomEnchantmentFunction.CODEC);
     }
 
     private ItemFunctionTypes() {}

@@ -46,8 +46,11 @@ public record EnchantSpecificReward(ResourceLocation enchantmentId, int level, O
     @Override
     public boolean isValidTarget(Level level, ItemStack stack) {
         if (stack.isEmpty()) return false;
+        ItemEnchantments existing = stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
         return resolve(level)
-                .map(holder -> holder.value().definition().supportedItems().contains(stack.getItem().builtInRegistryHolder()))
+                .map(holder -> holder.value().definition().supportedItems().contains(stack.getItem().builtInRegistryHolder())
+                        && (existing.getLevel(holder) > 0
+                            || net.minecraft.world.item.enchantment.EnchantmentHelper.isEnchantmentCompatible(existing.keySet(), holder)))
                 .orElse(false);
     }
 

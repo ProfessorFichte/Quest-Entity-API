@@ -4,6 +4,7 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.qeapi.QuestAPI;
+import com.qeapi.compat.SpellPowerCompat;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponents;
@@ -11,8 +12,10 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.EnchantmentTags;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.level.Level;
 
@@ -39,21 +42,31 @@ public record EnchantRandomlyReward(int levelCap, Optional<ResourceLocation> tex
 
     @Override
     public boolean isValidTarget(Level level, ItemStack stack) {
-        return !stack.isEmpty();
+        return !stack.isEmpty() && !candidates(level, stack).isEmpty();
+    }
+
+    // what an enchanting table could offer for this item (no curses or treasure like Mending, primary items only,
+    // Spell Power's school rule), minus what it has and what clashes with it (Sharpness vs Smite)
+    private static List<Holder.Reference<Enchantment>> candidates(Level level, ItemStack stack) {
+        Registry<Enchantment> registry = level.registryAccess().registryOrThrow(Registries.ENCHANTMENT);
+        ItemEnchantments existing = stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
+        boolean spellPower = SpellPowerCompat.isLoaded();
+        return registry.holders()
+                .filter(holder -> holder.is(EnchantmentTags.IN_ENCHANTING_TABLE))
+                .filter(holder -> holder.value().isPrimaryItem(stack))
+                .filter(holder -> !spellPower || SpellPowerCompat.isEnchantmentAllowed(holder, stack))
+                .filter(holder -> existing.getLevel(holder) == 0)
+                .filter(holder -> EnchantmentHelper.isEnchantmentCompatible(existing.keySet(), holder))
+                .toList();
     }
 
     @Override
     public void applyToTarget(ServerPlayer player, ItemStack stack) {
-        Registry<Enchantment> registry = player.level().registryAccess().registryOrThrow(Registries.ENCHANTMENT);
         ItemEnchantments existing = stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
-
-        List<Holder.Reference<Enchantment>> candidates = registry.holders()
-                .filter(holder -> holder.value().definition().supportedItems().contains(stack.getItem().builtInRegistryHolder()))
-                .filter(holder -> existing.getLevel(holder) == 0)
-                .toList();
+        List<Holder.Reference<Enchantment>> candidates = candidates(player.level(), stack);
 
         if (candidates.isEmpty()) {
-            QuestAPI.LOGGER.warn("[EnchantRandomlyReward] No valid enchantment left to roll for {}",
+            QuestAPI.LOGGER.debug("[EnchantRandomlyReward] No valid enchantment left to roll for {}",
                     stack.getItem());
             return;
         }

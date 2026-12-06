@@ -19,6 +19,7 @@ import net.spell_engine.api.spell.container.SpellContainerHelper;
 import net.spell_engine.api.spell.event.SpellBindingEvents;
 import net.spell_engine.api.spell.event.SpellEvents;
 import net.spell_engine.api.spell.registry.SpellRegistry;
+import net.spell_engine.internals.casting.SpellCast;
 import net.spell_engine.item.ScrollItem;
 import net.spell_engine.item.SpellEngineItems;
 
@@ -72,8 +73,14 @@ public final class SpellEngineCompat {
                 return;
             }
 
-            QuestAPI.LOGGER.debug("[SpellEngineCompat] Recorded cast: player={}, spell={}", player.getName().getString(), spellId.get());
             RECENT_CASTS.put(player.getUUID(), new RecentCast(spellId.get(), player.level().getGameTime()));
+            // passive procs (on hit, on damage taken, ...) fire as TRIGGER: they still credit damage and kills
+            // through RECENT_CASTS, but only a spell the player actively casts counts for spell_cast tasks
+            if (args.action() == SpellCast.Action.TRIGGER) {
+                QuestAPI.LOGGER.debug("[SpellEngineCompat] Ignored passive trigger: player={}, spell={}", player.getName().getString(), spellId.get());
+                return;
+            }
+            QuestAPI.LOGGER.debug("[SpellEngineCompat] Recorded cast: player={}, spell={}", player.getName().getString(), spellId.get());
             QuestEventHandler.onSpellCast(player, spellId.get());
         });
         SpellBindingEvents.SPELL_BOUND.register(args -> {
