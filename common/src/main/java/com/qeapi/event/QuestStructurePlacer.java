@@ -211,7 +211,7 @@ public final class QuestStructurePlacer {
         Entity giver = level.getEntity(giverUuid);
         if (giver == null || !QuestEntityAccess.dismissQuest(player, giver)) {
             PlayerQuestData playerData = QuestEntityAccess.getPlayerData(player);
-            playerData.clearEntityProgress(giverUuid);
+            com.qeapi.event.QuestEventHandler.endQuest(player, playerData, giverUuid);
             QuestEntityAccess.setPlayerData(player, playerData);
         }
         player.sendSystemMessage(Component.translatable("message.quest_api.structure_placement_failed")

@@ -3,7 +3,6 @@ package com.qeapi.neoforge.network;
 import com.qeapi.network.packet.JournalPacket;
 import com.qeapi.network.packet.OpenQuestMenuPacket;
 import com.qeapi.network.packet.QuestProgressPacket;
-import com.qeapi.network.packet.ShowHudMessagePacket;
 import com.qeapi.network.packet.SyncDeliveryTargetPacket;
 import com.qeapi.network.packet.SyncEntityQuestsPacket;
 
@@ -19,8 +18,6 @@ public final class NeoForgeClientBridge {
         void syncDeliveryTarget(SyncDeliveryTargetPacket packet);
 
         void journal(JournalPacket packet);
-
-        void showHudMessage(ShowHudMessagePacket packet);
     }
 
     private static volatile Handler handler;

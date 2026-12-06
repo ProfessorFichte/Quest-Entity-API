@@ -37,17 +37,12 @@ public abstract class PlayerInteractMixin {
             return;
         }
 
-        EntityQuestComponent component = QuestCommands.getEntityQuestComponent(entity);
-        if (component == null && !(entity instanceof QuestEntity)) {
+        if (entity instanceof QuestEntity questEntity && !questEntity.canProvideQuests()) {
             return;
         }
 
-        EntityQuestComponent questComponent;
-        if (component != null) {
-            questComponent = component;
-        } else if (entity instanceof QuestEntity questEntity) {
-            questComponent = EntityQuestComponent.create(questEntity.getQuestPoolId());
-        } else {
+        EntityQuestComponent questComponent = com.qeapi.api.QuestEntityAccess.getOrCreateComponent(entity);
+        if (questComponent == null) {
             return;
         }
 

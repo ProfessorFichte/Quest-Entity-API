@@ -47,6 +47,7 @@ public final class QuestMobSpawner {
     public static final String SPAWNED_TAG = "quest_api_spawned";
 
     private static final int SPOT_ATTEMPTS = 12;
+    private static final int FIT_ATTEMPTS = 6;
     private static final int BIOME_SPAWN_RADIUS = 32;
     private static final double MIN_PLAYER_DISTANCE_SQ = 6.0 * 6.0;
     private static final double MAX_PLAYER_DISTANCE_SQ = 64.0 * 64.0;
@@ -54,14 +55,19 @@ public final class QuestMobSpawner {
 
     private record SpawnerKey(UUID playerId, UUID giverUuid, int taskIndex) {}
 
-    private record Tracked(UUID entityUuid, ResourceKey<Level> dimension) {}
+    private record Tracked(UUID entityUuid, ResourceKey<Level> dimension, MobCategory category) {}
+
+    // a failed spawn attempt (no spot, no structure nearby) waits at least this long before the next search
+    private static final int FAILED_ATTEMPT_BACKOFF_TICKS = 100;
 
     private static final Map<SpawnerKey, List<Tracked>> SPAWNED = new HashMap<>();
     private static final Map<SpawnerKey, Integer> NEXT_SPAWN_TICK = new HashMap<>();
+    private static final Set<UUID> TRACKED_UUIDS = new HashSet<>();
 
     public static void reset() {
         SPAWNED.clear();
         NEXT_SPAWN_TICK.clear();
+        TRACKED_UUIDS.clear();
     }
 
     public static void tick(MinecraftServer server) {
@@ -100,7 +106,11 @@ public final class QuestMobSpawner {
 
         EntityKillTask.SpawnWhileActive config = killTask.spawnWhileActive().orElseThrow();
         List<Tracked> tracked = SPAWNED.computeIfAbsent(key, k -> new ArrayList<>());
-        tracked.removeIf(t -> !isAlive(server, t));
+        tracked.removeIf(t -> {
+            if (isAlive(server, t)) return false;
+            TRACKED_UUIDS.remove(t.entityUuid());
+            return true;
+        });
         if (tracked.size() >= config.cappedAmount()) return;
 
         ServerLevel level = player.serverLevel();
@@ -110,20 +120,44 @@ public final class QuestMobSpawner {
         EntityType<?> type = pickType(killTask, level.random);
         if (type == null) return;
         if (!type.getCategory().isFriendly() && level.getDifficulty() == Difficulty.PEACEFUL) return;
-        if (aliveFor(key.playerId()) >= playerCap(type.getCategory())) return;
+        if (aliveFor(key.playerId(), type.getCategory()) >= playerCap(type.getCategory())) return;
 
-        BlockPos spot = findSpot(level, player, killTask, config);
-        if (spot == null) return;
-
-        Entity entity = type.create(level, null, spot, MobSpawnType.EVENT, false, false);
-        if (entity == null || !level.noCollision(entity)) return;
+        Entity entity = createAtFreeSpot(level, player, killTask, config, type);
+        if (entity == null) {
+            NEXT_SPAWN_TICK.put(key, server.getTickCount() + Math.max(config.frequencyTicks(), FAILED_ATTEMPT_BACKOFF_TICKS));
+            return;
+        }
 
         config.entityTemplate().apply(entity);
         entity.addTag(SPAWNED_TAG);
+        // tracked before it joins the level, or the orphan check in onEntityLoad would remove it right away
+        tracked.add(new Tracked(entity.getUUID(), level.dimension(), type.getCategory()));
+        TRACKED_UUIDS.add(entity.getUUID());
         level.addFreshEntityWithPassengers(entity);
 
-        tracked.add(new Tracked(entity.getUUID(), level.dimension()));
         NEXT_SPAWN_TICK.put(key, server.getTickCount() + config.frequencyTicks());
+    }
+
+    // A free 1x2 column is not enough for wide mobs like spiders, so the mob itself is test-fitted.
+    // Quest mobs ignore light and spawn rules on purpose, only blocks in the way stop them.
+    private static Entity createAtFreeSpot(ServerLevel level, ServerPlayer player, EntityKillTask killTask,
+                                           EntityKillTask.SpawnWhileActive config, EntityType<?> type) {
+        for (int attempt = 0; attempt < FIT_ATTEMPTS; attempt++) {
+            BlockPos spot = findSpot(level, player, killTask, config);
+            if (spot == null) return null;
+            Entity entity = type.create(level, null, spot, MobSpawnType.EVENT, false, false);
+            if (entity == null) return null;
+            if (level.noCollision(entity)) return entity;
+            entity.discard();
+        }
+        return null;
+    }
+
+    // Quest mobs only live as long as the server remembers them.
+    // One loaded back from disk after a restart belongs to no quest anymore and is removed.
+    // true if the entity should not be added to the level
+    public static boolean isOrphan(Entity entity) {
+        return entity.getTags().contains(SPAWNED_TAG) && !TRACKED_UUIDS.contains(entity.getUUID());
     }
 
     // one player's quest mobs never exceed what vanilla allows for that mob category around a single player
@@ -132,10 +166,13 @@ public final class QuestMobSpawner {
         return cap > 0 ? cap : UNCATEGORIZED_CAP;
     }
 
-    private static int aliveFor(UUID playerId) {
+    private static int aliveFor(UUID playerId, MobCategory category) {
         int count = 0;
         for (Map.Entry<SpawnerKey, List<Tracked>> entry : SPAWNED.entrySet()) {
-            if (entry.getKey().playerId().equals(playerId)) count += entry.getValue().size();
+            if (!entry.getKey().playerId().equals(playerId)) continue;
+            for (Tracked tracked : entry.getValue()) {
+                if (tracked.category() == category) count++;
+            }
         }
         return count;
     }
@@ -150,6 +187,7 @@ public final class QuestMobSpawner {
         SPAWNED.entrySet().removeIf(entry -> {
             if (active.contains(entry.getKey())) return false;
             for (Tracked tracked : entry.getValue()) {
+                TRACKED_UUIDS.remove(tracked.entityUuid());
                 ServerLevel level = server.getLevel(tracked.dimension());
                 Entity entity = level == null ? null : level.getEntity(tracked.entityUuid());
                 if (entity != null && entity.isAlive()) entity.discard();

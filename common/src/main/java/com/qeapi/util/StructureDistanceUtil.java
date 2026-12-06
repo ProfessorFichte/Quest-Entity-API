@@ -10,16 +10,27 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.levelgen.structure.Structure;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
 
-// structures never move once world-gen places them, so a result is cached forever per (dimension, structure, origin chunk, radius) - this math runs on every quest-menu open
+// Structures never move once world-gen places them, so the nearest one is cached per 128-block region.
+// The distance limit is still checked against the real origin, so walking villagers mostly hit the cache.
 public final class StructureDistanceUtil {
 
     public static final int DEFAULT_MAX_DISTANCE = 10000;
 
-    private static final Map<String, Optional<BlockPos>> CACHE = new ConcurrentHashMap<>();
+    private static final int MAX_CACHE_ENTRIES = 4096;
+    private static final int REGION_SHIFT = 7;
+
+    private static final Map<String, Optional<BlockPos>> CACHE = Collections.synchronizedMap(
+            new LinkedHashMap<>(256, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Optional<BlockPos>> eldest) {
+                    return size() > MAX_CACHE_ENTRIES;
+                }
+            });
 
     private StructureDistanceUtil() {}
 
@@ -28,11 +39,11 @@ public final class StructureDistanceUtil {
                                                             ResourceLocation structureId, int maxDistanceBlocks) {
         int radiusChunks = Math.max(1, maxDistanceBlocks / 16 + 1);
         String cacheKey = level.dimension().location() + "|" + structureId + "|"
-                + (origin.getX() >> 4) + "," + (origin.getZ() >> 4) + "|" + radiusChunks;
+                + (origin.getX() >> REGION_SHIFT) + "," + (origin.getZ() >> REGION_SHIFT) + "|" + radiusChunks;
 
         Optional<BlockPos> cached = CACHE.get(cacheKey);
         if (cached != null) {
-            return cached;
+            return withinReach(origin, cached, maxDistanceBlocks);
         }
 
         Holder<Structure> structureHolder = level.registryAccess()
@@ -50,16 +61,13 @@ public final class StructureDistanceUtil {
         Pair<BlockPos, Holder<Structure>> found = level.getChunkSource().getGenerator()
                 .findNearestMapStructure(level, HolderSet.direct(structureHolder), origin, radiusChunks, false);
 
-        Optional<BlockPos> result;
-        if (found == null) {
-            result = Optional.empty();
-        } else {
-            double distance = Math.sqrt(origin.distSqr(found.getFirst()));
-            result = distance <= maxDistanceBlocks ? Optional.of(found.getFirst()) : Optional.empty();
-        }
+        Optional<BlockPos> nearest = found == null ? Optional.empty() : Optional.of(found.getFirst());
+        CACHE.put(cacheKey, nearest);
+        return withinReach(origin, nearest, maxDistanceBlocks);
+    }
 
-        CACHE.put(cacheKey, result);
-        return result;
+    private static Optional<BlockPos> withinReach(BlockPos origin, Optional<BlockPos> pos, int maxDistanceBlocks) {
+        return pos.filter(p -> Math.sqrt(origin.distSqr(p)) <= maxDistanceBlocks);
     }
 
     // clear on server stop / world change - the cache isn't keyed by world seed, so it would otherwise leak stale results into a newly loaded world

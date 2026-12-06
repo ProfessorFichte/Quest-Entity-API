@@ -6,17 +6,21 @@
   "client": [
     "client.MerchantScreenMixin",
     "client.LivingEntityRendererMixin",
-    "client.MultiPlayerGameModeMixin"
+    "client.MultiPlayerGameModeMixin",
+    "client.ItemRendererQuestItemMixin"
   ],
   "mixins": [
     "VillagerMixin",
+    "EntityRemovalMixin",
     "PlayerInteractMixin",
     "ServerPlayerMixin",
     "LivingEntityMixin",
+    "DeliveryTargetDropsMixin",
     "BrewingStandBlockEntityMixin",
     "ServerPlayerGameModeMixin",
     "VillagerXpAccessor",
     "LootTableAccessor",
+    "MobPersistenceAccessor",
     "FishingRodHookedTriggerMixin",
     "AnvilMenuMixin",
     "SmithingMenuMixin",

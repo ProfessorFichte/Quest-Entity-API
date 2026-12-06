@@ -286,8 +286,10 @@ public record EntityQuestComponent(
     }
 
     public EntityQuestComponent withCooldown(UUID playerId, long durationMs) {
+        long now = System.currentTimeMillis();
         Map<UUID, Long> newCooldowns = new HashMap<>(questCooldowns);
-        newCooldowns.put(playerId, System.currentTimeMillis() + durationMs);
+        newCooldowns.values().removeIf(end -> end < now);
+        newCooldowns.put(playerId, now + durationMs);
 
         // cooldown replaces active quest
         Map<UUID, ActiveQuestData> newActiveQuests = new HashMap<>(activeQuests);
