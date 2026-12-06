@@ -238,6 +238,8 @@ public class QuestScreen extends Screen {
 
     private final int entityId;
     private final List<Quest> availableQuests;
+    private final Set<ResourceLocation> lockedQuests;
+    private final Set<ResourceLocation> notOfferedQuests;
     private final EntityQuestComponent questComponent;
     private final UUID playerId;
     // Giver-scoped LineSelectionState fields (see PlayerQuestData) for whichever quest_line_choice root(s)
@@ -435,9 +437,12 @@ public class QuestScreen extends Screen {
 
     public QuestScreen(int entityId, List<Quest> quests, EntityQuestComponent component, UUID playerId,
                         List<String> activeLine, List<String> resolvedLines, List<ResourceLocation> claimedRoots,
-                        List<ResourceLocation> acceptedRoots, Component questGiverName) {
+                        List<ResourceLocation> acceptedRoots, List<ResourceLocation> lockedQuests,
+                        List<ResourceLocation> notOfferedQuests, Component questGiverName) {
         super(Component.translatable("gui.quest_api.quest_screen.title", questGiverName));
         this.entityId = entityId;
+        this.lockedQuests = Set.copyOf(lockedQuests);
+        this.notOfferedQuests = Set.copyOf(notOfferedQuests);
         this.availableQuests = quests;
         this.questComponent = component;
         this.playerId = playerId;
@@ -666,18 +671,15 @@ public class QuestScreen extends Screen {
         }
     }
 
-    // A quest is locked when follow_quest_order is on, it's above tier 1, and some shown lower tier
-    // isn't completed yet. Only relevant with show_all_quests on, where the server sends locked tiers too.
+    // Locks come from the server (giver's tier_gating). Only shows up with show_all_quests on,
+    // otherwise locked quests aren't sent at all.
     private boolean isQuestLocked(Quest quest) {
-        if (!quest.followQuestOrder() || quest.tier() <= 1) {
-            return false;
-        }
-        for (Quest other : availableQuests) {
-            if (other.tier() < quest.tier() && !questComponent.hasCompletedQuest(playerId, other.id())) {
-                return true;
-            }
-        }
-        return false;
+        return lockedQuests.contains(quest.id());
+    }
+
+    // Listed for OPs but the giver isn't offering it right now.
+    private boolean isQuestNotOffered(Quest quest) {
+        return notOfferedQuests.contains(quest.id());
     }
 
     private void renderQuestList(GuiGraphics graphics, int mouseX, int mouseY) {
@@ -715,13 +717,14 @@ public class QuestScreen extends Screen {
                         : questComponent.getActiveQuest(playerId)
                                 .map(data -> data.questId().equals(quest.id()))
                                 .orElse(false);
-                boolean isCompleted = questComponent.hasCompletedQuest(playerId, quest.id());
+                boolean isCompleted = isFinished(quest);
                 boolean isLocked = !isCompleted && isQuestLocked(quest);
+                boolean isNotOffered = !isCompleted && !isLocked && isQuestNotOffered(quest);
 
                 // isActive wins over isCompleted here and below - a repeatable quest being re-run is
                 // technically both, but should read as active, not "already done"
                 int stateBoxV = isActive ? STATE_BOX_ACCEPTED_V
-                        : (isCompleted || isLocked) ? STATE_BOX_FINISHED_OR_LOCKED_V
+                        : (isCompleted || isLocked || isNotOffered) ?STATE_BOX_FINISHED_OR_LOCKED_V
                         : STATE_BOX_OPEN_V;
                 graphics.blit(TEXTURE, checkboxX, slotY, STATE_BOX_U, stateBoxV,
                         (nameBoxX - checkboxX) + questBoxWidth, QUEST_BOX_HEIGHT, TEXTURE_SIZE, TEXTURE_SIZE);
@@ -790,6 +793,15 @@ public class QuestScreen extends Screen {
         return 0;
     }
 
+    // Completed and not due again. A repeatable quest whose timer ran out counts as open,
+    // so it can be accepted again.
+    private boolean isFinished(Quest quest) {
+        if (!questComponent.hasCompletedQuest(playerId, quest.id())) return false;
+        if (quest.repeatAfterDays().isEmpty() || minecraft == null || minecraft.level == null) return true;
+        long completedAt = questComponent.getCompletionDayTime(playerId, quest.id());
+        return !quest.isDueForRepeat(completedAt, minecraft.level.getDayTime());
+    }
+
     // null unless selectedQuest is a completed, still-cooling-down repeatable quest. Minutes assume
     // normal tick speed, same as Quest.remainingRepeatTicks/isDueForRepeat.
     private String getRefreshTimerText() {
@@ -842,6 +854,13 @@ public class QuestScreen extends Screen {
         String refreshTimerText = getRefreshTimerText();
         if (refreshTimerText != null) {
             graphics.drawString(font, refreshTimerText, infoX, currentY, 0x606060, false);
+            currentY += 10;
+            currentY += 6;
+        }
+
+        if (isQuestNotOffered(selectedQuest)) {
+            graphics.drawString(font, Component.translatable("gui.quest_api.quest_screen.not_offered"),
+                    infoX, currentY, 0x808080, false);
             currentY += 10;
             currentY += 6;
         }
@@ -1552,6 +1571,10 @@ public class QuestScreen extends Screen {
         height += descLines.size() * 10 + 6;
 
         if (getRefreshTimerText() != null) {
+            height += 10 + 6;
+        }
+
+        if (isQuestNotOffered(selectedQuest)) {
             height += 10 + 6;
         }
 
@@ -3009,10 +3032,10 @@ public class QuestScreen extends Screen {
                     }
 
                     Quest quest = availableQuests.get(questIndex);
-                    if (isQuestLocked(quest)) {
+                    if (isQuestLocked(quest) || isQuestNotOffered(quest)) {
                         return true;
                     }
-                    boolean isCompleted = questComponent.hasCompletedQuest(playerId, quest.id());
+                    boolean isCompleted = isFinished(quest);
 
                     if (!isCompleted) {
                         if (isLineRootQuest(quest)) {

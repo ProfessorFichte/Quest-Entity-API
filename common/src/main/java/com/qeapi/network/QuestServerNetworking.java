@@ -16,6 +16,7 @@ import com.qeapi.quest.task.QuestTask;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import net.minecraft.ChatFormatting;
@@ -99,7 +100,12 @@ public final class QuestServerNetworking {
         ResourceLocation requestedQuest = quest.id();
         boolean offered = getAvailableQuestsForPlayer(allPools, component, player, entity).stream()
                 .anyMatch(available -> available.id().equals(requestedQuest));
-        if (!offered || com.qeapi.event.QuestEventHandler.isTierLocked(allPools, quest, component.getCompletedQuests(playerId))) {
+        if (!offered) {
+            player.sendSystemMessage(Component.translatable("message.quest_api.not_offered")
+                    .withStyle(ChatFormatting.RED));
+            return;
+        }
+        if (com.qeapi.event.QuestEventHandler.isTierLocked(allPools, component, player, entity.getUUID(), quest)) {
             player.sendSystemMessage(Component.translatable("message.quest_api.requirements_not_met")
                     .withStyle(ChatFormatting.RED));
             return;
@@ -925,10 +931,30 @@ public final class QuestServerNetworking {
 
         if (entity != null) com.qeapi.event.QuestGiverFocus.start(player, entity);
 
+        List<ResourceLocation> lockedQuests = List.of();
+        List<ResourceLocation> notOfferedQuests = List.of();
+        if (entity != null && component != null) {
+            List<QuestPool> pools = component.getAllQuestPools();
+            final EntityQuestComponent lockComponent = component;
+            lockedQuests = quests.stream()
+                    .filter(q -> com.qeapi.event.QuestEventHandler.isTierLocked(pools, lockComponent, player, entity.getUUID(), q))
+                    .map(Quest::id)
+                    .toList();
+
+            Set<ResourceLocation> offeredIds = getAvailableQuestsForPlayer(pools, lockComponent, player, entity).stream()
+                    .map(Quest::id)
+                    .collect(java.util.stream.Collectors.toSet());
+            List<ResourceLocation> locked = lockedQuests;
+            notOfferedQuests = quests.stream()
+                    .map(Quest::id)
+                    .filter(id -> !offeredIds.contains(id) && !locked.contains(id))
+                    .toList();
+        }
+
         OpenQuestMenuPacket packet = new OpenQuestMenuPacket(entityId, component, quests,
                 lineState.activeLine().map(List::of).orElse(List.of()),
                 List.copyOf(lineState.resolvedLines()), List.copyOf(lineState.claimedRoots()),
-                List.copyOf(lineState.acceptedRoots()));
+                List.copyOf(lineState.acceptedRoots()), lockedQuests, notOfferedQuests);
         QuestServerNetworking.send(player, packet);
     }
 
@@ -970,9 +996,13 @@ public final class QuestServerNetworking {
                                             List<QuestPool> allPools, Quest root, PlayerQuestData.LineSelectionState lineState) {
         boolean offered = getAvailableQuestsForPlayer(allPools, component, player, entity).stream()
                 .anyMatch(available -> available.id().equals(root.id()));
-        if (!offered
-                || !lineState.acceptedRoots().contains(root.id())
-                || com.qeapi.event.QuestEventHandler.isTierLocked(allPools, root, component.getCompletedQuests(player.getUUID()))
+        if (!offered) {
+            player.sendSystemMessage(Component.translatable("message.quest_api.not_offered")
+                    .withStyle(ChatFormatting.RED));
+            return false;
+        }
+        if (!lineState.acceptedRoots().contains(root.id())
+                || com.qeapi.event.QuestEventHandler.isTierLocked(allPools, component, player, entity.getUUID(), root)
                 || !root.meetsRequirements(player)) {
             player.sendSystemMessage(Component.translatable("message.quest_api.requirements_not_met")
                     .withStyle(ChatFormatting.RED));
@@ -1001,6 +1031,8 @@ public final class QuestServerNetworking {
         Optional<String> activeLine = com.qeapi.api.QuestEntityAccess.getPlayerData(player)
                 .getLineSelection(entityUuid).activeLine();
 
+        com.qeapi.quest.PoolBehavior behavior = component.poolBehavior();
+        Optional<String> chosenGroup = component.getChosenQuestGroup(playerId);
         java.util.Map<Integer, java.util.List<Quest>> questsByTier = new java.util.HashMap<>();
 
         for (QuestPool pool : pools) {
@@ -1008,26 +1040,12 @@ public final class QuestServerNetworking {
                 List<Quest> tierQuests = pool.getQuestsForTier(tier);
 
                 for (Quest quest : tierQuests) {
-                    if (quest.followQuestOrder() && quest.tier() > 1) {
-                        boolean canAccept = true;
-                        for (int lowerTier = 1; lowerTier < quest.tier(); lowerTier++) {
-                            List<Quest> lowerTierQuests = pool.getQuestsForTier(lowerTier);
-                            if (!lowerTierQuests.isEmpty()) {
-                                boolean hasCompletedInTier = lowerTierQuests.stream()
-                                        .anyMatch(q -> completedQuests.contains(q.id()));
-                                if (!hasCompletedInTier) {
-                                    canAccept = false;
-                                    break;
-                                }
-                            }
-                        }
-                        if (!canAccept && !com.qeapi.config.QuestAPIFunctionalConfig.get().show_all_quests) {
-                            continue;
-                        }
+                    if (behavior.isLocked(List.of(pool), quest, completedQuests, chosenGroup, activeLine)
+                            && !com.qeapi.config.QuestAPIFunctionalConfig.get().show_all_quests) {
+                        continue;
                     }
 
                     if (quest.questGroup().isPresent()) {
-                        Optional<String> chosenGroup = component.getChosenQuestGroup(playerId);
                         if (chosenGroup.isEmpty() || !chosenGroup.get().equals(quest.questGroup().get())) {
                             continue;
                         }
@@ -1053,6 +1071,10 @@ public final class QuestServerNetworking {
                     questsByTier.computeIfAbsent(tier, k -> new java.util.ArrayList<>()).add(quest);
                 }
             }
+        }
+
+        if (behavior.selection() != com.qeapi.quest.PoolBehavior.Selection.ONE_PER_TIER) {
+            return selectMany(pools, questsByTier, behavior, component, player, entity, chosenGroup, activeLine);
         }
 
         java.util.List<Quest> available = new java.util.ArrayList<>();
@@ -1131,6 +1153,93 @@ public final class QuestServerNetworking {
         }
 
         return available;
+    }
+
+    // selection all / random_n / rotating. Locked quests never take a slot here.
+    // The active quest always stays and takes one of the count slots.
+    // random_n refills freed slots right away, rotating keeps its set for the whole refresh window:
+    // completions inside the window don't change it, only the next window rolls a new set.
+    private static List<Quest> selectMany(List<QuestPool> pools, java.util.Map<Integer, java.util.List<Quest>> questsByTier,
+                                          com.qeapi.quest.PoolBehavior behavior, EntityQuestComponent component,
+                                          ServerPlayer player, Entity entity,
+                                          Optional<String> chosenGroup, Optional<String> activeLine) {
+        UUID playerId = player.getUUID();
+        long dayTime = player.serverLevel().getDayTime();
+        Set<ResourceLocation> completed = component.getCompletedQuests(playerId);
+        Optional<ResourceLocation> activeId = component.getActiveQuest(playerId).map(EntityQuestComponent.ActiveQuestData::questId);
+        java.util.function.Predicate<Quest> isActive = q -> activeId.filter(q.id()::equals).isPresent();
+
+        List<Quest> candidates = questsByTier.keySet().stream().sorted()
+                .flatMap(tier -> questsByTier.get(tier).stream())
+                .toList();
+
+        if (behavior.selection() == com.qeapi.quest.PoolBehavior.Selection.ALL) {
+            return candidates.stream()
+                    .filter(q -> isActive.test(q) || completed.contains(q.id()) || isQuestGeographicallyEligible(q, entity))
+                    .toList();
+        }
+
+        boolean rotating = behavior.selection() == com.qeapi.quest.PoolBehavior.Selection.ROTATING;
+        long windowTicks = behavior.refreshDays() * 24000L;
+        long window = dayTime / windowTicks;
+        long windowStart = window * windowTicks;
+
+        // rotating judges completion and locks as they were when the window started
+        Set<ResourceLocation> completedBefore = rotating
+                ? completed.stream()
+                        .filter(id -> component.getCompletionDayTime(playerId, id) < windowStart)
+                        .collect(java.util.stream.Collectors.toSet())
+                : completed;
+        long referenceTime = rotating ? windowStart : dayTime;
+
+        long seed = entity.getUUID().hashCode();
+        if (rotating) {
+            seed = seed * 31L + window;
+        }
+        final long finalSeed = seed;
+        java.util.Map<ResourceLocation, Double> scores = new java.util.HashMap<>();
+        for (Quest q : candidates) {
+            // mixed hash, since java.util.Random gives near-identical first values for close seeds
+            long mixed = mix64(finalSeed * 0x9E3779B97F4A7C15L + q.id().hashCode());
+            double roll = ((mixed >>> 11) + 1) * 0x1.0p-53;
+            scores.put(q.id(), Math.pow(roll, 1.0 / Math.max(1, q.weight())));
+        }
+        java.util.Comparator<Quest> byScore = java.util.Comparator.comparingDouble((Quest q) -> scores.get(q.id())).reversed();
+
+        int count = behavior.countOrDefault();
+        List<Quest> picked = new java.util.ArrayList<>();
+        candidates.stream().filter(isActive).findFirst().ifPresent(picked::add);
+
+        List<Quest> unlocked = candidates.stream()
+                .filter(q -> !picked.contains(q))
+                .filter(q -> !behavior.isLocked(pools, q, completedBefore, chosenGroup, activeLine))
+                .toList();
+
+        unlocked.stream()
+                .filter(q -> !completedBefore.contains(q.id())
+                        || q.isDueForRepeat(component.getCompletionDayTime(playerId, q.id()), referenceTime))
+                .filter(q -> isQuestGeographicallyEligible(q, entity))
+                .sorted(byScore)
+                .limit(Math.max(0, count - picked.size()))
+                .forEach(picked::add);
+
+        unlocked.stream()
+                .filter(q -> !picked.contains(q) && completed.contains(q.id()))
+                .sorted(byScore)
+                .limit(Math.max(0, count - picked.size()))
+                .forEach(picked::add);
+
+        return picked.stream()
+                .sorted(java.util.Comparator.comparingInt(Quest::tier).thenComparing(byScore))
+                .toList();
+    }
+
+    private static long mix64(long x) {
+        x ^= x >>> 33;
+        x *= 0xff51afd7ed558ccdL;
+        x ^= x >>> 33;
+        x *= 0xc4ceb9fe1a85ec53L;
+        return x ^ (x >>> 33);
     }
 
     // if due for repeat and opted into shuffle_refreshing_quests, weighted-randomly swaps in a different repeatable quest from the tier, falling back to previousQuest otherwise;

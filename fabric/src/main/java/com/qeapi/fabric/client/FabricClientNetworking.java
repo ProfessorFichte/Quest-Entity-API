@@ -155,6 +155,8 @@ public final class FabricClientNetworking {
                 packet.resolvedLines(),
                 packet.claimedRoots(),
                 packet.acceptedRoots(),
+                packet.lockedQuests(),
+                packet.notOfferedQuests(),
                 questGiverName
         ));
     }

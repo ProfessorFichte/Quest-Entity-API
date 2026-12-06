@@ -195,6 +195,8 @@ public final class QuestAPINeoForgeClient {
                 packet.resolvedLines(),
                 packet.claimedRoots(),
                 packet.acceptedRoots(),
+                packet.lockedQuests(),
+                packet.notOfferedQuests(),
                 questGiverName
         ));
     }
