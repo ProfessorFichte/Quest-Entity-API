@@ -13,6 +13,7 @@ public final class QENetworking {
     public static final ResourceLocation QUEST_PROGRESS = QuestAPI.id("quest_progress");
     public static final ResourceLocation REQUEST_QUEST_MENU = QuestAPI.id("request_quest_menu");
     public static final ResourceLocation REQUEST_MERCHANT_MENU = QuestAPI.id("request_merchant_menu");
+    public static final ResourceLocation CLOSE_QUEST_MENU = QuestAPI.id("close_quest_menu");
     public static final ResourceLocation CHOOSE_QUEST_LINE = QuestAPI.id("choose_quest_line");
     public static final ResourceLocation CLAIM_QUEST_LINE_ROOT = QuestAPI.id("claim_quest_line_root");
     public static final ResourceLocation CANCEL_QUEST_LINE = QuestAPI.id("cancel_quest_line");

@@ -31,7 +31,9 @@ public record SyncEntityQuestsPacket(
         boolean enraged,
         Optional<Component> overworldAvailableText,
         Optional<Component> overworldFinishedText,
-        Optional<ResourceLocation> markerTextureOverride
+        Optional<ResourceLocation> markerTextureOverride,
+        // decided on the server (QuestEntity#shouldShowQuestMarker), since e.g. day time isn't reliable on the client
+        boolean markerHidden
 ) implements CustomPacketPayload {
 
     public static final ResourceLocation ID = QuestAPI.id("sync_entity_quests");
@@ -51,7 +53,8 @@ public record SyncEntityQuestsPacket(
                     ComponentSerialization.CODEC.optionalFieldOf("overworld_finished_text")
                             .forGetter(SyncEntityQuestsPacket::overworldFinishedText),
                     ResourceLocation.CODEC.optionalFieldOf("marker_texture_override")
-                            .forGetter(SyncEntityQuestsPacket::markerTextureOverride)
+                            .forGetter(SyncEntityQuestsPacket::markerTextureOverride),
+                    Codec.BOOL.optionalFieldOf("marker_hidden", false).forGetter(SyncEntityQuestsPacket::markerHidden)
             ).apply(instance, SyncEntityQuestsPacket::new)
     );
 
