@@ -267,6 +267,8 @@ public class QuestScreen extends Screen {
     private int descriptionScrollOffset = 0;
     private int maxInfoScroll = 0;
     private boolean isDraggingInfoScrollbar = false;
+    private Quest measuredInfoQuest = null;
+    private int measuredInfoHeight = 0;
 
     private int selectedQuestIndex = -1;
     private Quest selectedQuest = null;
@@ -461,6 +463,15 @@ public class QuestScreen extends Screen {
     public void removed() {
         super.removed();
         ClientQuestCache.saveScrollPositions(entityId, questScrollOffset, infoScrollOffset, selectedQuestIndex);
+        // checked after setScreen finished: a refresh replaces this screen with one for the same giver
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+        int closedEntityId = entityId;
+        mc.execute(() -> {
+            if (mc.getConnection() == null) return;
+            if (!(mc.screen instanceof QuestScreen next) || next.entityId != closedEntityId) {
+                ClientPacketSender.sendCloseQuestMenu(closedEntityId);
+            }
+        });
     }
 
     @Override
@@ -802,6 +813,9 @@ public class QuestScreen extends Screen {
         int infoHeight = INFO_BOX_HEIGHT - 8;
 
         int contentHeight = calculateInfoContentHeight();
+        if (measuredInfoQuest == selectedQuest) {
+            contentHeight = Math.max(contentHeight, measuredInfoHeight);
+        }
         maxInfoScroll = Math.max(0, contentHeight - infoHeight);
         infoScrollOffset = Math.max(0, Math.min(infoScrollOffset, maxInfoScroll));
 
@@ -907,6 +921,7 @@ public class QuestScreen extends Screen {
         QuestProgress progress = getProgressForQuest(selectedQuest);
         for (int i = 0; i < selectedQuest.tasks().size(); i++) {
             QuestTask task = selectedQuest.tasks().get(i);
+            if (task instanceof com.qeapi.quest.task.SkippedTask) continue;
             boolean complete = task.isComplete(progress, i);
             boolean taskLocked = !selectedQuest.isTaskUnlocked(progress, i);
             // "(OR)" hint on every choice_group member except the group's own last one in list order (see
@@ -956,9 +971,12 @@ public class QuestScreen extends Screen {
                 } else {
                     taskText = task.getDisplayText(progress, i);
                 }
-            } else if (task instanceof SpellBindTask spellBindTask && spellBindTask.spellPool().isPresent()
+            } else if (task instanceof SpellBindTask spellBindTask
+                    && (spellBindTask.spellPool().isPresent() || !spellBindTask.spellIds().isEmpty())
                     && SpellEngineClientCompat.isLoaded() && minecraft.player != null) {
-                String resolvedName = resolvedPoolSpellName(i, spellBindTask.spellPool().get());
+                String resolvedName = !spellBindTask.spellIds().isEmpty()
+                        ? spellNames(spellBindTask.spellIds())
+                        : resolvedPoolSpellName(i, spellBindTask.spellPool().get());
                 if (resolvedName != null) {
                     int current = Math.min(progress.getTaskProgress(i), spellBindTask.amount());
                     taskText = Component.translatable("task.quest_api.spell_bind_dynamic",
@@ -1412,6 +1430,9 @@ public class QuestScreen extends Screen {
             currentY = renderRewardChoicePools(graphics, infoX, currentY, infoWidth, mouseX, mouseY);
         }
 
+        measuredInfoQuest = selectedQuest;
+        measuredInfoHeight = currentY - (infoY - infoScrollOffset);
+
         graphics.disableScissor();
 
         if (maxInfoScroll > 0) {
@@ -1551,6 +1572,7 @@ public class QuestScreen extends Screen {
         QuestProgress progress = getProgressForQuest(selectedQuest);
         for (int i = 0; i < selectedQuest.tasks().size(); i++) {
             QuestTask task = selectedQuest.tasks().get(i);
+            if (task instanceof com.qeapi.quest.task.SkippedTask) continue;
             String prefix = task.isComplete(progress, i) ? "\u2713 " : "\u2022 ";
             String taskStr = prefix + task.getDisplayText(progress, i).getString();
 
@@ -1596,34 +1618,40 @@ public class QuestScreen extends Screen {
 
         // has to match the width/prefix conventions renderReward actually uses per reward type
         for (QuestReward reward : selectedQuest.rewards()) {
-            boolean hasIcon = rewardHasIcon(reward);
-            // every icon type now aligns to the same x/wrap math as TargetItemReward's bordered icon
-            // (see renderReward) - so the same width formula applies whether or not it's bordered
-            int textWidth = hasIcon ? (infoBoxWidth - 8 - 20 - SELECTION_TEXT_X_OFFSET) : (infoBoxWidth - 8);
-            String displayText;
-            if (reward instanceof SpellBindReward spellBind && SpellEngineClientCompat.isLoaded() && minecraft.player != null) {
-                displayText = SpellEngineClientCompat.spellBindText(spellBind, minecraft.player).getString();
-            } else {
-                displayText = reward.getDisplayText().getString();
-            }
-            String rewardStr = hasIcon ? displayText : "• " + displayText;
-            List<FormattedCharSequence> rewardLines = font.split(Component.literal(rewardStr), textWidth);
-            int lineHeight = 4 + rewardLines.size() * 10 + 4;
-            // must match renderTargetItemReward's own minimum, or a short bordered reward's height
-            // gets under-counted here and the scroll range comes up short
-            int rowHeight = TargetItemReward.picker(reward) != null ? Math.max(lineHeight, SELECTION_SIZE + 3) : lineHeight;
             // every row reserves this minimum regardless of its own type, since the next reward could
             // be a bordered TargetItemReward whose border overhangs upward by SELECTION_INSET past y
-            height += Math.max(rowHeight, 16 + SELECTION_INSET + 3);
+            height += Math.max(rewardRowHeight(reward, false), 16 + SELECTION_INSET + 3);
         }
 
         for (RewardChoicePool pool : selectedQuest.rewardChoicePools()) {
             height += 12; // "Choose X/Y of Z:" header
-            height += (int) pool.options().stream().filter(RewardChoicePool.Option::isAvailable).count() * 18;
+            for (RewardChoicePool.Option option : pool.options()) {
+                if (option.isAvailable()) {
+                    height += rewardRowHeight(option.reward(), true);
+                }
+            }
             height += 4;
         }
 
         return height;
+    }
+
+    // has to match the width/prefix conventions renderReward actually uses per reward type
+    private int rewardRowHeight(QuestReward reward, boolean inPool) {
+        boolean hasIcon = rewardHasIcon(reward);
+        int textWidth = hasIcon ? (infoBoxWidth - 8 - 20 - SELECTION_TEXT_X_OFFSET) : (infoBoxWidth - 8);
+        String displayText;
+        if (reward instanceof SpellBindReward spellBind && SpellEngineClientCompat.isLoaded() && minecraft.player != null) {
+            displayText = SpellEngineClientCompat.spellBindText(spellBind, minecraft.player).getString();
+        } else {
+            displayText = reward.getDisplayText().getString();
+        }
+        String rewardStr = hasIcon ? displayText : "• " + displayText;
+        List<FormattedCharSequence> rewardLines = font.split(Component.literal(rewardStr), textWidth);
+        int lineHeight = 4 + rewardLines.size() * 10 + 4;
+        TargetItemReward targeted = TargetItemReward.picker(reward);
+        boolean bordered = targeted != null && !(inPool && targeted.targetOptional());
+        return bordered ? Math.max(lineHeight, SELECTION_SIZE + 3) : lineHeight;
     }
 
     // rewardIndex is this reward's index into selectedQuest.rewards(), or -1 for a reward-choice-pool
@@ -1868,9 +1896,13 @@ public class QuestScreen extends Screen {
                     renderSelectionBorder(graphics, x + SELECTION_ICON_X_OFFSET - 2, optionStartY);
                 }
 
-                if (optionStartY >= guiTop + INFO_BOX_Y && currentY <= guiTop + INFO_BOX_Y + INFO_BOX_HEIGHT) {
-                    choiceAreas.add(new ChoiceArea(poolIndex, optionIndex, x - 2, optionStartY - 1,
-                            maxWidth + 2, currentY - optionStartY + 1));
+                int boxTop = guiTop + INFO_BOX_Y;
+                int boxBottom = guiTop + INFO_BOX_Y + INFO_BOX_HEIGHT;
+                int areaTop = Math.max(optionStartY - 1, boxTop);
+                int areaBottom = Math.min(currentY, boxBottom);
+                if (areaBottom > areaTop) {
+                    choiceAreas.add(new ChoiceArea(poolIndex, optionIndex, x - 2, areaTop,
+                            maxWidth + 2, areaBottom - areaTop));
                 }
             }
 
@@ -2776,6 +2808,12 @@ public class QuestScreen extends Screen {
 
     // spell_bind/spell_pool_complete's task text - same rotating representative-spell idea as
     // getDisplaySpellForPool, just already turned into a display name; null if unresolvable
+    private String spellNames(java.util.List<ResourceLocation> spellIds) {
+        return spellIds.stream()
+                .map(id -> SpellEngineClientCompat.spellName(id, minecraft.player))
+                .collect(java.util.stream.Collectors.joining(", "));
+    }
+
     private String resolvedPoolSpellName(int taskIndex, ResourceLocation poolId) {
         ResourceLocation currentSpell = getDisplaySpellForPool(taskIndex, poolId);
         return currentSpell != null ? SpellEngineClientCompat.spellName(currentSpell, minecraft.player) : null;

@@ -51,11 +51,6 @@ public final class FabricClientNetworking {
             });
         });
 
-        ClientPlayNetworking.registerGlobalReceiver(ShowHudMessagePacket.TYPE, (packet, context) -> {
-            context.client().execute(() -> {
-                handleShowHudMessage(packet);
-            });
-        });
 
         // Lets the GUI send packets without depending on ClientPlayNetworking directly
         ClientPacketSender.setInstance(new ClientPacketSender.PacketSender() {
@@ -83,6 +78,11 @@ public final class FabricClientNetworking {
             @Override
             public void sendRequestMerchantMenu(int entityId) {
                 ClientPlayNetworking.send(new RequestMerchantMenuPacket(entityId));
+            }
+
+            @Override
+            public void sendCloseQuestMenu(int entityId) {
+                ClientPlayNetworking.send(new com.qeapi.network.packet.CloseQuestMenuPacket(entityId));
             }
 
             @Override
@@ -178,17 +178,11 @@ public final class FabricClientNetworking {
         );
         ClientQuestCache.setOverworldText(packet.entityUuid(), packet.overworldAvailableText(), packet.overworldFinishedText());
         ClientQuestCache.setMarkerTextureOverride(packet.entityUuid(), packet.markerTextureOverride());
+        ClientQuestCache.setMarkerHidden(packet.entityUuid(), packet.markerHidden());
     }
 
     private static void handleJournal(JournalPacket packet) {
-        net.minecraft.client.Minecraft minecraft = net.minecraft.client.Minecraft.getInstance();
-        // reuse the same screen instance when it's already open, so favoriting/cancelling doesn't
-        // reset the search filter, scroll position, or selected row (see updateEntries)
-        if (minecraft.screen instanceof com.qeapi.client.gui.QuestJournalScreen journalScreen) {
-            journalScreen.updateEntries(packet.entries());
-        } else {
-            minecraft.setScreen(new com.qeapi.client.gui.QuestJournalScreen(packet.entries()));
-        }
+        com.qeapi.client.QuestJournalClient.handle(packet.entries());
     }
 
     private static void handleSyncDeliveryTarget(SyncDeliveryTargetPacket packet) {
@@ -210,8 +204,4 @@ public final class FabricClientNetworking {
         ClientQuestCache.setDeliveryTarget(packet.entityUuid(), stack);
     }
 
-    private static void handleShowHudMessage(ShowHudMessagePacket packet) {
-        if (!com.qeapi.config.QuestAPIVisualConfig.get().hud_messages_enabled) return;
-        com.qeapi.client.ClientHudMessageState.show(packet.message());
-    }
 }

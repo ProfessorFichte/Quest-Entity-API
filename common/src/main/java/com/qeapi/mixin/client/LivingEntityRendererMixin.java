@@ -25,12 +25,13 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity> extends 
     private void quest_api$renderQuestMarker(T entity, float entityYaw, float partialTick,
                                            PoseStack poseStack, MultiBufferSource buffer,
                                            int packedLight, CallbackInfo ci) {
+        boolean nameVisible = this.shouldShowName(entity) && this.entityRenderDispatcher.distanceToSqr(entity) <= 4096.0;
         if (QuestMarkerRenderer.shouldRender(entity)) {
             float markerLift = QuestOverworldTextRenderer.getMarkerLift(entity);
-            QuestMarkerRenderer.render(entity, poseStack, buffer, partialTick, packedLight, markerLift);
+            QuestMarkerRenderer.render(entity, poseStack, buffer, partialTick, packedLight, markerLift, nameVisible);
         }
         if (QuestMarkerRenderer.shouldRenderDeliveryItem(entity)) {
-            QuestMarkerRenderer.renderDeliveryItem(entity, poseStack, buffer, partialTick, packedLight);
+            QuestMarkerRenderer.renderDeliveryItem(entity, poseStack, buffer, partialTick, packedLight, nameVisible);
         }
         QuestOverworldTextRenderer.render(entity, poseStack, buffer, partialTick, packedLight);
     }

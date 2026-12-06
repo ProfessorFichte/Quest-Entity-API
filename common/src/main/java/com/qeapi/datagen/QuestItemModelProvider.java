@@ -73,6 +73,12 @@ public class QuestItemModelProvider implements DataProvider {
             overrides.add(override);
         }
 
+        // the base item model belongs to Quest API; other mods only ship their quest_item/<n> models,
+        // which QuestItemModels picks up at runtime
+        if (!modId.equals(com.qeapi.QuestAPI.MOD_ID)) {
+            return CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new));
+        }
+
         JsonObject baseModel = new JsonObject();
         baseModel.addProperty("parent", "minecraft:item/generated");
         JsonObject baseTextures = new JsonObject();

@@ -31,6 +31,9 @@ public final class ClientQuestCache {
 
     private static final Map<UUID, Integer> UUID_TO_ID = new ConcurrentHashMap<>();
 
+    // QuestEntity givers whose marker the server says to hide right now (shouldShowQuestMarker false)
+    private static final Set<UUID> MARKER_HIDDEN = ConcurrentHashMap.newKeySet();
+
     private ClientQuestCache() {}
 
     public static void markEntityHasQuests(UUID entityUuid, int entityId, EntityQuestComponent component) {
@@ -77,6 +80,14 @@ public final class ClientQuestCache {
         }
     }
 
+    public static void setMarkerHidden(UUID entityUuid, boolean hidden) {
+        if (hidden) MARKER_HIDDEN.add(entityUuid); else MARKER_HIDDEN.remove(entityUuid);
+    }
+
+    public static boolean isMarkerHidden(UUID entityUuid) {
+        return MARKER_HIDDEN.contains(entityUuid);
+    }
+
     public static boolean hasQuests(UUID entityUuid) {
         return ENTITIES_WITH_QUESTS.contains(entityUuid);
     }
@@ -119,6 +130,7 @@ public final class ClientQuestCache {
         ENTITIES_WITH_COMPLETE_QUEST.clear();
         ENTITIES_ALL_QUESTS_COMPLETE.clear();
         ENTITIES_ENRAGED.clear();
+        MARKER_HIDDEN.clear();
         ENTITY_COMPONENTS.clear();
         UUID_TO_ID.clear();
         DELIVERY_TARGET_ITEMS.clear();
@@ -136,6 +148,7 @@ public final class ClientQuestCache {
         ENTITIES_WITH_COMPLETE_QUEST.remove(entityUuid);
         ENTITIES_ALL_QUESTS_COMPLETE.remove(entityUuid);
         ENTITIES_ENRAGED.remove(entityUuid);
+        MARKER_HIDDEN.remove(entityUuid);
         ENTITY_COMPONENTS.remove(entityId);
         UUID_TO_ID.remove(entityUuid);
         DELIVERY_TARGET_ITEMS.remove(entityUuid);

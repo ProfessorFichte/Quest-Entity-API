@@ -2,11 +2,9 @@ package com.qeapi.neoforge.client;
 
 import com.qeapi.QuestAPI;
 import com.qeapi.block.QuestBlockEntities;
-import com.qeapi.client.ClientHudMessageState;
 import com.qeapi.client.ClientQuestCache;
 import com.qeapi.client.QuestKeybinds;
 import com.qeapi.client.render.QuestBlockEntityRenderer;
-import com.qeapi.client.render.QuestHudMessageRenderer;
 import com.qeapi.network.ClientPacketSender;
 import com.qeapi.network.packet.AcceptQuestPacket;
 import com.qeapi.network.packet.JournalPacket;
@@ -34,7 +32,6 @@ import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
-import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -72,6 +69,11 @@ public final class QuestAPINeoForgeClient {
             @Override
             public void sendRequestMerchantMenu(int entityId) {
                 PacketDistributor.sendToServer(new RequestMerchantMenuPacket(entityId));
+            }
+
+            @Override
+            public void sendCloseQuestMenu(int entityId) {
+                PacketDistributor.sendToServer(new com.qeapi.network.packet.CloseQuestMenuPacket(entityId));
             }
 
             @Override
@@ -121,10 +123,18 @@ public final class QuestAPINeoForgeClient {
             @Override public void syncEntityQuests(SyncEntityQuestsPacket packet) { handleSyncEntityQuests(packet); }
             @Override public void syncDeliveryTarget(SyncDeliveryTargetPacket packet) { handleSyncDeliveryTarget(packet); }
             @Override public void journal(JournalPacket packet) { handleJournal(packet); }
-            @Override public void showHudMessage(com.qeapi.network.packet.ShowHudMessagePacket packet) { handleShowHudMessage(packet); }
         });
         modEventBus.addListener(this::registerKeyMappings);
         modEventBus.addListener(this::registerRenderers);
+        com.qeapi.client.QuestHubEntry.register();
+        com.qeapi.client.QuestHudSource.register();
+        modEventBus.addListener((net.neoforged.neoforge.client.event.ModelEvent.RegisterAdditional event) -> {
+            for (var id : com.qeapi.client.QuestItemModels.discover(net.minecraft.client.Minecraft.getInstance().getResourceManager())) {
+                event.register(net.minecraft.client.resources.model.ModelResourceLocation.standalone(id));
+            }
+        });
+        com.qeapi.client.QuestItemModels.setBakedLookup(id -> net.minecraft.client.Minecraft.getInstance().getModelManager()
+                .getModel(net.minecraft.client.resources.model.ModelResourceLocation.standalone(id)));
 
         ModLoadingContext.get().registerExtensionPoint(IConfigScreenFactory.class,
                 () -> (modContainer, parent) -> AutoConfig.getConfigScreen(QuestAPIVisualConfig.class, parent).get());
@@ -132,12 +142,10 @@ public final class QuestAPINeoForgeClient {
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> {
             QuestAPI.LOGGER.debug("Clearing client quest cache on disconnect");
             ClientQuestCache.clear();
-            ClientHudMessageState.clear();
+            com.qeapi.client.QuestJournalClient.reset();
         });
 
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> QuestKeybinds.tick());
-        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> ClientHudMessageState.tick());
-        NeoForge.EVENT_BUS.addListener((RenderGuiEvent.Post event) -> QuestHudMessageRenderer.render(event.getGuiGraphics()));
     }
 
     private void registerKeyMappings(RegisterKeyMappingsEvent event) {
@@ -146,6 +154,15 @@ public final class QuestAPINeoForgeClient {
 
     private void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerBlockEntityRenderer(QuestBlockEntities.QUEST_BLOCK_ENTITY, QuestBlockEntityRenderer::new);
+        registerTestEntityRenderer(event);
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static void registerTestEntityRenderer(EntityRenderersEvent.RegisterRenderers event) {
+        if (com.qeapi.testing.TestQuestGiver.TYPE != null) {
+            event.registerEntityRenderer(com.qeapi.testing.TestQuestGiver.TYPE,
+                    (net.minecraft.client.renderer.entity.EntityRendererProvider) net.minecraft.client.renderer.entity.VillagerRenderer::new);
+        }
     }
 
     // ==================== Client Handlers ====================
@@ -201,17 +218,11 @@ public final class QuestAPINeoForgeClient {
         );
         ClientQuestCache.setOverworldText(packet.entityUuid(), packet.overworldAvailableText(), packet.overworldFinishedText());
         ClientQuestCache.setMarkerTextureOverride(packet.entityUuid(), packet.markerTextureOverride());
+        ClientQuestCache.setMarkerHidden(packet.entityUuid(), packet.markerHidden());
     }
 
     private static void handleJournal(JournalPacket packet) {
-        Minecraft minecraft = Minecraft.getInstance();
-        // reuse the same screen instance when it's already open, so favoriting/cancelling doesn't
-        // reset the search filter, scroll position, or selected row (see updateEntries)
-        if (minecraft.screen instanceof com.qeapi.client.gui.QuestJournalScreen journalScreen) {
-            journalScreen.updateEntries(packet.entries());
-        } else {
-            minecraft.setScreen(new com.qeapi.client.gui.QuestJournalScreen(packet.entries()));
-        }
+        com.qeapi.client.QuestJournalClient.handle(packet.entries());
     }
 
     private static void handleSyncDeliveryTarget(SyncDeliveryTargetPacket packet) {
@@ -231,10 +242,5 @@ public final class QuestAPINeoForgeClient {
         }
 
         ClientQuestCache.setDeliveryTarget(packet.entityUuid(), stack);
-    }
-
-    private static void handleShowHudMessage(com.qeapi.network.packet.ShowHudMessagePacket packet) {
-        if (!QuestAPIVisualConfig.get().hud_messages_enabled) return;
-        com.qeapi.client.ClientHudMessageState.show(packet.message());
     }
 }

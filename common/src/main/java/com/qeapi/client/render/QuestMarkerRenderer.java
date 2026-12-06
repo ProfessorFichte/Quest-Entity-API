@@ -15,6 +15,8 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityAttachment;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix4f;
@@ -40,16 +42,20 @@ public class QuestMarkerRenderer {
 
     public static void render(Entity entity, PoseStack poseStack, MultiBufferSource buffer,
                                float partialTick, int packedLight) {
-        render(entity, poseStack, buffer, partialTick, packedLight, 0f);
+        render(entity, poseStack, buffer, partialTick, packedLight, 0f, false);
     }
 
     // extraHeightLift lets QuestOverworldTextRenderer push the marker up when the text below it needs more room
     public static void render(Entity entity, PoseStack poseStack, MultiBufferSource buffer,
-                               float partialTick, int packedLight, float extraHeightLift) {
+                               float partialTick, int packedLight, float extraHeightLift, boolean nameVisible) {
         MarkerState state = getMarkerState(entity);
         if (state == MarkerState.NONE) return;
 
-        float height = entity.getBbHeight() + QuestAPIVisualConfig.get().quest_marker_height_offset + extraHeightLift;
+        float height = entity.getBbHeight() + QuestAPIVisualConfig.get().quest_marker_height_offset;
+        if (nameVisible) {
+            height = Math.max(height, aboveNameTag(entity, partialTick));
+        }
+        height += extraHeightLift;
         Optional<ResourceLocation> textureOverride = ClientQuestCache.getMarkerTextureOverride(entity.getUUID());
         renderAtHeight(state, height, entity.level().getGameTime(), poseStack, buffer, partialTick, packedLight, textureOverride);
     }
@@ -146,10 +152,9 @@ public class QuestMarkerRenderer {
     }
 
     public static MarkerState getMarkerState(Entity entity) {
-        if (entity instanceof QuestEntity questEntity) {
-            if (!questEntity.shouldShowQuestMarker()) {
-                return MarkerState.NONE;
-            }
+        // shouldShowQuestMarker is evaluated on the server and arrives with the sync packet
+        if (entity instanceof QuestEntity && ClientQuestCache.isMarkerHidden(entity.getUUID())) {
+            return MarkerState.NONE;
         }
 
         return getMarkerState(entity.getUUID());
@@ -195,7 +200,7 @@ public class QuestMarkerRenderer {
     // overlay regardless of whether the item is actually enchanted - cheapest reliable "glowing"
     // look available through the normal item render path, applied only to this display copy.
     public static void renderDeliveryItem(Entity entity, PoseStack poseStack, MultiBufferSource buffer,
-                                           float partialTick, int packedLight) {
+                                           float partialTick, int packedLight, boolean nameVisible) {
         ItemStack item = ClientQuestCache.getDeliveryTargetItem(entity.getUUID());
         if (item == null || item.isEmpty()) return;
 
@@ -208,6 +213,9 @@ public class QuestMarkerRenderer {
         poseStack.pushPose();
 
         float height = entity.getBbHeight() + config.delivery_item_height_offset;
+        if (nameVisible) {
+            height = Math.max(height, aboveNameTag(entity, partialTick));
+        }
         poseStack.translate(0, height, 0);
 
         float time = (entity.level().getGameTime() + partialTick) * BOB_SPEED;
@@ -225,6 +233,13 @@ public class QuestMarkerRenderer {
                 poseStack, buffer, entity.level(), 0);
 
         poseStack.popPose();
+    }
+
+    // lowest height that keeps a floating icon clear of the vanilla name tag
+    private static float aboveNameTag(Entity entity, float partialTick) {
+        Vec3 tag = entity.getAttachments().getNullable(EntityAttachment.NAME_TAG, 0, entity.getViewYRot(partialTick));
+        if (tag == null) return 0f;
+        return (float) tag.y + 0.5f + QuestAPIVisualConfig.get().name_tag_icon_gap;
     }
 
     public enum MarkerState {

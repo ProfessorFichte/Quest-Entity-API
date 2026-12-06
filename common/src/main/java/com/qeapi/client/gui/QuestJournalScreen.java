@@ -325,10 +325,23 @@ public class QuestJournalScreen extends Screen {
 
     private final List<HoverArea> hoverAreas = new ArrayList<>();
 
+    // the RPG Hub when opened from there, otherwise null (closing goes back to the game)
+    private final Screen parent;
+
     public QuestJournalScreen(List<JournalEntry> entries) {
+        this(entries, null);
+    }
+
+    public QuestJournalScreen(List<JournalEntry> entries, Screen parent) {
         super(Component.translatable("gui.quest_api.journal_screen.title"));
+        this.parent = parent;
         this.allEntries = sortByFavorite(entries);
         this.visibleEntries = this.allEntries;
+    }
+
+    @Override
+    public void onClose() {
+        minecraft.setScreen(parent);
     }
 
     // stable sort - the favorited entry (at most one) moves to the top, everything else keeps the
@@ -651,6 +664,7 @@ public class QuestJournalScreen extends Screen {
         List<GridIcon> taskIcons = new ArrayList<>();
         for (int i = 0; i < quest.tasks().size(); i++) {
             QuestTask task = quest.tasks().get(i);
+            if (task instanceof com.qeapi.quest.task.SkippedTask) continue;
             boolean taskComplete = completed || task.isComplete(progress, i);
             int taskIndex = i;
             List<Component> tooltip = new ArrayList<>();
@@ -888,6 +902,8 @@ public class QuestJournalScreen extends Screen {
         Optional<ItemStack> displayItem = reward.getDisplayItem(displayRegistries()).filter(stack -> !stack.isEmpty());
         if (displayItem.isPresent()) {
             graphics.renderItem(displayItem.get(), x - 2, y);
+        } else if (reward.getDisplayTexture().isPresent()) {
+            graphics.blit(reward.getDisplayTexture().get(), x - 2, y, 0, 0, 16, 16, 16, 16);
         } else {
             graphics.blit(DEFAULT_ICON, x - 2, y, 0, 0, 16, 16, 16, 16);
         }
@@ -915,8 +931,13 @@ public class QuestJournalScreen extends Screen {
                 return Component.translatable("task.quest_api.spell_cast_dynamic",
                         spellCastTask.amount(), resolvedName.get(), current, spellCastTask.amount());
             }
-        } else if (task instanceof SpellBindTask spellBindTask && spellBindTask.spellPool().isPresent()) {
-            Optional<String> resolvedName = firstSpellInPool(spellBindTask.spellPool().get());
+        } else if (task instanceof SpellBindTask spellBindTask
+                && (spellBindTask.spellPool().isPresent() || !spellBindTask.spellIds().isEmpty())) {
+            Optional<String> resolvedName = !spellBindTask.spellIds().isEmpty()
+                    ? Optional.of(spellBindTask.spellIds().stream()
+                            .map(id -> SpellEngineClientCompat.spellName(id, minecraft.player))
+                            .collect(java.util.stream.Collectors.joining(", ")))
+                    : firstSpellInPool(spellBindTask.spellPool().get());
             if (resolvedName.isPresent()) {
                 int current = Math.min(progress.getTaskProgress(taskIndex), spellBindTask.amount());
                 return Component.translatable("task.quest_api.spell_bind_dynamic",
@@ -1126,7 +1147,8 @@ public class QuestJournalScreen extends Screen {
         }
 
         height += 12;
-        height += iconGridHeight(quest.tasks().size(), infoWidth - GRID_LEFT_INSET);
+        height += iconGridHeight((int) quest.tasks().stream()
+                .filter(t -> !(t instanceof com.qeapi.quest.task.SkippedTask)).count(), infoWidth - GRID_LEFT_INSET);
         height += 6;
 
         height += 12;
