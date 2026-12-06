@@ -8,6 +8,7 @@ import com.qeapi.QuestAPI;
 import com.qeapi.item.QuestItemDefinition;
 import com.qeapi.quest.Quest;
 import com.qeapi.quest.QuestPool;
+import com.qeapi.quest.requirement.CompletedPoolsRequirement;
 import com.qeapi.quest.requirement.HasAdvancementRequirement;
 import com.qeapi.quest.requirement.HasItemRequirement;
 import com.qeapi.quest.requirement.HasLevelRequirement;
@@ -41,6 +42,8 @@ public abstract class QuestProvider implements DataProvider {
     private final Map<ResourceLocation, QuestPool> pools = new HashMap<>();
     // "#tag"/quest-id references (see includePool) written into a pool's generated tag so one quest can belong to several pools
     private final Map<ResourceLocation, List<String>> poolExtraTagValues = new HashMap<>();
+    // per quest: JSON array name ("tasks", "requirements", "rewards") -> element index -> required_mod
+    private final Map<ResourceLocation, Map<String, Map<Integer, String>>> elementRequiredMods = new HashMap<>();
 
     protected QuestProvider(PackOutput output, String modId) {
         this.output = output;
@@ -88,6 +91,16 @@ public abstract class QuestProvider implements DataProvider {
                         .orElse(null);
 
                 if (json != null) {
+                    // required_mod per element is read by QuestModGate on load, the element codecs ignore it
+                    elementRequiredMods.getOrDefault(quest.id(), Map.of()).forEach((arrayName, byIndex) -> {
+                        if (json.getAsJsonObject().get(arrayName) instanceof JsonArray array) {
+                            byIndex.forEach((index, mod) -> {
+                                if (index < array.size() && array.get(index) instanceof JsonObject element) {
+                                    element.addProperty("required_mod", mod);
+                                }
+                            });
+                        }
+                    });
                     futures.add(DataProvider.saveStable(cache, json, questPath));
                 }
             }
@@ -260,6 +273,14 @@ public abstract class QuestProvider implements DataProvider {
     protected BringItemTask bringItem(String itemId, int amount) {
         return BringItemTask.builder()
                 .itemId(itemId)
+                .amount(amount)
+                .build();
+    }
+
+    // any item of the tag counts, e.g. any wool
+    protected BringItemTask bringItemTag(net.minecraft.tags.TagKey<Item> tag, int amount) {
+        return BringItemTask.builder()
+                .itemTag(tag)
                 .amount(amount)
                 .build();
     }
@@ -579,6 +600,10 @@ public abstract class QuestProvider implements DataProvider {
         return new HasAdvancementRequirement(ResourceLocation.parse(advancementId), Optional.of(textureOverrideId));
     }
 
+    protected CompletedPoolsRequirement completedPools(String... poolIds) {
+        return CompletedPoolsRequirement.of(java.util.Arrays.stream(poolIds).map(ResourceLocation::parse).toList());
+    }
+
     protected HasLevelRequirement hasLevel(int level) {
         return HasLevelRequirement.of(level);
     }
@@ -681,6 +706,17 @@ public abstract class QuestProvider implements DataProvider {
 
     protected MapToStructureReward mapToStructure(String structureId, int maxDistanceRange) {
         return new MapToStructureReward(ResourceLocation.parse(structureId), maxDistanceRange);
+    }
+
+    // map to a random one of these structures, picked when the reward is claimed
+    protected MapToStructureReward mapToRandomStructure(int maxDistanceRange, String... structureIds) {
+        return MapToStructureReward.random(maxDistanceRange,
+                Arrays.stream(structureIds).map(ResourceLocation::parse).toArray(ResourceLocation[]::new));
+    }
+
+    // map to a random member of a structure tag, picked when the reward is claimed
+    protected MapToStructureReward mapToStructureTag(net.minecraft.tags.TagKey<net.minecraft.world.level.levelgen.structure.Structure> tag, int maxDistanceRange) {
+        return MapToStructureReward.ofTag(tag, maxDistanceRange);
     }
 
     protected MapToStructureReward mapToStructure(String structureId, ResourceLocation textureOverrideId) {
@@ -1041,6 +1077,30 @@ public abstract class QuestProvider implements DataProvider {
         public QuestBuilder task(QuestTask task) {
             this.tasks.add(task);
             return this;
+        }
+
+        // the task is skipped (kept as a placeholder) while that mod is missing, the rest of the quest still works
+        public QuestBuilder task(QuestTask task, String requiredMod) {
+            markRequiredMod("tasks", tasks.size(), requiredMod);
+            return task(task);
+        }
+
+        // the requirement is left out while that mod is missing
+        public QuestBuilder requirement(QuestRequirement requirement, String requiredMod) {
+            markRequiredMod("requirements", requirements.size(), requiredMod);
+            return requirement(requirement);
+        }
+
+        // the reward is left out while that mod is missing
+        public QuestBuilder reward(QuestReward reward, String requiredMod) {
+            markRequiredMod("rewards", rewards.size(), requiredMod);
+            return reward(reward);
+        }
+
+        private void markRequiredMod(String arrayName, int index, String requiredMod) {
+            elementRequiredMods.computeIfAbsent(id, k -> new HashMap<>())
+                    .computeIfAbsent(arrayName, k -> new HashMap<>())
+                    .put(index, requiredMod);
         }
 
         // overrides a choice_group's requiredCount above its default of 1 - membership itself comes from each task's own .choiceGroup(String) call

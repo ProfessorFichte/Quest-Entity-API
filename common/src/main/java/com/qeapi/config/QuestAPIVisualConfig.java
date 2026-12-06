@@ -37,6 +37,10 @@ public class QuestAPIVisualConfig implements ConfigData {
     @ConfigEntry.Gui.Tooltip
     public float delivery_item_height_offset = 0.6f;
 
+    @Comment("Space between a visible name tag and the quest marker or delivery icon above it, in blocks.")
+    @ConfigEntry.Gui.Tooltip
+    public float name_tag_icon_gap = 0.35f;
+
     @Comment("Render scale of the floating bring-item delivery icon.")
     @ConfigEntry.Gui.Tooltip
     public float delivery_item_scale = 0.5f;

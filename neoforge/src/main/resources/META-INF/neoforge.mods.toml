@@ -36,6 +36,13 @@ ordering = "NONE"
 side = "BOTH"
 
 [[dependencies.quest_api]]
+modId = "mrpg_lib"
+type = "required"
+versionRange = "[2.9.0,)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.quest_api]]
 modId = "spell_engine"
 type = "optional"
 versionRange = "[1.10.7,)"

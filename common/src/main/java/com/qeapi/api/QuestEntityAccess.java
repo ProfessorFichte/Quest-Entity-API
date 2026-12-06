@@ -102,6 +102,20 @@ public final class QuestEntityAccess {
     }
 
     /**
+     * The entity's component, created from {@link QuestEntity#getQuestPoolId()} the first time
+     * a quest entity is seen. Other entities only get what they already have.
+     */
+    public static EntityQuestComponent getOrCreateComponent(Entity entity) {
+        EntityQuestComponent component = getEntityQuestComponent(entity);
+        if (component == null && entity instanceof QuestEntity questEntity && questEntity.getQuestPoolId() != null
+                && !entity.level().isClientSide()) {
+            component = EntityQuestComponent.create(questEntity.getQuestPoolId());
+            setEntityQuestComponent(entity, component);
+        }
+        return component;
+    }
+
+    /**
      * Quest pool for an entity, resolved from its quest pool tag.
      */
     public static Optional<QuestPool> getQuestPool(Entity entity) {
@@ -180,8 +194,11 @@ public final class QuestEntityAccess {
             return false;
         }
 
-        playerData.startQuest(entity.getUUID(), questId);
+        com.qeapi.quest.QuestProgress started = playerData.startQuest(entity.getUUID(), questId);
         playerData.recordEntityLocation(entity);
+        for (int i = 0; i < quest.tasks().size(); i++) {
+            quest.tasks().get(i).onAccepted(player, started, i);
+        }
         setPlayerData(player, playerData);
 
         EntityQuestComponent component = getEntityQuestComponent(entity);
@@ -220,7 +237,7 @@ public final class QuestEntityAccess {
             return false;
         }
 
-        playerData.clearEntityProgress(entity.getUUID());
+        com.qeapi.event.QuestEventHandler.endQuest(player, playerData, entity.getUUID());
         setPlayerData(player, playerData);
 
         EntityQuestComponent component = getEntityQuestComponent(entity);
@@ -270,7 +287,7 @@ public final class QuestEntityAccess {
         EntityQuestComponent component = getEntityQuestComponent(entity);
         com.qeapi.event.QuestEventHandler.playClaimEffects(player, quest, component);
 
-        playerData.clearEntityProgress(entity.getUUID());
+        com.qeapi.event.QuestEventHandler.endQuest(player, playerData, entity.getUUID());
         setPlayerData(player, playerData);
 
         if (component != null) {

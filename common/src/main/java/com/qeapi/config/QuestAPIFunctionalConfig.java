@@ -59,6 +59,10 @@ public class QuestAPIFunctionalConfig implements ConfigData {
     @ConfigEntry.Gui.Tooltip
     public double interaction_range = 8.0;
 
+    @Comment("How many completed quests the Quest Journal lists, newest first. Favorites are always listed. Keeps the journal packet small on long-running servers.")
+    @ConfigEntry.Gui.Tooltip
+    public int journal_max_completed_entries = 250;
+
     public static void register() {
         AutoConfig.register(QuestAPIFunctionalConfig.class, JanksonConfigSerializer::new);
     }

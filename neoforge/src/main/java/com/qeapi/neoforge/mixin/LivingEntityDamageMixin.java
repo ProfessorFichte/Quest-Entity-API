@@ -12,8 +12,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.Stack;
 
-// Tracks actual dealt damage (post-armor/absorption) for deal_damage_amount tasks.
-// NeoForge never changes the damage argument of actuallyHurt, the final value is in the damage container.
+// Tracks dealt damage for deal_damage_amount tasks: after armor, before absorption.
+// The damage argument of actuallyHurt is never updated here, the value lives in the damage container.
 @Mixin(LivingEntity.class)
 public abstract class LivingEntityDamageMixin {
     @Shadow(remap = false) protected Stack<DamageContainer> damageContainers;
@@ -21,6 +21,8 @@ public abstract class LivingEntityDamageMixin {
     @Inject(method = "actuallyHurt(Lnet/minecraft/world/damagesource/DamageSource;F)V", at = @At("TAIL"))
     private void quest_api$onActuallyHurt(DamageSource source, float amount, CallbackInfo ci) {
         if (damageContainers.isEmpty()) return;
-        QuestEventHandler.onDamageDealt((LivingEntity) (Object) this, source, damageContainers.peek().getNewDamage());
+        DamageContainer container = damageContainers.peek();
+        float damage = container.getNewDamage() + container.getReduction(DamageContainer.Reduction.ABSORPTION);
+        QuestEventHandler.onDamageDealt((LivingEntity) (Object) this, source, damage);
     }
 }

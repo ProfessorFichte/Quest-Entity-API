@@ -67,7 +67,7 @@ public abstract class VillagerJobConversionMixin {
                         villager.getUUID());
                 villager.removeData(QuestAPINeoForge.ENTITY_QUEST_ATTACHMENT);
 
-                QuestAPINeoForge.forceResyncForNearbyPlayers(villager);
+                com.qeapi.event.QuestServerEvents.forceResyncForNearbyPlayers(villager);
             }
             return;
         }
@@ -121,7 +121,7 @@ public abstract class VillagerJobConversionMixin {
                     QuestAPI.LOGGER.debug("[VillagerJobMixin] Assigned quest tag {} to villager {} after job conversion to {}",
                             assignment.questPools(), villager.getUUID(), profession);
 
-                    QuestAPINeoForge.forceResyncForNearbyPlayers(villager);
+                    com.qeapi.event.QuestServerEvents.forceResyncForNearbyPlayers(villager);
                 } else {
                     QuestAPI.LOGGER.warn("[VillagerJobMixin] Failed to create component from assignment!");
                 }
@@ -134,7 +134,7 @@ public abstract class VillagerJobConversionMixin {
                     QuestAPI.LOGGER.debug("[VillagerJobMixin] Marked villager {} as no-quest (chance failed or no match)",
                             villager.getUUID());
 
-                    QuestAPINeoForge.forceResyncForNearbyPlayers(villager);
+                    com.qeapi.event.QuestServerEvents.forceResyncForNearbyPlayers(villager);
                 }
             }
         }

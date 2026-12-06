@@ -14,16 +14,6 @@ allprojects {
 }
 
 subprojects {
-    // Content-pack mod jars (packs/*_fabric, packs/*_neoforge) ship no Java at all - just the
-    // sibling datagen project's data/assets plus mod metadata - so they skip Loom/Architectury
-    // entirely (no Minecraft toolchain needed) and configure their own plain `java` plugin instead.
-    // This also sidesteps a real Architectury Loom limitation where a second neoForge()-platform
-    // subproject fails to configure ("Could not find method neoForge()") once the root :neoforge
-    // module already claims that platform.
-    if (project.name.endsWith('_fabric') || project.name.endsWith('_neoforge')) {
-        return
-    }
-
     apply plugin: 'dev.architectury.loom'
     apply plugin: 'architectury-plugin'
     apply plugin: 'maven-publish'
@@ -40,6 +30,10 @@ subprojects {
         // See https://docs.gradle.org/current/userguide/declaring_repositories.html
         // for more information about repositories.
 
+        // Local More RPG Library 2.9.0 until a release is on Modrinth
+        mavenLocal {
+            content { includeModule 'maven.modrinth', 'more-rpg-library' }
+        }
         // For the optional compatibility mods (Spell Engine, Dungeon Difficulty, Pufferfish's Skills)
         maven {
             name = 'Modrinth'

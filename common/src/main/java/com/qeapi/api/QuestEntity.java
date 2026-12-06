@@ -36,13 +36,16 @@ public interface QuestEntity {
 
     /**
      * Whether to show the quest marker above this entity's head.
+     * Evaluated on the server during the proximity scan; changes reach the client within about a second.
      */
     default boolean shouldShowQuestMarker() {
         return canProvideQuests();
     }
 
     /**
-     * Interaction priority; higher takes precedence over other interactions. Default 0.
+     * Decides which right-click opens the quests.
+     * 0 or higher: a normal right-click calls {@link #onQuestInteraction}, the entity's own interaction is skipped.
+     * Below 0: the entity keeps its own right-click, quests open with sneak + right-click.
      */
     default int getQuestInteractionPriority() {
         return 0;

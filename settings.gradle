@@ -12,11 +12,3 @@ rootProject.name = 'quest_api'
 include 'common'
 include 'fabric'
 include 'neoforge'
-
-include 'packs:villager_quests'
-include 'packs:villager_quests_fabric'
-include 'packs:villager_quests_neoforge'
-
-include 'packs:rpg_series_quests'
-include 'packs:rpg_series_quests_fabric'
-include 'packs:rpg_series_quests_neoforge'

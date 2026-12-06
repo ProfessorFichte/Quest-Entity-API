@@ -16,6 +16,7 @@ sourceSets {
 
 dependencies {
     modImplementation "net.fabricmc:fabric-loader:$rootProject.fabric_loader_version"
+    modImplementation("maven.modrinth:more-rpg-library:$rootProject.more_rpg_library_version-fabric") { transitive = false }
 
     //Compatibility Mod's
     modCompileOnly "net.puffish:skillsmod:$rootProject.pufferfish_skills_version:fabric"

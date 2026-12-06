@@ -33,6 +33,7 @@ repositories {
 
 dependencies {
     neoForge "net.neoforged:neoforge:$rootProject.neoforge_version"
+    modImplementation("maven.modrinth:more-rpg-library:$rootProject.more_rpg_library_version-neoforge") { transitive = false }
 
     common(project(path: ':common', configuration: 'namedElements')) { transitive = false }
     shadowBundle project(path: ':common', configuration: 'transformProductionNeoForge')
@@ -63,13 +64,3 @@ remapJar {
     inputFile.set shadowJar.archiveFile
 }
 
-// keeps neoforge/run/mods stocked with the latest content-pack jars whenever you launch the dev
-// client/server, so new pack content shows up without a manual copy step
-afterEvaluate {
-    tasks.named('runClient') {
-        dependsOn ':packs:villager_quests_neoforge:copyToRunMods', ':packs:rpg_series_quests_neoforge:copyToRunMods'
-    }
-    tasks.named('runServer') {
-        dependsOn ':packs:villager_quests_neoforge:copyToRunMods', ':packs:rpg_series_quests_neoforge:copyToRunMods'
-    }
-}

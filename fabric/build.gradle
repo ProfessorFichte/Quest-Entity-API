@@ -48,6 +48,7 @@ configurations {
 dependencies {
     modImplementation "net.fabricmc:fabric-loader:$rootProject.fabric_loader_version"
     modImplementation "net.fabricmc.fabric-api:fabric-api:$rootProject.fabric_api_version"
+    modImplementation("maven.modrinth:more-rpg-library:$rootProject.more_rpg_library_version-fabric") { transitive = false }
 
     common(project(path: ':common', configuration: 'namedElements')) { transitive = false }
     shadowBundle project(path: ':common', configuration: 'transformProductionFabric')
@@ -78,13 +79,3 @@ remapJar {
     inputFile.set shadowJar.archiveFile
 }
 
-// keeps fabric/run/mods stocked with the latest content-pack jars whenever you launch the dev
-// client/server, so new pack content shows up without a manual copy step
-afterEvaluate {
-    tasks.named('runClient') {
-        dependsOn ':packs:villager_quests_fabric:copyToRunMods', ':packs:rpg_series_quests_fabric:copyToRunMods'
-    }
-    tasks.named('runServer') {
-        dependsOn ':packs:villager_quests_fabric:copyToRunMods', ':packs:rpg_series_quests_fabric:copyToRunMods'
-    }
-}

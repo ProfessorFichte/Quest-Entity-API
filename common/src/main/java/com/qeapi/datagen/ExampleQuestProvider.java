@@ -262,19 +262,19 @@ public class ExampleQuestProvider extends QuestProvider {
                 ResourceLocation.fromNamespaceAndPath("quest_api", "item/test_hammer"),
                 1001, "Smith's Test Hammer");
         QuestItemDefinition piglinTrophy = questItem(
-                ResourceLocation.fromNamespaceAndPath("quest_api", "item/piglin_trophy"),
+                ResourceLocation.withDefaultNamespace("item/gold_ingot"),
                 1002, "Piglin Bastion Trophy");
         QuestItemDefinition fortressRelic = questItem(
-                ResourceLocation.fromNamespaceAndPath("quest_api", "item/fortress_relic"),
+                ResourceLocation.withDefaultNamespace("item/blaze_rod"),
                 1003, "Fortress Relic");
         QuestItemDefinition minersLocket = questItem(
-                ResourceLocation.fromNamespaceAndPath("quest_api", "item/miners_locket"),
+                ResourceLocation.withDefaultNamespace("item/amethyst_shard"),
                 1004, "Miner's Locket");
         QuestItemDefinition anglersCharm = questItem(
-                ResourceLocation.fromNamespaceAndPath("quest_api", "item/anglers_charm"),
+                ResourceLocation.withDefaultNamespace("item/prismarine_shard"),
                 1005, "Angler's Charm");
         QuestItemDefinition farmersBounty = questItem(
-                ResourceLocation.fromNamespaceAndPath("quest_api", "item/farmers_bounty"),
+                ResourceLocation.withDefaultNamespace("item/wheat"),
                 1006, "Farmer's Bounty");
 
         createPool("treasure_hunter_trials")
@@ -304,7 +304,7 @@ public class ExampleQuestProvider extends QuestProvider {
                         .task(ConditionalDropTask.builder()
                                 .questItem(fortressRelic)
                                 .amount(1)
-                                .chestInStructures("minecraft:nether_fortress")
+                                .chestInStructures("minecraft:fortress")
                                 .chestDropChance(0.2)
                                 .build())
                         .task(bringItemQuestItem(fortressRelic, 1))
@@ -318,7 +318,7 @@ public class ExampleQuestProvider extends QuestProvider {
                         .task(ConditionalDropTask.builder()
                                 .questItem(anglersCharm)
                                 .amount(1)
-                                .lootTableIds("minecraft:gameplay/fishing/treasure")
+                                .lootTableIds("minecraft:gameplay/fishing")
                                 .chestDropChance(0.2)
                                 .build())
                         .task(bringItemQuestItem(anglersCharm, 1))
@@ -424,6 +424,41 @@ public class ExampleQuestProvider extends QuestProvider {
                 .build();
 
         // with show_all_quests on, tiers 2-3 show with the locked marker + tooltip until the lower tier is completed
+        createPool("optional_elements")
+                .tier(1)
+                    .quest("missing_mod")
+                        .name("Optional Elements")
+                        .description("Test - parts that need a missing mod are left out, the quest still works.")
+                        .task(bringItem(Items.OAK_LOG, 4))
+                        .task(bringItem(Items.DIAMOND, 64), "missing_test_mod")
+                        .requirement(hasLevel(100), "missing_test_mod")
+                        .reward(experience(50))
+                        .reward(item("minecraft:nether_star", 1), "missing_test_mod")
+                        .reward(enhanceItem(repairItem(), increasePowerLevel(1, 2)))
+                        .add()
+                .tier(2)
+                    .quest("random_books")
+                        .name("Enchanted Books")
+                        .description("Test - bring {amount} paper for a random enchanted book and a Mending book.")
+                        .task(bringItem(Items.PAPER, 4))
+                        .reward(com.qeapi.quest.reward.ItemReward.builder().item(Items.BOOK).amount(1)
+                                .addFunction(new com.qeapi.quest.reward.function.RandomEnchantmentFunction(2, false)).build())
+                        .reward(com.qeapi.quest.reward.ItemReward.builder().item(Items.BOOK).amount(1)
+                                .addFunction(new com.qeapi.quest.reward.function.SetEnchantmentsFunction(
+                                        java.util.List.of(new com.qeapi.quest.reward.function.SetEnchantmentsFunction.EnchantmentEntry(
+                                                ResourceLocation.withDefaultNamespace("mending"), 1)), true)).build())
+                        .add()
+                .tier(3)
+                    .quest("any_wool")
+                        .name("Any Wool")
+                        .description("Test - bring {amount} wool of any color.")
+                        .task(bringItemTag(net.minecraft.tags.ItemTags.WOOL, 8))
+                        .reward(mapToRandomStructure(6000, "minecraft:trail_ruins", "minecraft:shipwreck",
+                                "minecraft:ruined_portal", "minecraft:igloo"))
+                        .reward(mapToStructureTag(net.minecraft.tags.StructureTags.ON_TRIAL_CHAMBERS_MAPS, 6000))
+                        .add()
+                .build();
+
         createPool("locked_tier_test")
                 .followOrder(true)
                 .tier(1)
@@ -453,6 +488,19 @@ public class ExampleQuestProvider extends QuestProvider {
                 .build();
 
         // step quests use follow_quest_order(false) - gated by the questLine filter instead, since tier-gating them behind the root would deadlock (root only completes once every step is done)
+        // offered only after the highest tier of both pools has been claimed
+        createPool("village_elder")
+                .tier(1)
+                    .quest("request")
+                        .name("Village Elder's Request")
+                        .description("Bring {amount} emerald to the elder.")
+                        .requirement(completedPools("quest_api:optional_elements", "quest_api:locked_tier_test"))
+                        .task(bringItem(Items.EMERALD, 1))
+                        .reward(experience(200))
+                        .weight(100)
+                        .add()
+                .build();
+
         createPool("epic_monster_story")
                 .tier(1)
                     .quest("adventurers_task")
@@ -692,7 +740,7 @@ public class ExampleQuestProvider extends QuestProvider {
                         .add()
                     .quest("equipment_bind_pick")
                         .name("Chosen Blessing")
-                        .description("Test - repairs everything you wear or hold, binds a spell to the equipped item you pick.")
+                        .description("Test - repairs everything you wear or hold, binds Fireball to the equipped item you pick. Items that already have Fireball can't be picked.")
                         .requiredMod("spell_engine")
                         .task(bringItem(Items.GOLD_INGOT, 3))
                         .reward(enhanceEquipment(repairItem(),
@@ -783,7 +831,7 @@ public class ExampleQuestProvider extends QuestProvider {
                 .build();
 
         QuestItemDefinition guardHelm = questItem(
-                ResourceLocation.fromNamespaceAndPath("quest_api", "item/guard_helm"),
+                ResourceLocation.withDefaultNamespace("item/iron_helmet"),
                 1007, "Tomb Guard's Helm");
 
         // item_predicate - always offerable, bring_item has no geographic gate

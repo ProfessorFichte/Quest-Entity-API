@@ -103,6 +103,8 @@ public class LangProvider implements DataProvider {
         // Keybinds
         LangEntries.add("key.categories.quest_api", "Quest API");
         LangEntries.add("key.quest_api.open_active_quests", "Open Active Quests");
+        LangEntries.add(com.qeapi.client.QuestHubEntry.NAME_KEY, "Quest Journal");
+        LangEntries.add(com.qeapi.client.QuestHubEntry.DESCRIPTION_KEY, "Your active and finished quests");
 
         // Tasks
         LangEntries.add("task.quest_api.entity_kill", "Defeat {kill_amount} {entity_name} ({current_kills}/{kill_amount})");
@@ -188,6 +190,8 @@ public class LangProvider implements DataProvider {
         // Requirements
         LangEntries.add("requirement.quest_api.has_advancement", "Requires advancement: %s");
         LangEntries.add("requirement.quest_api.has_advancement.failure", "You need to unlock the advancement: %s");
+        LangEntries.add("requirement.quest_api.completed_pools", "Complete the %s quests");
+        LangEntries.add("requirement.quest_api.completed_pools.failure", "You need to complete the %s quests first");
         LangEntries.add("requirement.quest_api.has_level", "Requires level %d");
         LangEntries.add("requirement.quest_api.has_level.failure", "You need to be at least level %d");
         LangEntries.add("requirement.quest_api.has_item", "Requires %dx %s");
@@ -221,6 +225,10 @@ public class LangProvider implements DataProvider {
         LangEntries.add("reward.quest_api.teleport_to_coordinates", "Teleport to %d, %d, %d");
         LangEntries.add("reward.quest_api.teleport_to_biome", "Teleport to the nearest %s");
         LangEntries.add("reward.quest_api.map_to_structure", "Map to %s");
+        LangEntries.add("reward.quest_api.map_to_random_structure", "Map to one of: %s");
+        LangEntries.add("reward.quest_api.map_to_structure_tag", "Map to a random %s");
+        LangEntries.add("item.quest_api.structure_map", "Map: %s");
+        LangEntries.add("task.quest_api.skipped", "Skipped task");
 
         // Config screens - split into quest_api/visual-client (client rendering) and
         // quest_api/functional-server (server gameplay logic), see QuestAPIVisualConfig/QuestAPIFunctionalConfig
@@ -252,6 +260,9 @@ public class LangProvider implements DataProvider {
         LangEntries.add("text.autoconfig.quest_api/functional-server.option.interaction_range", "Quest interaction range");
         LangEntries.add("text.autoconfig.quest_api/functional-server.option.interaction_range.@Tooltip",
                 "How close a player has to be to a quest giver, in blocks, to open its menu or accept, claim and dismiss quests. Quest blocks are measured from their center.");
+        LangEntries.add("text.autoconfig.quest_api/functional-server.option.journal_max_completed_entries", "Completed quests in the journal");
+        LangEntries.add("text.autoconfig.quest_api/functional-server.option.journal_max_completed_entries.@Tooltip",
+                "How many completed quests the Quest Journal lists, newest first. Favorites are always listed.");
 
         LangEntries.add("text.autoconfig.quest_api/visual-client.title", "Quest API (Visual)");
         LangEntries.add("text.autoconfig.quest_api/visual-client.option.text_typewriter_enabled", "Typewriter quest text");
@@ -262,7 +273,7 @@ public class LangProvider implements DataProvider {
                 "Milliseconds per revealed character for the typewriter effect.");
         LangEntries.add("text.autoconfig.quest_api/visual-client.option.hud_messages_enabled", "HUD messages");
         LangEntries.add("text.autoconfig.quest_api/visual-client.option.hud_messages_enabled.@Tooltip",
-                "Show short fading HUD messages above the hotbar for quest events instead of posting them in chat.");
+                "Show quest events (all tasks done, an angry quest giver) as HUD text. Position and size are set in the More RPG Library HUD layout (K, then Move HUD).");
         LangEntries.add("text.autoconfig.quest_api/visual-client.option.overworld_text_enabled", "Overworld quest text");
         LangEntries.add("text.autoconfig.quest_api/visual-client.option.overworld_text_enabled.@Tooltip",
                 "Render a line of speech-like text in the world below a quest giver's marker, announcing that it has a quest available or ready to claim.");
@@ -282,13 +293,15 @@ public class LangProvider implements DataProvider {
         LangEntries.add("text.autoconfig.quest_api/visual-client.option.overworld_text_outline_opacity.@Tooltip",
                 "Opacity of the overworld text's outline, from 0 (invisible) to 1 (solid black).");
 
-        // HUD messages (see ClientHudMessageState/QuestHudMessageRenderer)
+        // HUD messages, shown on the More RPG Library HUD
+        LangEntries.add("hud.quest_api.source", "Quest messages");
         LangEntries.add("hud.quest_api.all_tasks_completed", "Completed all tasks for %s, visit the %s to claim your rewards!");
         LangEntries.add("hud.quest_api.quest_entity_enraged", "%s does not interact with you for the next %s minutes.");
 
         // Messages
         LangEntries.add("message.quest_api.quest_accepted", "Quest accepted!");
         LangEntries.add("message.quest_api.enhance_equipment_nothing", "Nothing you are wearing or holding could be improved.");
+        LangEntries.add("message.quest_api.enhance_equipment_skipped", "%s couldn't be improved.");
         LangEntries.add("message.quest_api.quest_dismissed", "Quest dismissed.");
         LangEntries.add("message.quest_api.quest_cancelled", "Your quest has been cancelled because the quest giver is no longer available.");
         LangEntries.add("message.quest_api.quest_cancelled_hit", "Your quest has been cancelled because you attacked the quest giver.");

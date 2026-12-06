@@ -39,7 +39,8 @@
     "minecraft": "~1.21.1",
     "java": ">=21",
     "fabric-api": "*",
-    "cloth-config": ">=15.0.0"
+    "cloth-config": ">=15.0.0",
+    "mrpg_lib": ">=2.9.0"
   },
   "breaks": {
     "spell_engine": "<1.10.7"

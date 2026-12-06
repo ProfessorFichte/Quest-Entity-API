@@ -68,7 +68,7 @@ public abstract class VillagerJobConversionMixin {
                 villager.removeAttached(QuestAPIFabric.ENTITY_QUEST_ATTACHMENT);
 
                 // Resync so nearby players see the quest is gone
-                QuestAPIFabric.forceResyncForNearbyPlayers(villager);
+                com.qeapi.event.QuestServerEvents.forceResyncForNearbyPlayers(villager);
             }
             return;
         }
@@ -124,7 +124,7 @@ public abstract class VillagerJobConversionMixin {
                             assignment.questPools(), villager.getUUID(), profession);
 
                     // Resync so the quest marker shows immediately, without needing to leave/return
-                    QuestAPIFabric.forceResyncForNearbyPlayers(villager);
+                    com.qeapi.event.QuestServerEvents.forceResyncForNearbyPlayers(villager);
                 } else {
                     QuestAPI.LOGGER.warn("[VillagerJobMixin] Failed to create component from assignment!");
                 }
@@ -137,7 +137,7 @@ public abstract class VillagerJobConversionMixin {
                     QuestAPI.LOGGER.debug("[VillagerJobMixin] Marked villager {} as no-quest (chance failed or no match)",
                             villager.getUUID());
 
-                    QuestAPIFabric.forceResyncForNearbyPlayers(villager);
+                    com.qeapi.event.QuestServerEvents.forceResyncForNearbyPlayers(villager);
                 }
             }
         }

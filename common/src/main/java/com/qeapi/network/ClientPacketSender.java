@@ -55,6 +55,13 @@ public final class ClientPacketSender {
         }
     }
 
+    // used when the quest screen closes for good, so the giver may walk again
+    public static void sendCloseQuestMenu(int entityId) {
+        if (instance != null) {
+            instance.sendCloseQuestMenu(entityId);
+        }
+    }
+
     // used when opening the Quest Journal (keybind)
     public static void sendRequestJournal() {
         if (instance != null) {
@@ -120,6 +127,7 @@ public final class ClientPacketSender {
                               List<Integer> rewardTargetSlots, List<List<Integer>> bringItemSlots);
         void sendRequestQuestMenu(int entityId);
         void sendRequestMerchantMenu(int entityId);
+        void sendCloseQuestMenu(int entityId);
         void sendRequestJournal();
         void sendDismissJournalQuest(java.util.UUID entityUuid, ResourceLocation dimension);
         void sendToggleFavoriteQuest(java.util.UUID entityUuid, ResourceLocation questId);
