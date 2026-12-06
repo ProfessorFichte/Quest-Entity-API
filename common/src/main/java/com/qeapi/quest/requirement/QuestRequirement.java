@@ -12,13 +12,9 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
-public sealed interface QuestRequirement permits
-        HasAdvancementRequirement,
-        HasItemRequirement,
-        HasLevelRequirement,
-        HasLevelZSkillRequirement {
+public interface QuestRequirement {
 
-    Map<ResourceLocation, RequirementType<?>> REQUIREMENT_TYPES = new HashMap<>();
+    Map<ResourceLocation, RequirementType<?>> REQUIREMENT_TYPES = new java.util.concurrent.ConcurrentHashMap<>();
 
     Codec<QuestRequirement> CODEC = Codec.lazyInitialized(() ->
             ResourceLocation.CODEC.dispatch(
@@ -59,11 +55,15 @@ public sealed interface QuestRequirement permits
     Optional<ResourceLocation> textureOverrideId();
 
     static <T extends QuestRequirement> void registerType(ResourceLocation id, MapCodec<T> codec) {
+        if (REQUIREMENT_TYPES.containsKey(id)) {
+            QuestAPI.LOGGER.warn("Quest type {} registered twice, the later one wins", id);
+        }
         REQUIREMENT_TYPES.put(id, new RequirementType<>(id, codec));
     }
 
     static void registerBuiltInTypes() {
         registerType(QuestAPI.id("has_advancement"), HasAdvancementRequirement.CODEC);
+        registerType(QuestAPI.id("completed_pools"), CompletedPoolsRequirement.CODEC);
         registerType(QuestAPI.id("has_item"), HasItemRequirement.CODEC);
         registerType(QuestAPI.id("has_level"), HasLevelRequirement.CODEC);
         registerType(ResourceLocation.fromNamespaceAndPath("levelz", "has_levelz_skill"), HasLevelZSkillRequirement.CODEC);

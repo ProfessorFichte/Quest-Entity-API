@@ -12,34 +12,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 
-public sealed interface QuestTask permits
-        EntityKillTask,
-        FindStructureTask,
-        BringItemTask,
-        BlocksTraveledTask,
-        ItemUsedTask,
-        BrewPotionTask,
-        SpellCastTask,
-        MineBlockTask,
-        FishingTask,
-        HarvestCropsTask,
-        AnvilTask,
-        SmithingTask,
-        CraftingTask,
-        EnchantingTask,
-        SpellBindTask,
-        SpellPoolCompleteTask,
-        ConditionalDropTask,
-        RaidCompleteTask,
-        TrialSpawnerCompleteTask,
-        DeliverItemTask,
-        ApplyStatusEffectTask,
-        DealDamageAmountTask,
-        DoHealingAmountTask,
-        VisitBiomeTask,
-        QuestLineChoiceTask {
+public interface QuestTask {
 
-    Map<ResourceLocation, TaskType<?>> TASK_TYPES = new HashMap<>();
+    Map<ResourceLocation, TaskType<?>> TASK_TYPES = new java.util.concurrent.ConcurrentHashMap<>();
 
     Codec<QuestTask> CODEC = Codec.lazyInitialized(() ->
             ResourceLocation.CODEC.dispatch(
@@ -86,7 +61,14 @@ public sealed interface QuestTask permits
     // tasks sharing a choice_group form one "OR" (or "any N of") group - see Quest.effectiveTaskChoiceGroups
     Optional<String> choiceGroup();
 
+    /** Runs right after the quest was accepted, e.g. to count a goal the player already reached. */
+    default void onAccepted(net.minecraft.server.level.ServerPlayer player, QuestProgress progress, int taskIndex) {
+    }
+
     static <T extends QuestTask> void registerType(ResourceLocation id, MapCodec<T> codec) {
+        if (TASK_TYPES.containsKey(id)) {
+            QuestAPI.LOGGER.warn("Quest type {} registered twice, the later one wins", id);
+        }
         TASK_TYPES.put(id, new TaskType<>(id, codec));
     }
 
@@ -115,6 +97,7 @@ public sealed interface QuestTask permits
         registerType(QuestAPI.id("deal_damage_amount"), DealDamageAmountTask.CODEC); // deal a total amount of damage to matching entities
         registerType(QuestAPI.id("do_healing_amount"), DoHealingAmountTask.CODEC); // heal a total amount, self or (best-effort, Spell Engine only) others
         registerType(QuestAPI.id("visit_biome"), VisitBiomeTask.CODEC); // visit a number of distinct matching biomes
+        registerType(SkippedTask.TYPE_ID, SkippedTask.CODEC); // placeholder for a task whose mod isn't loaded, see QuestModGate
         registerType(QuestAPI.id("quest_line_choice"), QuestLineChoiceTask.CODEC); // pick one of several quest lines - the sole task on a quest-line root quest
     }
 

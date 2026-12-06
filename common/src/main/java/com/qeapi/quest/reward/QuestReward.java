@@ -12,30 +12,9 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
-public sealed interface QuestReward permits
-        AdvancementReward,
-        CommandReward,
-        ExperienceReward,
-        ItemReward,
-        LootTableReward,
-        StatusEffectReward,
-        SkillExperienceReward,
-        SkillLevelReward,
-        LevelZSkillLevelReward,
-        SpellScrollReward,
-        EnchantRandomlyReward,
-        EnchantSpecificReward,
-        RepairItemReward,
-        SpellBindReward,
-        IncreasePowerLevelReward,
-        IncreaseEnchantSlotsReward,
-        EnhanceItemReward,
-        EnhanceEquipmentReward,
-        SetQuestGroupReward,
-        TeleportReward,
-        MapToStructureReward {
+public interface QuestReward {
 
-    Map<ResourceLocation, RewardType<?>> REWARD_TYPES = new HashMap<>();
+    Map<ResourceLocation, RewardType<?>> REWARD_TYPES = new java.util.concurrent.ConcurrentHashMap<>();
 
     Codec<QuestReward> CODEC = Codec.lazyInitialized(() ->
             ResourceLocation.CODEC.dispatch(
@@ -64,10 +43,18 @@ public sealed interface QuestReward permits
         return getDisplayItem();
     }
 
+    /** Icon sprite for rewards without an item preview. */
+    default Optional<ResourceLocation> getDisplayTexture() {
+        return Optional.empty();
+    }
+
     // see QuestTask.textureOverrideId
     Optional<ResourceLocation> textureOverrideId();
 
     static <T extends QuestReward> void registerType(ResourceLocation id, MapCodec<T> codec) {
+        if (REWARD_TYPES.containsKey(id)) {
+            QuestAPI.LOGGER.warn("Quest type {} registered twice, the later one wins", id);
+        }
         REWARD_TYPES.put(id, new RewardType<>(id, codec));
     }
 
