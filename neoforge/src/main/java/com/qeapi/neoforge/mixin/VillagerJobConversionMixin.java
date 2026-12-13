@@ -52,7 +52,6 @@ public abstract class VillagerJobConversionMixin {
 
         EntityQuestComponent existingComponent = villager.getExistingData(QuestAPINeoForge.ENTITY_QUEST_ATTACHMENT).orElse(null);
 
-        // Becoming UNEMPLOYED (workstation destroyed)
         if (newProfession == VillagerProfession.NONE) {
             QuestAPI.LOGGER.debug("[VillagerJobMixin] Villager {} becoming unemployed", villager.getUUID());
 
@@ -72,7 +71,6 @@ public abstract class VillagerJobConversionMixin {
             return;
         }
 
-        // Getting a job (UNEMPLOYED -> JOB or JOB -> different JOB)
         if (existingComponent != null) {
             if (existingComponent.isNoQuestMarker()) {
                 QuestAPI.LOGGER.debug("[VillagerJobMixin] Villager {} had no-quest marker, clearing for new profession {}",
@@ -147,9 +145,7 @@ public abstract class VillagerJobConversionMixin {
         return biome;
     }
 
-    // quest_pool always references a tag under tags/quests/.
     private EntityQuestComponent createComponentFromAssignment(Villager villager, ServerLevel level, EntityQuestAssignment assignment) {
-        // Only one entity within range may hold this assignment at a time
         if (assignment.chunkRestrictionRadius().isPresent()) {
             int radius = assignment.chunkRestrictionRadius().get();
             String restrictionKey = assignment.restrictionKey();
@@ -186,7 +182,8 @@ public abstract class VillagerJobConversionMixin {
                 assignment.acceptQuestSoundOverride(), assignment.finishQuestSoundOverride(),
                 assignment.overworldMessage().flatMap(com.qeapi.data.EntityQuestAssignment.OverworldMessage::renderMessage),
                 assignment.overworldMessage().flatMap(com.qeapi.data.EntityQuestAssignment.OverworldMessage::overrideQuestAvailableText),
-                assignment.overworldMessage().flatMap(com.qeapi.data.EntityQuestAssignment.OverworldMessage::overrideQuestFinishedText));
+                assignment.overworldMessage().flatMap(com.qeapi.data.EntityQuestAssignment.OverworldMessage::overrideQuestFinishedText),
+                assignment.markerTextureOverride(), assignment.poolBehavior());
 
         var pools = component.getAllQuestPools();
         if (pools.isEmpty()) {

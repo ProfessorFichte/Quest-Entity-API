@@ -52,7 +52,6 @@ public abstract class VillagerJobConversionMixin {
 
         EntityQuestComponent existingComponent = villager.getAttached(QuestAPIFabric.ENTITY_QUEST_ATTACHMENT);
 
-        // Becoming UNEMPLOYED (workstation destroyed)
         if (newProfession == VillagerProfession.NONE) {
             QuestAPI.LOGGER.debug("[VillagerJobMixin] Villager {} becoming unemployed", villager.getUUID());
 
@@ -67,16 +66,13 @@ public abstract class VillagerJobConversionMixin {
                         villager.getUUID());
                 villager.removeAttached(QuestAPIFabric.ENTITY_QUEST_ATTACHMENT);
 
-                // Resync so nearby players see the quest is gone
                 com.qeapi.event.QuestServerEvents.forceResyncForNearbyPlayers(villager);
             }
             return;
         }
 
-        // Getting a job (UNEMPLOYED -> JOB or JOB -> different JOB)
         if (existingComponent != null) {
             if (existingComponent.isNoQuestMarker()) {
-                // Clear the no-quest marker so we retry with the new profession
                 QuestAPI.LOGGER.debug("[VillagerJobMixin] Villager {} had no-quest marker, clearing for new profession {}",
                         villager.getUUID(), newProfId);
                 villager.removeAttached(QuestAPIFabric.ENTITY_QUEST_ATTACHMENT);
@@ -123,7 +119,6 @@ public abstract class VillagerJobConversionMixin {
                     QuestAPI.LOGGER.debug("[VillagerJobMixin] Assigned quest tag {} to villager {} after job conversion to {}",
                             assignment.questPools(), villager.getUUID(), profession);
 
-                    // Resync so the quest marker shows immediately, without needing to leave/return
                     com.qeapi.event.QuestServerEvents.forceResyncForNearbyPlayers(villager);
                 } else {
                     QuestAPI.LOGGER.warn("[VillagerJobMixin] Failed to create component from assignment!");
@@ -150,9 +145,7 @@ public abstract class VillagerJobConversionMixin {
         return biome;
     }
 
-    // quest_pool always references a tag under tags/quests/.
     private EntityQuestComponent createComponentFromAssignment(Villager villager, ServerLevel level, EntityQuestAssignment assignment) {
-        // Only one entity within range may hold this assignment at a time
         if (assignment.chunkRestrictionRadius().isPresent()) {
             int radius = assignment.chunkRestrictionRadius().get();
             String restrictionKey = assignment.restrictionKey();
@@ -173,10 +166,8 @@ public abstract class VillagerJobConversionMixin {
             return null;
         }
 
-        // Legacy "tag:" prefix format
         if (questPoolRef.startsWith("tag:")) {
             questPoolRef = questPoolRef.substring(4);
-            // tag:quest_api/farm -> quest_api:farm
             if (questPoolRef.contains("/") && !questPoolRef.contains(":")) {
                 int slashIndex = questPoolRef.indexOf('/');
                 questPoolRef = questPoolRef.substring(0, slashIndex) + ":" + questPoolRef.substring(slashIndex + 1);
@@ -191,7 +182,8 @@ public abstract class VillagerJobConversionMixin {
                 assignment.acceptQuestSoundOverride(), assignment.finishQuestSoundOverride(),
                 assignment.overworldMessage().flatMap(com.qeapi.data.EntityQuestAssignment.OverworldMessage::renderMessage),
                 assignment.overworldMessage().flatMap(com.qeapi.data.EntityQuestAssignment.OverworldMessage::overrideQuestAvailableText),
-                assignment.overworldMessage().flatMap(com.qeapi.data.EntityQuestAssignment.OverworldMessage::overrideQuestFinishedText));
+                assignment.overworldMessage().flatMap(com.qeapi.data.EntityQuestAssignment.OverworldMessage::overrideQuestFinishedText),
+                assignment.markerTextureOverride(), assignment.poolBehavior());
 
         var pools = component.getAllQuestPools();
         if (pools.isEmpty()) {

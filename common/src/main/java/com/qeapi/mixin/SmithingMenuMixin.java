@@ -10,14 +10,13 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-// Tracks Smithing Table results for SmithingTask. onTake only fires once mayPickup confirmed a
-// matching recipe, so itemStack here is always the actual smithed result.
+// onTake only fires once mayPickup confirmed a recipe, so itemStack is the real result.
 @Mixin(SmithingMenu.class)
 public abstract class SmithingMenuMixin {
 
-    // Shift-click (quickMoveStack) calls onTake only after moving the result out, so the stack passed
-    // in is already empty; the last computed result is kept here as the real taken item.
+    // Shift-click calls onTake after moving the result out, so the last computed result is kept as the taken item.
     @Unique
     private ItemStack quest_api$lastResult = ItemStack.EMPTY;
 
@@ -25,6 +24,16 @@ public abstract class SmithingMenuMixin {
     private void quest_api$rememberResult(CallbackInfo ci) {
         SmithingMenu self = (SmithingMenu) (Object) this;
         quest_api$lastResult = self.getSlot(self.getResultSlot()).getItem().copy();
+    }
+
+    // Another mod can replace createResult and skip the hook above, so the result is also read before a take.
+    @Inject(method = "mayPickup", at = @At("HEAD"))
+    private void quest_api$rememberResultOnPickup(Player player, boolean hasStack, CallbackInfoReturnable<Boolean> cir) {
+        SmithingMenu self = (SmithingMenu) (Object) this;
+        ItemStack result = self.getSlot(self.getResultSlot()).getItem();
+        if (!result.isEmpty()) {
+            quest_api$lastResult = result.copy();
+        }
     }
 
     @Inject(method = "onTake", at = @At("HEAD"))

@@ -10,16 +10,14 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-// Input slot is still the pre-operation stack at HEAD; AnvilTask compares it against the taken
-// result to tell an actual repair apart from a rename or an enchant-merge with no durability fixed.
-// Reads via getSlot()/INPUT_SLOT rather than @Shadow since Mixin can't reliably refmap a shadowed
-// field inherited from a superclass.
+// Input slot is still the pre-operation stack at HEAD, AnvilTask compares it to the result to detect a real repair.
+// Read via getSlot() instead of @Shadow, Mixin can't reliably refmap an inherited field.
 @Mixin(AnvilMenu.class)
 public abstract class AnvilMenuMixin {
 
-    // Shift-click (quickMoveStack) calls onTake only after moving the result out, so the stack passed
-    // in is already empty; the last computed result is kept here as the real taken item.
+    // Shift-click calls onTake after moving the result out, so the last computed result is kept as the taken item.
     @Unique
     private ItemStack quest_api$lastResult = ItemStack.EMPTY;
 
@@ -27,6 +25,16 @@ public abstract class AnvilMenuMixin {
     private void quest_api$rememberResult(CallbackInfo ci) {
         AnvilMenu self = (AnvilMenu) (Object) this;
         quest_api$lastResult = self.getSlot(self.getResultSlot()).getItem().copy();
+    }
+
+    // Another mod can replace createResult and skip the hook above, so the result is also read before a take.
+    @Inject(method = "mayPickup", at = @At("HEAD"))
+    private void quest_api$rememberResultOnPickup(Player player, boolean hasStack, CallbackInfoReturnable<Boolean> cir) {
+        AnvilMenu self = (AnvilMenu) (Object) this;
+        ItemStack result = self.getSlot(self.getResultSlot()).getItem();
+        if (!result.isEmpty()) {
+            quest_api$lastResult = result.copy();
+        }
     }
 
     @Inject(method = "onTake", at = @At("HEAD"))
