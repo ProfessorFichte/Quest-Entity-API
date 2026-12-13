@@ -410,6 +410,25 @@ public class ExampleQuestProvider extends QuestProvider {
                         .add()
                 .build();
 
+        // tasks with the same task_order form one stage; a choice group inside a stage unlocks the next one once satisfied
+        createPool("staged_tasks_test")
+                .tier(1)
+                    .quest("test")
+                        .name("Staged Expedition")
+                        .description("Test - enter the Nether, then visit {amount_1} Nether biomes and kill a ghast, then find a fortress and kill a blaze or a wither skeleton, then bring {amount_6} blaze rod.")
+                        .ordered()
+                        .task(VisitBiomeTask.builder().biomeTag(BiomeTags.IS_NETHER).amount(1).taskOrder(0).build())
+                        .task(VisitBiomeTask.builder().biomeTag(BiomeTags.IS_NETHER).amount(2).taskOrder(1).build())
+                        .task(EntityKillTask.builder().entityId("minecraft:ghast").amount(1).taskOrder(1).build())
+                        .task(findStructure("minecraft:fortress").withTaskOrder(2))
+                        .task(EntityKillTask.builder().entityId("minecraft:blaze").amount(1).taskOrder(2).choiceGroup("fortress_mob").build())
+                        .task(EntityKillTask.builder().entityId("minecraft:wither_skeleton").amount(1).taskOrder(2).choiceGroup("fortress_mob").build())
+                        .task(BringItemTask.builder().item(Items.BLAZE_ROD).amount(1).taskOrder(3).build())
+                        .reward(experience(150))
+                        .weight(100)
+                        .add()
+                .build();
+
         createPool("task_choice_group_test")
                 .tier(1)
                     .quest("test")
@@ -776,7 +795,7 @@ public class ExampleQuestProvider extends QuestProvider {
                         .add()
                     .quest("armor_bind")
                         .name("Armor Blessing")
-                        .description("Test - equipment reward as a choice option, armor only, binds a spell to the first fitting piece.")
+                        .description("Test - equipment reward as a choice option, armor only, binds a spell to the piece you pick.")
                         .requiredMod("spell_engine")
                         .task(bringItem(Items.GOLD_INGOT, 3))
                         .rewardChoicePool(1,
@@ -793,6 +812,23 @@ public class ExampleQuestProvider extends QuestProvider {
                         .task(bringItem(Items.GOLD_INGOT, 3))
                         .reward(enhanceEquipment(repairItem(),
                                 spellBind(ResourceLocation.fromNamespaceAndPath("wizards", "fireball"))))
+                        .weight(100)
+                        .add()
+                .build();
+
+        createPool("pool_target_reward_test")
+                .tier(1)
+                    .quest("ancient_plating")
+                        .name("Ancient Plating")
+                        .description("Test - repairs everything you wear, then pick Protection III on one armor piece or +1 power level on all worn armor.")
+                        .task(bringItem(Items.IRON_INGOT, 1))
+                        .reward(experience(50))
+                        .reward(enhanceEquipment(repairItem()))
+                        .rewardChoicePool(1,
+                                enhanceItemRestricted(ItemTags.ARMOR_ENCHANTABLE, enchantSpecific("minecraft:protection", 3)),
+                                enhanceEquipment(
+                                        List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET),
+                                        increasePowerLevel(1, 3)))
                         .weight(100)
                         .add()
                 .build();

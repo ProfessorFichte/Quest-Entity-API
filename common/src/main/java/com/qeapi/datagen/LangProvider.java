@@ -62,6 +62,7 @@ public class LangProvider implements DataProvider {
         LangEntries.add("gui.quest_api.dismiss", "Dismiss");
         LangEntries.add("gui.quest_api.claim", "Claim Rewards");
         LangEntries.add("gui.quest_api.tasks", "Tasks:");
+        LangEntries.add("gui.quest_api.stage", "Stage %s/%s");
         LangEntries.add("gui.quest_api.choose_tasks", "Choose Tasks: (%d/%d)");
         LangEntries.add("gui.quest_api.rewards", "Rewards:");
         LangEntries.add("gui.quest_api.choose_rewards", "Choose %d/%d of %d:");
@@ -185,6 +186,9 @@ public class LangProvider implements DataProvider {
         LangEntries.add("task.quest_api.do_healing_amount.default", "Heal");
         LangEntries.add("task.quest_api.visit_biome", "Visit {biome_amount}x {biome_name} ({current_biomes}/{biome_amount})");
         LangEntries.add("task.quest_api.visit_biome.default", "Visit a biome");
+        LangEntries.add("tag.worldgen.biome.minecraft.is_nether", "Nether Biome");
+        LangEntries.add("tag.worldgen.biome.minecraft.is_end", "End Biome");
+        LangEntries.add("tag.worldgen.biome.minecraft.is_overworld", "Overworld Biome");
         LangEntries.add("task.quest_api.quest_line_choice", "Choose a Quest Line");
         LangEntries.add("task.quest_api.quest_line_choice.default", "Choose a Quest Line");
 
@@ -317,6 +321,7 @@ public class LangProvider implements DataProvider {
         LangEntries.add("message.quest_api.no_quests_available", "This entity has no quests available.");
         LangEntries.add("message.quest_api.cooldown_active", "This quest giver is on cooldown for %d more minute(s).");
         LangEntries.add("message.quest_api.invalid_reward_target", "Pick a valid item for the reward before claiming.");
+        LangEntries.add("gui.quest_api.no_valid_target_item", "You have no item this reward can be applied to.");
         LangEntries.add("message.quest_api.no_delivery_target", "No delivery target could be found, so the quest was not accepted.");
         LangEntries.add("message.quest_api.item_delivered", "Delivered %s!");
         LangEntries.add("message.quest_api.delivery_target_lost", "Your delivery target is gone - the quest has been cancelled.");

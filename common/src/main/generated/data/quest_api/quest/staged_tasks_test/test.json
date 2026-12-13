@@ -1,0 +1,60 @@
+{
+  "type": "order",
+  "id": "quest_api:staged_tasks_test/test",
+  "rewards": [
+    {
+      "amount": 150,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "biome_tag": "minecraft:is_nether",
+      "task": "quest_api:visit_biome",
+      "task_order": 0
+    },
+    {
+      "amount": 2,
+      "biome_tag": "minecraft:is_nether",
+      "task": "quest_api:visit_biome",
+      "task_order": 1
+    },
+    {
+      "amount": 1,
+      "entity_ids": [
+        "minecraft:ghast"
+      ],
+      "task": "quest_api:entity_kill",
+      "task_order": 1
+    },
+    {
+      "structure_id": "minecraft:fortress",
+      "task": "quest_api:find_structure",
+      "task_order": 2
+    },
+    {
+      "amount": 1,
+      "choice_group": "fortress_mob",
+      "entity_ids": [
+        "minecraft:blaze"
+      ],
+      "task": "quest_api:entity_kill",
+      "task_order": 2
+    },
+    {
+      "amount": 1,
+      "choice_group": "fortress_mob",
+      "entity_ids": [
+        "minecraft:wither_skeleton"
+      ],
+      "task": "quest_api:entity_kill",
+      "task_order": 2
+    },
+    {
+      "item_id": "minecraft:blaze_rod",
+      "task": "quest_api:bring_item",
+      "task_order": 3
+    }
+  ],
+  "tier": 1
+}

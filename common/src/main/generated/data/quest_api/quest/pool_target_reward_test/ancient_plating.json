@@ -1,0 +1,58 @@
+{
+  "id": "quest_api:pool_target_reward_test/ancient_plating",
+  "rewards": [
+    {
+      "amount": 50,
+      "reward": "quest_api:experience"
+    },
+    {
+      "operations": [
+        {
+          "type": "quest_api:repair_item"
+        }
+      ],
+      "reward": "quest_api:enhance_equipment"
+    },
+    {
+      "options": [
+        {
+          "reward": {
+            "operations": [
+              {
+                "type": "quest_api:enchant_specific",
+                "enchantment_id": "minecraft:protection",
+                "level": 3
+              }
+            ],
+            "restriction_item_tag": "minecraft:enchantable/armor",
+            "reward": "quest_api:enhance_item"
+          }
+        },
+        {
+          "reward": {
+            "operations": [
+              {
+                "type": "dungeon_difficulty:increase_power_level",
+                "cap": 3
+              }
+            ],
+            "reward": "quest_api:enhance_equipment",
+            "slots": [
+              "head",
+              "chest",
+              "legs",
+              "feet"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "item_id": "minecraft:iron_ingot",
+      "task": "quest_api:bring_item"
+    }
+  ],
+  "tier": 1
+}
