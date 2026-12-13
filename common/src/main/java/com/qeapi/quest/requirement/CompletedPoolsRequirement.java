@@ -19,13 +19,12 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-// A pool counts as done once the player has claimed a quest of its highest tier, at any giver.
 public record CompletedPoolsRequirement(
         List<ResourceLocation> pools,
         Optional<ResourceLocation> textureOverrideId
 ) implements QuestRequirement {
 
-    public static final ResourceLocation DEFAULT_TEXTURE = QuestAPI.id("textures/gui/quest_requirements/has_advancement.png");
+    public static final ResourceLocation DEFAULT_TEXTURE = QuestAPI.id("textures/gui/quest_requirements/completed_pools.png");
 
     public static final MapCodec<CompletedPoolsRequirement> CODEC = RecordCodecBuilder.mapCodec(instance ->
             instance.group(
@@ -77,7 +76,6 @@ public record CompletedPoolsRequirement(
         return Component.translatable("requirement.quest_api.completed_pools.failure", getPoolNames());
     }
 
-    // "villager_quests:minecraft/farmer" -> "Farmer"
     private String getPoolNames() {
         return pools.stream()
                 .map(id -> {
