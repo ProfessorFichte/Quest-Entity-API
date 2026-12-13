@@ -68,4 +68,4 @@ Both go in the same list. A pool is any entry with `options` and `pick` instead 
 - Each option is a wrapper, so it can carry its own `required_mod`. It is hidden unless that mod is loaded.
 - `pick` defaults to 1. With `pick: 1` the options work like radio buttons. With more, you deselect one before picking another.
 - A quest can have any number of plain rewards and choice pools, in any order. Every plain reward is granted, and every choice pool adds its own pick.
-- Target-item rewards work only as a plain entry in `rewards`, not as an option in a choice pool. The exception is `quest_api:enhance_equipment`, which works in a pool too. See [Target Item Rewards](Target-Item-Rewards#equipment-rewards).
+- Target-item rewards work as plain entries and as choice-pool options. Once the player chooses such an option, the quest screen asks for the item. With more than one fitting item the picker opens right away. An option with no fitting item in the inventory can't be chosen. See [Target Item Rewards](Target-Item-Rewards).

@@ -16,6 +16,8 @@ If you leave out `task_order`, the task uses its position in the `tasks` list. S
 { "task": "quest_api:mine_block", "task_order": 0, "block_id": "minecraft:oak_log", "amount": 3 }
 ```
 
+When a quest has more than one stage, the quest screen shows a "Stage X/Y" line above the task list.
+
 A locked task is shown dimmed with a "(Locked)" suffix in the quest screen. It doesn't progress from matching events. This includes `bring_item`. Its live inventory sync also reads 0 while the task is locked. So an item you already carry can't complete a task out of order.
 
 ## `"decision"`
@@ -45,7 +47,7 @@ Each task in a group still shows its own progress. A non-last member of a partia
 
 When rewards are claimed, only the members that satisfied the group are taken. These are the first `required_count` members in list order that are complete. If the player has both an iron and a gold ingot, only one is taken.
 
-`type: "order"` and `choice_group` don't know about each other. Under `"order"`, a later task stays locked until every earlier task is complete, whatever the grouping. Mixing the two on tasks of the same group can cancel the "OR" out. Avoid that unless you have checked the result.
+You can mix `type: "order"` with choice groups. Tasks that share a `task_order` form one stage and run side by side. An unfinished member of a group counts as done for later stages once its group is satisfied. So a stage like "kill a blaze or a wither skeleton" unlocks the next stage after either kill.
 
 ## Datagen
 

@@ -72,7 +72,7 @@ An item with nothing left to bind, because it is at the cap or has every spell o
 ```
 
 - Slots are checked in the order listed. Empty slots and items an operation doesn't fit are skipped.
-- A `spell_engine:spell_bind` operation is applied to one item per reward only. As a plain entry in `rewards`, the quest screen shows a picker with the fitting items from the listed `slots`. The player has to pick when more than one fits. As a choice-pool option, the first valid item in slot order gets it.
+- A `spell_engine:spell_bind` operation is applied to one item per reward only. As a plain entry in `rewards`, the quest screen shows a picker with the fitting items from the listed `slots`. The player has to pick when more than one fits. This works the same way when the reward is a choice-pool option.
 - If nothing fits, the player gets a chat message and nothing happens.
 
 ## Item reward functions
