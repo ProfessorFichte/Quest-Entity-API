@@ -34,7 +34,6 @@ public abstract class MerchantScreenMixin extends AbstractContainerScreen<Mercha
 
     @Inject(method = "init", at = @At("TAIL"))
     private void quest_api$addQuestButton(CallbackInfo ci) {
-        // set by MultiPlayerGameModeMixin when the player interacted
         quest_api$merchantEntityId = ClientQuestCache.getLastMerchantEntityId();
         UUID merchantUuid = ClientQuestCache.getLastMerchantEntityUuid();
 
@@ -65,10 +64,8 @@ public abstract class MerchantScreenMixin extends AbstractContainerScreen<Mercha
 
         QuestAPI.LOGGER.debug("Opening quest screen for merchant entity {}", quest_api$merchantEntityId);
 
-        // so the quest screen's back button returns here
         ClientQuestCache.setOpenedFromMerchant(true);
 
-        // also closes the container on the server
         if (this.minecraft != null) {
             this.onClose();
         }

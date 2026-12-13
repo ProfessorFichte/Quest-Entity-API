@@ -7,8 +7,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-// Vanilla deals proximity explosion damage on detonation for any firework, not just crossbow-fired
-// ones - skip it for the decorative quest-claim firework (see NoDamageFireworks).
+// Vanilla damages nearby entities on any firework detonation, skip it for the decorative claim firework.
 @Mixin(FireworkRocketEntity.class)
 public abstract class FireworkRocketEntityMixin {
 

@@ -6,7 +6,6 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 
-// Sent when opening the Quest Journal via keybind.
 public record RequestJournalPacket() implements CustomPacketPayload {
 
     public static final ResourceLocation ID = QuestAPI.id("request_journal");

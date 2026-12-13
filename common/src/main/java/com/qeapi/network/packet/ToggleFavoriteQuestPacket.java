@@ -9,10 +9,6 @@ import net.minecraft.resources.ResourceLocation;
 
 import java.util.UUID;
 
-// Pins/unpins a Journal entry to the top of the list - re-toggling the currently-favorited (giver,
-// quest) pair clears it instead, since only one quest can be favorited at a time (see
-// PlayerQuestData.toggleFavoriteQuest). Identified the same way DismissJournalQuestPacket is, by
-// giver UUID + quest id, since favoriting doesn't require the giver to be loaded at all.
 public record ToggleFavoriteQuestPacket(UUID entityUuid, ResourceLocation questId) implements CustomPacketPayload {
 
     public static final ResourceLocation ID = QuestAPI.id("toggle_favorite_quest");

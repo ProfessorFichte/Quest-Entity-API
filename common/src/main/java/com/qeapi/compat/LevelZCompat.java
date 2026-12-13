@@ -13,9 +13,8 @@ import net.minecraft.world.entity.player.Player;
 
 import java.util.Optional;
 
-// All direct references to LevelZ's classes live in this file only - callers must check isLoaded()
-// first, so the JVM never resolves them when the mod isn't present. LevelZ only ships a Fabric
-// build, so this only ever activates there.
+// Only reference these classes after isLoaded(), so the JVM never resolves them without the mod.
+// LevelZ only ships a Fabric build.
 public final class LevelZCompat {
 
     private static final String MOD_ID = "levelz";
@@ -26,8 +25,6 @@ public final class LevelZCompat {
         return ModCompatUtil.isModLoaded(MOD_ID);
     }
 
-    // LevelZ ships one standalone 16x16 PNG per skill, addressed by convention from the skill's
-    // key - no Java-side icon lookup needed, unlike Pufferfish's Skills.
     public static ResourceLocation skillIcon(String skillId) {
         return ResourceLocation.fromNamespaceAndPath(MOD_ID, "textures/gui/sprites/" + skillId + ".png");
     }
@@ -38,7 +35,6 @@ public final class LevelZCompat {
                 .findFirst();
     }
 
-    // for task/reward display text instead of the raw skill key; empty if the key is unknown
     public static Optional<Component> getSkillDisplayName(String skillKey) {
         return findSkill(skillKey).map(Skill::getText);
     }
@@ -50,9 +46,7 @@ public final class LevelZCompat {
         return levelManager.getSkillLevel(skill.get().getId());
     }
 
-    // setSkillLevel() is a plain map write with no side effects, so the client sync and
-    // attribute-modifier reapplication have to be replicated here from LevelZ's own
-    // resetSkill()/skill GUI handlers (see LevelHelper.updateSkill/PacketHelper.updatePlayerSkills).
+    // setSkillLevel() has no side effects, so client sync and attribute reapplication are replicated from LevelZ's own handlers.
     public static void addSkillLevels(ServerPlayer player, String skillKey, int levels) {
         Optional<Skill> skillOpt = findSkill(skillKey);
         if (skillOpt.isEmpty()) {

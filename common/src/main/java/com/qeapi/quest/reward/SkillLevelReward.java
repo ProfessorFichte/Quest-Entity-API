@@ -12,7 +12,6 @@ import net.minecraft.world.item.ItemStack;
 
 import java.util.Optional;
 
-// See SkillExperienceReward's note on texture_override_id - same reasoning applies here.
 public record SkillLevelReward(
         ResourceLocation skillTreeId,
         int levels,

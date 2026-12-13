@@ -11,7 +11,7 @@ import java.util.Map;
 
 public class QuestProgress {
     private final ResourceLocation questId;
-    private final Map<Integer, Integer> taskProgress; // task index -> progress value
+    private final Map<Integer, Integer> taskProgress;
 
     // task_progress map uses string keys since NBT/JSON maps require them
     public static final Codec<QuestProgress> CODEC = RecordCodecBuilder.create(instance ->

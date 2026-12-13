@@ -18,8 +18,7 @@ import net.minecraft.world.level.Level;
 
 import java.util.Optional;
 
-// Binds either one fixed spell (spell_id) or a random one from a spell tag (spell_pool).
-// A spell the item already has is never bound twice, an item with nothing left to bind isn't offered in the picker.
+// Binds a fixed spell (spell_id) or a random one from spell_pool, never one the item already has.
 // clearExisting drops the item's spells first, so max_spell_cap only matters without it.
 public record SpellBindReward(Optional<ResourceLocation> spellId, Optional<ResourceLocation> spellPool, boolean clearExisting,
                               Optional<TagKey<Item>> restrictionItemTag, Optional<Integer> maxSpellCap,
@@ -86,7 +85,6 @@ public record SpellBindReward(Optional<ResourceLocation> spellId, Optional<Resou
         return displayText(spellId.map(ResourceLocation::toString).orElseGet(() -> "#" + spellPool.orElseThrow()));
     }
 
-    // spellOrPoolName is the raw id on the server, the GUI passes the translated name instead
     public Component displayText(String spellOrPoolName) {
         MutableComponent text = Component.translatable(
                 spellId.isPresent() ? "reward.quest_api.spell_bind" : "reward.quest_api.spell_bind_random", spellOrPoolName);

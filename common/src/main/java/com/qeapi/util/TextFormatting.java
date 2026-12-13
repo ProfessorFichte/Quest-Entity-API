@@ -3,12 +3,10 @@ package com.qeapi.util;
 import java.util.Arrays;
 import java.util.stream.Collectors;
 
-// Small display-text formatting helpers shared across the GUI, task, requirement, and reward code.
 public final class TextFormatting {
 
     private TextFormatting() {}
 
-    // used for effect/level display, e.g. "Level II"; falls back to the plain number outside 1-10
     public static String toRomanNumeral(int number) {
         return switch (number) {
             case 1 -> "I";
@@ -25,7 +23,6 @@ public final class TextFormatting {
         };
     }
 
-    // e.g. "pillager_outpost" -> "Pillager Outpost"
     public static String titleCaseWords(String snakeCase) {
         return Arrays.stream(snakeCase.split("_"))
                 .map(word -> word.isEmpty() ? "" : Character.toUpperCase(word.charAt(0)) + word.substring(1))

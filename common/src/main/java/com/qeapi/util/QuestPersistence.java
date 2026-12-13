@@ -4,8 +4,7 @@ import com.qeapi.mixin.MobPersistenceAccessor;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 
-// Delivery targets must not despawn while a quest waits on them.
-// The tag remembers that the quest made them persistent, so only those are released again.
+// The tag remembers that the quest made a target persistent, so only those are released again.
 public final class QuestPersistence {
 
     public static final String TAG = "quest_api_persisted";

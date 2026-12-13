@@ -10,18 +10,13 @@ import net.minecraft.resources.ResourceLocation;
 
 import java.util.Optional;
 
-// Drops single quest elements that need a mod which isn't loaded, before the quest JSON is parsed.
-// An element needs a mod when it says so ("required_mod") or when its type's namespace is a mod id
-// that isn't loaded (all compat types are namespaced by their mod, e.g. dungeon_difficulty:...).
-// Runs on the server only: clients get the already gated quest through the sync packets, so
-// task and reward indices always match between both sides.
-//  - tasks become a quest_api:skipped placeholder, keeping progress indices, task_order and {amount_i} stable
-//  - rewards, requirements, enhance operations and choice-pool options are removed
+// Drops quest elements that need a mod which isn't loaded, before the JSON is parsed (server only, so indices match on both sides).
+// An element needs a mod via "required_mod" or a type namespace that is an unloaded mod id.
+// Tasks become a quest_api:skipped placeholder to keep indices stable, other elements are removed.
 public final class QuestModGate {
 
     private QuestModGate() {}
 
-    // true when at least one real task is left
     public static boolean apply(ResourceLocation questId, JsonObject quest) {
         boolean anyTaskLeft = false;
         if (quest.get("tasks") instanceof JsonArray tasks) {
@@ -72,7 +67,6 @@ public final class QuestModGate {
         }
     }
 
-    // also filters the operations of enhance_item / enhance_equipment; such a reward goes when none is left
     private static boolean keepReward(ResourceLocation questId, JsonObject reward) {
         Optional<String> missing = missingMod(reward, "reward");
         if (missing.isPresent()) {

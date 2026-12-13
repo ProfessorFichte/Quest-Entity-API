@@ -12,10 +12,6 @@ import net.minecraft.resources.ResourceLocation;
 import java.util.Optional;
 import java.util.UUID;
 
-// One row of the Quest Journal - either a quest currently in progress or one already completed
-// (see PlayerQuestData.getAllProgress/getCompletedQuestHistory, which this combines). progress is
-// only present for ACTIVE entries; a COMPLETED one renders every task/reward as done without needing
-// real counts.
 public record JournalEntry(
         UUID entityUuid,
         GiverLocation location,

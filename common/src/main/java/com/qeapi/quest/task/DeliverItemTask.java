@@ -27,7 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-// target_entity_ids/tags only pick which entities are eligible; resolution to target_count concrete targets happens once at accept time, in QuestEventHandler.resolveDeliveryTargetIfNeeded
+// target_entity_ids/tags only pick eligible entities, the concrete targets are resolved once at accept time.
 public record DeliverItemTask(
         Optional<ResourceLocation> itemId,
         Optional<QuestItemDefinition> questItem,
@@ -55,7 +55,6 @@ public record DeliverItemTask(
         );
     }
 
-    // when the accept-time scan finds no eligible target nearby, spawn one within spawnBlockDistance of the giver
     public record SpawnEntityHelper(boolean nearQuest, int blockDistance, Optional<Integer> yLevel,
                                     EntitySpawnTemplate entityTemplate) {
         public static final Codec<SpawnEntityHelper> CODEC = RecordCodecBuilder.create(instance ->

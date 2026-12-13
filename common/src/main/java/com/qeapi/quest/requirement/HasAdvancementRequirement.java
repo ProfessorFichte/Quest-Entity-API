@@ -58,7 +58,6 @@ public record HasAdvancementRequirement(
         String advancementText = Component.translatable(translationKey).getString();
 
         if (advancementText.equals(translationKey)) {
-            // e.g. "adventure/kill_a_mob" -> "Adventure Kill A Mob"
             advancementText = TextFormatting.titleCaseWords(advancementId.getPath().replace("/", "_"));
         }
 

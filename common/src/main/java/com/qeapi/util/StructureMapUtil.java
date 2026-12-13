@@ -13,7 +13,6 @@ import java.util.Optional;
 
 public final class StructureMapUtil {
 
-    // Same zoom level vanilla treasure maps use
     private static final byte MAP_ZOOM = 2;
 
     private StructureMapUtil() {}

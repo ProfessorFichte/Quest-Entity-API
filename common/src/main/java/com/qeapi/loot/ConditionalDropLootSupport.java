@@ -32,14 +32,13 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-// appended to every loot table in the game, so resolve() must stay cheap for rolls that have nothing to do with a loaded quest - anyChestTargetingQuestLoaded caches that check
+// Appended to every loot table, so resolve() must stay cheap for unrelated rolls.
 public final class ConditionalDropLootSupport {
 
     private ConditionalDropLootSupport() {}
 
     private static Boolean anyChestTargetingQuestLoaded = null;
 
-    // called from QuestLoader.apply() after QuestManager.clear() so the cache reflects the reload
     public static void invalidateCache() {
         anyChestTargetingQuestLoaded = null;
     }
@@ -83,7 +82,6 @@ public final class ConditionalDropLootSupport {
         };
     }
 
-    // checked in order: the opening player, then same-dimension players, then everyone else - first match wins
     private static ItemStack resolve(ResourceLocation tableId, LootContext context) {
         if (!isAnyChestTargetingQuestLoaded()) {
             return ItemStack.EMPTY;
@@ -103,7 +101,6 @@ public final class ConditionalDropLootSupport {
         return ItemStack.EMPTY;
     }
 
-    // null if this loot context has no origin, e.g. fishing/entity-drop tables
     private static BlockPos resolveOriginPos(LootContext context) {
         Vec3 origin = context.getParamOrNull(LootContextParams.ORIGIN);
         return origin != null ? BlockPos.containing(origin) : null;
@@ -120,7 +117,6 @@ public final class ConditionalDropLootSupport {
             // fishing/arrow tables carry the hook/projectile as THIS_ENTITY, not the player - credit its owner
             candidates.add(ownerPlayer);
         }
-        // no player context on this roll - prefer same-dimension players before widening server-wide
         candidates.addAll(level.players());
         candidates.addAll(level.getServer().getPlayerList().getPlayers());
         return List.copyOf(candidates);
@@ -143,7 +139,6 @@ public final class ConditionalDropLootSupport {
                 if (lootTableIds.isEmpty() && dropTask.chestLootFilters().chestInStructures().isEmpty()) continue;
                 if (!lootTableIds.isEmpty() && !lootTableIds.contains(tableId)) continue;
 
-                // only resolve the origin/run a structure lookup for tasks that actually need one
                 BlockPos originPos = !dropTask.chestLootFilters().chestInStructures().isEmpty() ? resolveOriginPos(context) : null;
                 if (!dropTask.matchesChestLoot(tableId, level, originPos)) continue;
 
@@ -160,7 +155,6 @@ public final class ConditionalDropLootSupport {
 
                 progress.incrementTaskProgress(i);
                 QuestEntityAccess.setPlayerData(player, playerData);
-                // same persist/sync/complete chain every normal task runs
                 QuestEventHandler.updateEntityComponent(player, entry.getKey(), progress);
                 QuestEventHandler.syncProgressToClient(player, entry.getKey(), progress);
                 QuestEventHandler.checkQuestCompletion(player, entry.getKey(), quest, progress);

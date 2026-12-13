@@ -1,7 +1,6 @@
 package com.qeapi;
 
 import com.qeapi.config.QuestAPIFunctionalConfig;
-import com.qeapi.config.QuestAPIVisualConfig;
 import com.qeapi.registry.QEDataComponents;
 import com.qeapi.registry.QERegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -15,7 +14,6 @@ public final class QuestAPI {
     public static void init() {
         LOGGER.info("Initializing Quest API");
 
-        QuestAPIVisualConfig.register();
         QuestAPIFunctionalConfig.register();
         QERegistries.init();
         QEDataComponents.init();

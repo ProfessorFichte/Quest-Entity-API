@@ -14,20 +14,16 @@ import net.minecraft.world.entity.npc.VillagerProfession;
 
 import java.util.*;
 
-// attached to the player and persists across sessions
 public class PlayerQuestData {
     private final Map<UUID, QuestProgress> entityProgress;
 
-    // deliberately NOT cleared alongside entityProgress, so a player can't farm duplicate maps by repeatedly accepting and dismissing the same quest
+    // Deliberately not cleared with entityProgress, otherwise accepting and dismissing repeatedly farms duplicate maps.
     private final Set<String> mapsGranted;
 
-    // last known giver position for the Active Quest screen; deliberately not a live lookup so opening the screen never has to scan for the entity
     private final Map<UUID, QuestGiverLocation> entityLocations;
 
-    // resolved once at accept time and fixed for that quest's lifetime; cleared alongside entityProgress since it's meaningless once inactive
     private final Map<UUID, DeliveryTargets> deliveryTargets;
 
-    // delivered ones are kept so a replacement for a dead target is never an entity that already got its delivery
     public record DeliveryTargets(List<UUID> pending, List<UUID> delivered) {
         static final DeliveryTargets EMPTY = new DeliveryTargets(List.of(), List.of());
 
@@ -38,7 +34,6 @@ public class PlayerQuestData {
                 ).apply(instance, DeliveryTargets::new)
         );
 
-        // a bare uuid is how saves from before target_count stored their single target
         public static final Codec<DeliveryTargets> CODEC = Codec.withAlternative(RECORD_CODEC, UUIDUtil.STRING_CODEC,
                 target -> new DeliveryTargets(List.of(target), List.of()));
 
@@ -47,23 +42,18 @@ public class PlayerQuestData {
         }
     }
 
-    // QuestProgress only stores the distinct-so-far count per task, not which biomes were already counted, so the actual id set lives here instead
     private final Map<UUID, Map<Integer, Set<ResourceLocation>>> visitedBiomes;
 
-    // NOT cleared alongside entityProgress - resolvedLines must survive a line quest's completion/dismissal so the root still knows which lines are done
+    // Not cleared with entityProgress: resolvedLines must survive a line quest's completion/dismissal.
     private final Map<UUID, LineSelectionState> lineSelections;
 
-    // Quest Journal history, keyed by quest id so a repeatable quest only ever keeps its latest
-    // completion instead of piling up one entry per repeat - see recordCompletedQuest. Backed by a
-    // LinkedHashMap so MAX_COMPLETED_HISTORY can evict the least-recently-touched entry first.
     private final Map<ResourceLocation, CompletedQuestRecord> completedQuestHistory;
     private static final int MAX_COMPLETED_HISTORY = 2000;
 
-    // every quest id ever claimed; unlike completedQuestHistory it is never trimmed, so pool-completion checks stay valid
+    // Never trimmed, unlike completedQuestHistory, so pool-completion checks stay valid.
     private final Set<ResourceLocation> claimedQuests;
 
-    // the one Journal entry currently pinned to the top of the list - see setFavoriteQuest
-    private Optional<FavoriteQuestRef> favoriteQuest;
+    private Collection<FavoriteQuestRef> favoriteQuests;
 
     public record FavoriteQuestRef(UUID giverUuid, ResourceLocation questId) {
         public static final Codec<FavoriteQuestRef> CODEC = RecordCodecBuilder.create(instance ->
@@ -74,8 +64,6 @@ public class PlayerQuestData {
         );
     }
 
-    // claimedRoots guards against double-claiming: a root becomes claimable (every line resolved) before the claim action has actually run
-    // acceptedRoots gates the line picker interactive, mirroring the accept step every other quest requires
     public record LineSelectionState(Optional<String> activeLine, Set<String> resolvedLines,
                                       Set<ResourceLocation> claimedRoots, Set<ResourceLocation> acceptedRoots) {
         public static final Codec<LineSelectionState> CODEC = RecordCodecBuilder.create(instance ->
@@ -146,9 +134,6 @@ public class PlayerQuestData {
                 ).apply(instance, QuestGiverLocation::new)
         );
 
-        // cached rather than resolved live, since the giving entity may not be loaded when the Journal
-        // is opened - refreshed opportunistically whenever the entity is back in proximity-sync range
-        // with an active quest (see QuestAPIFabric/QuestAPINeoForge's sync tick), same as displayName
         public static QuestGiverLocation of(Entity entity) {
             Optional<ResourceLocation> profession = Optional.empty();
             if (entity instanceof Villager villager && villager.getVillagerData().getProfession() != VillagerProfession.NONE) {
@@ -164,7 +149,6 @@ public class PlayerQuestData {
         }
     }
 
-    // One Journal row per quest id ever completed - see recordCompletedQuest for the dedup rule.
     public record CompletedQuestRecord(
             ResourceLocation questId,
             UUID giverUuid,
@@ -222,8 +206,8 @@ public class PlayerQuestData {
                     Codec.unboundedMap(ResourceLocation.CODEC, CompletedQuestRecord.CODEC)
                             .optionalFieldOf("completed_quest_history", Map.of())
                             .forGetter(d -> d.completedQuestHistory),
-                    FavoriteQuestRef.CODEC.optionalFieldOf("favorite_quest")
-                            .forGetter(d -> d.favoriteQuest),
+                    FavoriteQuestRef.CODEC.listOf().optionalFieldOf("favorite_quests", List.of())
+                            .forGetter(d -> new ArrayList<>(d.favoriteQuests)),
                     ResourceLocation.CODEC.listOf().optionalFieldOf("claimed_quests", List.of())
                             .forGetter(d -> new ArrayList<>(d.claimedQuests))
             ).apply(instance, PlayerQuestData::new)
@@ -237,7 +221,7 @@ public class PlayerQuestData {
         this.visitedBiomes = new HashMap<>();
         this.lineSelections = new HashMap<>();
         this.completedQuestHistory = new LinkedHashMap<>();
-        this.favoriteQuest = Optional.empty();
+        this.favoriteQuests = new LinkedHashSet<>();
         this.claimedQuests = new HashSet<>();
     }
 
@@ -249,7 +233,7 @@ public class PlayerQuestData {
         this.visitedBiomes = new HashMap<>();
         this.lineSelections = new HashMap<>();
         this.completedQuestHistory = new LinkedHashMap<>();
-        this.favoriteQuest = Optional.empty();
+        this.favoriteQuests = new LinkedHashSet<>();
         this.claimedQuests = new HashSet<>();
     }
 
@@ -261,7 +245,7 @@ public class PlayerQuestData {
         this.visitedBiomes = new HashMap<>();
         this.lineSelections = new HashMap<>();
         this.completedQuestHistory = new LinkedHashMap<>();
-        this.favoriteQuest = Optional.empty();
+        this.favoriteQuests = new LinkedHashSet<>();
         this.claimedQuests = new HashSet<>();
     }
 
@@ -274,7 +258,7 @@ public class PlayerQuestData {
         this.visitedBiomes = new HashMap<>();
         this.lineSelections = new HashMap<>();
         this.completedQuestHistory = new LinkedHashMap<>();
-        this.favoriteQuest = Optional.empty();
+        this.favoriteQuests = new LinkedHashSet<>();
         this.claimedQuests = new HashSet<>();
     }
 
@@ -287,7 +271,7 @@ public class PlayerQuestData {
         this.visitedBiomes = new HashMap<>();
         this.lineSelections = new HashMap<>();
         this.completedQuestHistory = new LinkedHashMap<>();
-        this.favoriteQuest = Optional.empty();
+        this.favoriteQuests = new LinkedHashSet<>();
         this.claimedQuests = new HashSet<>();
     }
 
@@ -301,7 +285,7 @@ public class PlayerQuestData {
         this.visitedBiomes = new HashMap<>(visitedBiomes);
         this.lineSelections = new HashMap<>();
         this.completedQuestHistory = new LinkedHashMap<>();
-        this.favoriteQuest = Optional.empty();
+        this.favoriteQuests = new LinkedHashSet<>();
         this.claimedQuests = new HashSet<>();
     }
 
@@ -316,7 +300,7 @@ public class PlayerQuestData {
         this.visitedBiomes = new HashMap<>(visitedBiomes);
         this.lineSelections = new HashMap<>(lineSelections);
         this.completedQuestHistory = new LinkedHashMap<>();
-        this.favoriteQuest = Optional.empty();
+        this.favoriteQuests = new LinkedHashSet<>();
         this.claimedQuests = new HashSet<>();
     }
 
@@ -326,7 +310,7 @@ public class PlayerQuestData {
                             Map<UUID, LineSelectionState> lineSelections,
                             Map<ResourceLocation, CompletedQuestRecord> completedQuestHistory) {
         this(entityProgress, mapsGranted, entityLocations, deliveryTargets, visitedBiomes, lineSelections,
-                completedQuestHistory, Optional.empty());
+                completedQuestHistory, List.of());
     }
 
     public PlayerQuestData(Map<UUID, QuestProgress> entityProgress, List<String> mapsGranted,
@@ -334,9 +318,9 @@ public class PlayerQuestData {
                             Map<UUID, Map<Integer, Set<ResourceLocation>>> visitedBiomes,
                             Map<UUID, LineSelectionState> lineSelections,
                             Map<ResourceLocation, CompletedQuestRecord> completedQuestHistory,
-                            Optional<FavoriteQuestRef> favoriteQuest) {
+                            Collection<FavoriteQuestRef> favoriteQuests) {
         this(entityProgress, mapsGranted, entityLocations, deliveryTargets, visitedBiomes, lineSelections,
-                completedQuestHistory, favoriteQuest, List.of());
+                completedQuestHistory, favoriteQuests, List.of());
     }
 
     public PlayerQuestData(Map<UUID, QuestProgress> entityProgress, List<String> mapsGranted,
@@ -344,7 +328,7 @@ public class PlayerQuestData {
                             Map<UUID, Map<Integer, Set<ResourceLocation>>> visitedBiomes,
                             Map<UUID, LineSelectionState> lineSelections,
                             Map<ResourceLocation, CompletedQuestRecord> completedQuestHistory,
-                            Optional<FavoriteQuestRef> favoriteQuest, Collection<ResourceLocation> claimedQuests) {
+                            Collection<FavoriteQuestRef> favoriteQuests, Collection<ResourceLocation> claimedQuests) {
         this.entityProgress = new HashMap<>(entityProgress);
         this.mapsGranted = new HashSet<>(mapsGranted);
         this.entityLocations = new HashMap<>(entityLocations);
@@ -352,7 +336,7 @@ public class PlayerQuestData {
         this.visitedBiomes = new HashMap<>(visitedBiomes);
         this.lineSelections = new HashMap<>(lineSelections);
         this.completedQuestHistory = new LinkedHashMap<>(completedQuestHistory);
-        this.favoriteQuest = favoriteQuest;
+        this.favoriteQuests = new LinkedHashSet<>(favoriteQuests);
         this.claimedQuests = new HashSet<>(claimedQuests);
     }
 
@@ -448,7 +432,6 @@ public class PlayerQuestData {
         return progress;
     }
 
-    // drops per-giver data left behind by quests that ended in older versions; returns true if anything changed
     public boolean pruneEndedQuests() {
         boolean changed = entityLocations.keySet().retainAll(entityProgress.keySet());
         changed |= deliveryTargets.keySet().retainAll(entityProgress.keySet());
@@ -469,7 +452,6 @@ public class PlayerQuestData {
                 .getOrDefault(taskIndex, Set.of());
     }
 
-    // returns true if biomeId wasn't already counted for this (giver, task) pair
     public boolean recordVisitedBiome(UUID giverUuid, int taskIndex, ResourceLocation biomeId) {
         Set<ResourceLocation> visited = visitedBiomes
                 .computeIfAbsent(giverUuid, k -> new HashMap<>())
@@ -498,10 +480,7 @@ public class PlayerQuestData {
         return progress != null ? Optional.of(progress.getQuestId()) : Optional.empty();
     }
 
-    // Records (or re-records) this quest's completion for the Journal. Removing before re-inserting
-    // moves it to the most-recently-touched end of the map, so a repeatable quest keeps a single,
-    // freshly-dated entry instead of growing one row per repeat, and the eviction below stays a
-    // proper "least recently completed" order rather than "first ever completed".
+    // Removing before re-inserting moves the entry to the most recent end, so repeatable quests keep one entry.
     public void recordCompletedQuest(ResourceLocation questId, UUID giverUuid, QuestGiverLocation giverLocation,
                                       int tier, long completedAtMillis) {
         claimedQuests.add(questId);
@@ -527,17 +506,29 @@ public class PlayerQuestData {
     }
 
     public boolean isFavoriteQuest(UUID giverUuid, ResourceLocation questId) {
-        return favoriteQuest.map(f -> f.giverUuid().equals(giverUuid) && f.questId().equals(questId)).orElse(false);
+        return favoriteQuests.contains(new FavoriteQuestRef(giverUuid, questId));
     }
 
-    // toggles: re-favoriting the currently-favorited (giver, quest) pair clears it instead, since only
-    // one quest can be pinned at a time
-    public void toggleFavoriteQuest(UUID giverUuid, ResourceLocation questId) {
-        if (isFavoriteQuest(giverUuid, questId)) {
-            favoriteQuest = Optional.empty();
-        } else {
-            favoriteQuest = Optional.of(new FavoriteQuestRef(giverUuid, questId));
+    public boolean toggleFavoriteQuest(UUID giverUuid, ResourceLocation questId, int maxFavorites) {
+        FavoriteQuestRef ref = new FavoriteQuestRef(giverUuid, questId);
+        if (favoriteQuests.remove(ref)) {
+            return true;
         }
+        if (maxFavorites > 0 && favoriteQuests.size() >= maxFavorites) {
+            return false;
+        }
+        favoriteQuests.add(ref);
+        return true;
+    }
+
+    public boolean pruneFavorites(java.util.function.Predicate<ResourceLocation> questExists) {
+        return favoriteQuests.removeIf(ref -> {
+            if (!questExists.test(ref.questId())) return true;
+            QuestProgress progress = entityProgress.get(ref.giverUuid());
+            if (progress != null && progress.getQuestId().equals(ref.questId())) return false;
+            CompletedQuestRecord record = completedQuestHistory.get(ref.questId());
+            return record == null || !record.giverUuid().equals(ref.giverUuid());
+        });
     }
 
     public PlayerQuestData copy() {
@@ -556,7 +547,7 @@ public class PlayerQuestData {
 
         return new PlayerQuestData(newProgress, new ArrayList<>(mapsGranted), new HashMap<>(entityLocations),
                 new HashMap<>(deliveryTargets), newVisitedBiomes, newLineSelections,
-                new LinkedHashMap<>(completedQuestHistory), favoriteQuest, claimedQuests);
+                new LinkedHashMap<>(completedQuestHistory), favoriteQuests, claimedQuests);
     }
 
     public boolean isEmpty() {

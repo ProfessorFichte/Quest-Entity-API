@@ -18,10 +18,7 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.UUID;
 
-// Keeps a mob quest giver standing still and facing the player while that player has its quest
-// window open, so it can't walk out of interaction range mid-read. The freeze is a transient
-// (never saved) movement-speed modifier, released on window close, disconnect, distance, danger
-// or after a safety timeout in case the close packet never arrives.
+// The freeze is a transient movement-speed modifier, released on close, disconnect, distance, danger or timeout.
 public final class QuestGiverFocus {
 
     private static final ResourceLocation MODIFIER_ID = QuestAPI.id("quest_menu_focus");
@@ -43,7 +40,6 @@ public final class QuestGiverFocus {
         mob.getNavigation().stop();
     }
 
-    // the player closed the quest window of this giver (entity id as the client knows it)
     public static void onMenuClosed(ServerPlayer player, int entityId) {
         Entity entity = player.level().getEntity(entityId);
         if (entity == null) return;

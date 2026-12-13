@@ -9,12 +9,6 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
 import java.util.List;
 
-// poolChoices: chosen option index per reward_choice_pool, in quest order.
-// rewardTargetSlots: inventory slot picked for each TargetItemReward, or -1.
-// poolTargetSlots: same shape as poolChoices, the slot picked for each chosen pool option
-// that is a TargetItemReward, or -1.
-// bringItemSlots: inventory slots chosen to satisfy each BringItemTask; empty falls back to the
-// old greedy slot-order consumption.
 public record ClaimRewardsPacket(
         int entityId,
         List<List<Integer>> poolChoices,

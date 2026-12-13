@@ -8,7 +8,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.npc.VillagerProfession;
 
-// Resolves the display name used for the {entity_name} description/text placeholder.
 public final class EntityNameResolver {
 
     private EntityNameResolver() {}
@@ -29,9 +28,6 @@ public final class EntityNameResolver {
         return entity.getName().getString();
     }
 
-    // Without Villager Names installed, an employed villager just reads as the generic "Villager" -
-    // use its profession's own name instead ("Fletcher") when it has one, same lang-key convention
-    // vanilla itself uses for professions (entity.<namespace>.villager.<profession>).
     private static String resolveProfessionName(Villager villager) {
         VillagerProfession profession = villager.getVillagerData().getProfession();
         if (profession == VillagerProfession.NONE) {

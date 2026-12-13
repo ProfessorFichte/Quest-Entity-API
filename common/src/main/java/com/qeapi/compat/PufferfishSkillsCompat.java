@@ -7,8 +7,7 @@ import net.puffish.skillsmod.api.Category;
 import net.puffish.skillsmod.api.Experience;
 import net.puffish.skillsmod.api.SkillsAPI;
 
-// All direct references to skillsmod's classes live in this file only - callers must check
-// isLoaded() first, so the JVM never needs to resolve them when the mod isn't present.
+// Only reference these classes after isLoaded(), so the JVM never resolves them without the mod.
 public final class PufferfishSkillsCompat {
 
     private static final String MOD_ID = "puffish_skills";
@@ -26,7 +25,7 @@ public final class PufferfishSkillsCompat {
         );
     }
 
-    // skillsmod has no direct "add level" call, so this computes the extra XP needed to reach (current level + levels).
+    // skillsmod has no "add level" call, so the extra XP to reach (current level + levels) is computed.
     public static void addLevels(ServerPlayer player, ResourceLocation skillTreeId, int levels) {
         SkillsAPI.getCategory(skillTreeId).flatMap(Category::getExperience).ifPresentOrElse(
                 experience -> {

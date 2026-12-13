@@ -3,8 +3,6 @@ package com.qeapi.quest;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 
-// Only needed to raise a choice_group's requiredCount above its default of 1 -
-// see QuestTask.choiceGroup and Quest.effectiveTaskChoiceGroups.
 public record TaskChoiceGroup(
         String groupId,
         int requiredCount

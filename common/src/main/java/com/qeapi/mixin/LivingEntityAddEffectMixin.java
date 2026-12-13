@@ -9,8 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-// Tracks status-effect application for apply_status_effect tasks - no vanilla/Fabric/NeoForge event
-// fires on this, so it's hooked directly.
+// No vanilla/Fabric/NeoForge event fires on effect application, so it is hooked directly.
 @Mixin(LivingEntity.class)
 public abstract class LivingEntityAddEffectMixin {
 

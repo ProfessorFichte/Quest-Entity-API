@@ -8,7 +8,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-// Manages block quest assignments loaded from data files, indexed by block id.
 public final class BlockQuestAssignmentManager {
 
     private static final List<BlockQuestAssignment> ASSIGNMENTS = new ArrayList<>();

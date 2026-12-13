@@ -22,7 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-// empty selector matches any biome; amount then counts distinct visits, tracked in PlayerQuestData.visitedBiomes since QuestProgress only stores an int
+// Visited biome ids are tracked in PlayerQuestData.visitedBiomes, QuestProgress only stores an int.
 public record VisitBiomeTask(
         Optional<ResourceLocation> biomeId,
         Optional<TagKey<Biome>> biomeTag,

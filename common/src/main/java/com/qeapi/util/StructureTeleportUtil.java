@@ -15,7 +15,6 @@ import net.minecraft.world.level.material.FluidState;
 
 import java.util.Optional;
 
-// there's no vanilla concept of "which room is the treasure room" to query, so this teleports just outside the structure's overall bounding box and snaps to the surface heightmap
 public final class StructureTeleportUtil {
 
     private static final int[] MARGINS = {8, 16, 32, 64};
@@ -24,7 +23,7 @@ public final class StructureTeleportUtil {
 
     public static Optional<BlockPos> findSafeSpotNearStructure(ServerLevel level, BlockPos structurePos, Holder<Structure> structureHolder) {
         ChunkPos chunkPos = new ChunkPos(structurePos);
-        // forces just enough generation for structure start/piece data, since the reward is usually granted for a structure outside anyone's loaded view distance
+        // Forces just enough generation for structure start/piece data, the structure is usually outside the loaded view distance.
         level.getChunkSource().getChunk(chunkPos.x, chunkPos.z, ChunkStatus.STRUCTURE_STARTS, true);
 
         StructureStart start = level.structureManager().getStructureAt(structurePos, structureHolder.value());

@@ -42,21 +42,20 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.scores.PlayerTeam;
 
-// Server-side quest logic shared by both loaders. The loaders forward their events here.
 public final class QuestServerEvents {
 
     private QuestServerEvents() {}
 
-    // entities each player has already received a sync packet for
     private static final Map<UUID, Set<UUID>> SYNCED_ENTITIES_PER_PLAYER = new HashMap<>();
 
-    // same "sync once while nearby" shape as SYNCED_ENTITIES_PER_PLAYER, keyed by the resolved delivery target's UUID instead of a quest giver's
     private static final Map<UUID, Set<UUID>> SYNCED_DELIVERY_TARGETS_PER_PLAYER = new HashMap<>();
 
-    // QuestEntity givers last synced with a hidden marker, per player; a flip forces a re-sync
     private static final Map<UUID, Set<UUID>> MARKER_HIDDEN_PER_PLAYER = new HashMap<>();
 
-    // call after an entity's quest data changes externally (e.g. villager job conversion), so it re-syncs next tick instead of staying stale
+    private static final Map<UUID, Set<UUID>> ENRAGED_PER_PLAYER = new HashMap<>();
+
+    private static final Map<UUID, Set<UUID>> KILL_TARGETS_PER_PLAYER = new HashMap<>();
+
     public static void forceResyncForNearbyPlayers(Entity entity) {
         if (entity.level().isClientSide()) {
             return;
@@ -80,9 +79,7 @@ public final class QuestServerEvents {
         }
     }
 
-    // Wires the common handlers. Called once by each loader during init.
     public static void init() {
-        // see QuestEventHandler.progressSyncHandler for why this exists
         QuestEventHandler.setProgressSyncHandler((player, entityUuid) -> {
             Set<UUID> synced = SYNCED_ENTITIES_PER_PLAYER.get(player.getUUID());
             if (synced != null) {
@@ -106,23 +103,25 @@ public final class QuestServerEvents {
 
     public static void onServerTick(MinecraftServer server) {
         QuestGiverFocus.tick(server);
-        if (server.getTickCount() % 20 != 0) return; // once a second is enough
+        QuestMenuTracker.tick(server);
+        if (server.getTickCount() % 20 != 0) return;
 
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             checkNearbyQuestEntities(player);
             checkDeliveryTargets(player);
+            checkKillTargets(player);
         }
         com.qeapi.event.QuestWorldTicker.tickSecond(server);
     }
 
-    // structure-distance cache is keyed by chunk coords only, not world seed - clear it on stop so a later world in the same JVM can't reuse stale positions
+    // The structure-distance cache isn't keyed by world seed, so it is cleared on stop.
     public static void onServerStopping() {
         com.qeapi.util.StructureDistanceUtil.clearCache();
         QuestGiverFocus.clear();
+        QuestMenuTracker.clear();
         com.qeapi.event.QuestWorldTicker.reset();
     }
 
-    // returns false if the entity must not stay in the level (an orphaned quest mob)
     public static boolean onEntityLoad(Entity entity) {
         if (QuestMobSpawner.isOrphan(entity)) return false;
         QuestEntityAccess.getOrCreateComponent(entity);
@@ -136,7 +135,6 @@ public final class QuestServerEvents {
         }
     }
 
-    // forces every quest giver to re-sync to this player on the next scan (e.g. after /quest_api reset_all_data)
     public static void forgetSyncedFor(UUID playerUuid) {
         SYNCED_ENTITIES_PER_PLAYER.remove(playerUuid);
     }
@@ -144,7 +142,10 @@ public final class QuestServerEvents {
     public static void onPlayerDisconnect(UUID playerUuid) {
         SYNCED_ENTITIES_PER_PLAYER.remove(playerUuid);
         MARKER_HIDDEN_PER_PLAYER.remove(playerUuid);
+        ENRAGED_PER_PLAYER.remove(playerUuid);
+        KILL_TARGETS_PER_PLAYER.remove(playerUuid);
         QuestGiverFocus.releasePlayer(playerUuid);
+        QuestMenuTracker.forgetPlayer(playerUuid);
         SYNCED_DELIVERY_TARGETS_PER_PLAYER.remove(playerUuid);
         QuestServerNetworking.forgetPlayer(playerUuid);
         if (com.qeapi.compat.SpellEngineCompat.isLoaded()) com.qeapi.compat.SpellEngineCompat.forgetPlayer(playerUuid);
@@ -182,80 +183,98 @@ public final class QuestServerEvents {
 
         handleEntityKill(player, entity, damageSource);
 
-        // shares entity_kill progress with nearby teammates, but each still needs to have independently accepted the quest for it to tick
         for (ServerPlayer teammate : findNearbyTeammates(player, entity)) {
             handleEntityKill(teammate, entity, damageSource);
         }
     }
 
-    // never cancels the attack, only applies the hit cooldown
     public static void onAttackEntity(Player player, Entity entity) {
-        if (player.level().isClientSide()) {
+        if (player instanceof ServerPlayer serverPlayer) applyHitCooldown(serverPlayer, entity);
+    }
+
+    static void applyHitCooldown(ServerPlayer player, Entity entity) {
+        com.qeapi.config.QuestAPIFunctionalConfig config = com.qeapi.config.QuestAPIFunctionalConfig.get();
+        if (!config.hit_cooldown_enabled || !isHitSensitiveGiver(entity)) {
             return;
         }
 
-        if (!(entity instanceof Villager) && !(entity instanceof WanderingTrader)) {
-            return;
-        }
-
-        if (!com.qeapi.config.QuestAPIFunctionalConfig.get().hit_cooldown_enabled) {
-            return;
-        }
-
+        UUID playerId = player.getUUID();
         EntityQuestComponent component = QuestEntityAccess.getEntityQuestComponent(entity);
-        if (component == null || component.isNoQuestMarker()) {
-            return;
-        }
-
-        UUID playerId = player.getGameProfile().getId();
-
         if (component.isOnCooldown(playerId)) {
             return;
         }
 
-        int cooldownMinutes = com.qeapi.config.QuestAPIFunctionalConfig.get().hit_cooldown_minutes;
+        int cooldownMinutes = config.hit_cooldown_minutes;
 
-        // penalty applies regardless of whether the player had an active quest
         boolean hasActiveQuest = component.hasActiveQuest(playerId);
         EntityQuestComponent updated = component.withCooldown(playerId, cooldownMinutes * 60_000L);
         QuestEntityAccess.setEntityQuestComponent(entity, updated);
 
-        if (player instanceof ServerPlayer serverPlayer) {
-            if (hasActiveQuest) {
-                PlayerQuestData playerData = QuestEntityAccess.getPlayerData(serverPlayer);
-                com.qeapi.event.QuestEventHandler.endQuest(serverPlayer, playerData, entity.getUUID());
-                QuestEntityAccess.setPlayerData(serverPlayer, playerData);
-            }
+        if (hasActiveQuest) {
+            PlayerQuestData playerData = QuestEntityAccess.getPlayerData(player);
+            com.qeapi.event.QuestEventHandler.endQuest(player, playerData, entity.getUUID());
+            QuestEntityAccess.setPlayerData(player, playerData);
+        }
 
-            Set<UUID> syncedEntities = SYNCED_ENTITIES_PER_PLAYER.get(playerId);
-            if (syncedEntities != null) {
-                syncedEntities.remove(entity.getUUID());
-            }
+        syncEnraged(player, entity, updated);
+        QuestEventHandler.sendHudMessage(player, Component.translatable(
+                "hud.quest_api.quest_entity_enraged",
+                com.qeapi.util.EntityNameResolver.resolve(entity), cooldownMinutes), 0xFF5555, 10);
 
-            QuestServerNetworking.sendSyncEntityQuests(
-                    serverPlayer,
-                    entity.getId(),
-                    entity.getUUID(),
-                    updated.questPoolId(),
-                    false,
-                    false,
-                    false,
-                    true,
-                    Optional.empty(),
-                    Optional.empty(),
-                    resolveMarkerTextureOverride(updated, serverPlayer, true, false, false, false, List.of())
-            );
-
-            QuestEventHandler.sendHudMessage(serverPlayer, Component.translatable(
-                    "hud.quest_api.quest_entity_enraged",
-                    com.qeapi.util.EntityNameResolver.resolve(entity), cooldownMinutes), 0xFF5555, 10);
+        if (config.hit_witnesses_enabled) {
+            applyWitnessCooldown(player, entity, config.hit_witness_radius, cooldownMinutes);
         }
 
         QuestAPI.LOGGER.debug("Player {} hit quest villager - cooldown applied (had active quest: {})",
                 player.getName().getString(), hasActiveQuest);
     }
 
-    // PASS lets the vanilla interaction run, SUCCESS consumes it
+    private static boolean isHitSensitiveGiver(Entity entity) {
+        if (!(entity instanceof Villager) && !(entity instanceof WanderingTrader)) return false;
+        EntityQuestComponent component = QuestEntityAccess.getEntityQuestComponent(entity);
+        return component != null && !component.isNoQuestMarker();
+    }
+
+    private static void applyWitnessCooldown(ServerPlayer player, Entity victim, double radius, int cooldownMinutes) {
+        List<LivingEntity> witnesses = player.serverLevel().getEntitiesOfClass(LivingEntity.class,
+                victim.getBoundingBox().inflate(radius), witness -> witness != victim && witness.isAlive()
+                        && !witness.isSleeping() && isHitSensitiveGiver(witness) && witness.hasLineOfSight(player));
+        int count = 0;
+        for (LivingEntity witness : witnesses) {
+            EntityQuestComponent component = QuestEntityAccess.getEntityQuestComponent(witness);
+            if (component.isOnCooldown(player.getUUID())) continue;
+            EntityQuestComponent updated = component.withCooldown(player.getUUID(), cooldownMinutes * 60_000L, true);
+            QuestEntityAccess.setEntityQuestComponent(witness, updated);
+            syncEnraged(player, witness, updated);
+            count++;
+        }
+        if (count > 0) {
+            QuestEventHandler.sendHudMessage(player, Component.translatable(
+                    "hud.quest_api.witnesses_enraged", count, cooldownMinutes), 0xFF5555, 9);
+        }
+    }
+
+    private static void syncEnraged(ServerPlayer player, Entity entity, EntityQuestComponent component) {
+        Set<UUID> syncedEntities = SYNCED_ENTITIES_PER_PLAYER.get(player.getUUID());
+        if (syncedEntities != null) {
+            syncedEntities.remove(entity.getUUID());
+        }
+
+        QuestServerNetworking.sendSyncEntityQuests(
+                player,
+                entity.getId(),
+                entity.getUUID(),
+                component.questPoolId(),
+                component.hasActiveQuest(player.getUUID()),
+                false,
+                false,
+                true,
+                Optional.empty(),
+                Optional.empty(),
+                resolveMarkerTextureOverride(component, player, true, false, false, false, List.of())
+        );
+    }
+
     public static InteractionResult onEntityInteract(Player player, InteractionHand hand, Entity entity) {
         if (hand != InteractionHand.MAIN_HAND) {
             return InteractionResult.PASS;
@@ -286,7 +305,6 @@ public final class QuestServerEvents {
 
         if (entity instanceof Villager villager) {
             VillagerProfession profession = villager.getVillagerData().getProfession();
-            // unemployed (NONE) and nitwit villagers have no trade GUI, so they open the quest GUI directly
             if (profession != VillagerProfession.NONE && profession != VillagerProfession.NITWIT) {
                 return InteractionResult.PASS;
             }
@@ -316,7 +334,7 @@ public final class QuestServerEvents {
             return InteractionResult.PASS;
         }
 
-        if (player instanceof ServerPlayer serverPlayer && component.isOnCooldown(serverPlayer.getUUID())) {
+        if (player instanceof ServerPlayer serverPlayer && QuestServerNetworking.refuseWhileOnCooldown(serverPlayer, component)) {
             return InteractionResult.SUCCESS;
         }
 
@@ -328,7 +346,6 @@ public final class QuestServerEvents {
         return InteractionResult.PASS;
     }
 
-    // separate from onEntityInteract - fires on any entity, checking whether it's a resolved deliver_item target
     public static InteractionResult onDeliverItemInteract(Player player, InteractionHand hand, Entity entity) {
         if (hand != InteractionHand.MAIN_HAND || player.level().isClientSide()) {
             return InteractionResult.PASS;
@@ -376,7 +393,6 @@ public final class QuestServerEvents {
         QuestServerNetworking.sendOpenQuestMenu(player, entity.getId(), component, quests);
     }
 
-    // null if no assignments exist for this entity type, a "no quest" marker if the chance check failed, otherwise a valid component
     private static EntityQuestComponent tryAssignQuestPool(Entity entity, ServerLevel level) {
         ResourceLocation entityTypeId = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType());
 
@@ -401,7 +417,6 @@ public final class QuestServerEvents {
         return createComponentFromAssignment(entity, level, assignment);
     }
 
-    // same null/no-quest/valid-component contract as tryAssignQuestPool, but matched by biome + profession
     private static EntityQuestComponent tryAssignVillagerQuestPool(Villager villager, ServerLevel level) {
         String biomeType = getVillagerBiomeType(villager);
         String profession = getVillagerProfessionName(villager);
@@ -429,7 +444,6 @@ public final class QuestServerEvents {
         return createComponentFromAssignment(villager, level, assignment);
     }
 
-    // quest_pool always references a tag under tags/quests/, e.g. "quest_api:farm" -> data/quest_api/tags/quests/farm.json
     private static EntityQuestComponent createComponentFromAssignment(Entity entity, ServerLevel level, EntityQuestAssignment assignment) {
         if (assignment.chunkRestrictionRadius().isPresent()) {
             int radius = assignment.chunkRestrictionRadius().get();
@@ -451,7 +465,6 @@ public final class QuestServerEvents {
             return null;
         }
 
-        // strip the legacy "tag:" prefix, and convert its "/" form (tag:quest_api/farm -> quest_api:farm)
         if (questPoolRef.startsWith("tag:")) {
             questPoolRef = questPoolRef.substring(4);
             if (questPoolRef.contains("/") && !questPoolRef.contains(":")) {
@@ -488,20 +501,17 @@ public final class QuestServerEvents {
         return component;
     }
 
-    // VillagerType corresponds to the biome (plains, desert, jungle, etc.)
     private static String getVillagerBiomeType(Villager villager) {
         ResourceLocation typeId = BuiltInRegistries.VILLAGER_TYPE.getKey(villager.getVillagerData().getType());
         return typeId != null ? typeId.getPath() : "plains";
     }
 
-    // full resource location string, e.g. "minecraft:farmer" or "wizards:wizard_merchant"
     private static String getVillagerProfessionName(Villager villager) {
         ResourceLocation professionId = BuiltInRegistries.VILLAGER_PROFESSION.getKey(
                 villager.getVillagerData().getProfession());
         return professionId != null ? professionId.toString() : "minecraft:none";
     }
 
-    // no direct attacker (fire, lava, ...) - credits the kill to nearby players with a matching active quest
     private static void handleEnvironmentalKill(ServerLevel level, LivingEntity killed, DamageSource damageSource) {
         QuestAPI.LOGGER.debug("Handling environmental kill of {} at {}",
                 BuiltInRegistries.ENTITY_TYPE.getKey(killed.getType()), killed.blockPosition());
@@ -532,37 +542,40 @@ public final class QuestServerEvents {
             return;
         }
 
-        for (UUID playerId : activeQuests.keySet()) {
+        cancelQuestsOfGiver(level, entityUuid, activeQuests.keySet(),
+                net.minecraft.network.chat.Component.translatable("message.quest_api.quest_entity_died")
+                        .withStyle(net.minecraft.ChatFormatting.RED));
+    }
+
+    public static void cancelQuestsOfGiver(ServerLevel level, UUID giverUuid, Set<UUID> playerIds,
+                                           net.minecraft.network.chat.Component message) {
+        for (UUID playerId : playerIds) {
             ServerPlayer player = level.getServer().getPlayerList().getPlayer(playerId);
 
             if (player != null) {
                 PlayerQuestData playerData = QuestEntityAccess.getPlayerData(player);
                 if (playerData != null) {
-                    com.qeapi.event.QuestEventHandler.endQuest(player, playerData, entityUuid);
+                    com.qeapi.event.QuestEventHandler.endQuest(player, playerData, giverUuid);
                     QuestEntityAccess.setPlayerData(player, playerData);
                 }
 
                 Set<UUID> syncedEntities = SYNCED_ENTITIES_PER_PLAYER.get(playerId);
                 if (syncedEntities != null) {
-                    syncedEntities.remove(entityUuid);
+                    syncedEntities.remove(giverUuid);
                 }
 
-                player.sendSystemMessage(net.minecraft.network.chat.Component.translatable(
-                        "message.quest_api.quest_entity_died").withStyle(net.minecraft.ChatFormatting.RED));
+                player.sendSystemMessage(message);
 
-                QuestAPI.LOGGER.debug("Removed quest progress for player {} from dead entity {}",
-                        player.getName().getString(), entityUuid);
+                QuestAPI.LOGGER.debug("Removed quest progress for player {} from gone giver {}",
+                        player.getName().getString(), giverUuid);
             } else {
-                // offline - their progress is cleared next login; the entity data is lost anyway since it's dying
                 QuestAPI.LOGGER.debug("Player {} is offline, quest progress will be orphaned", playerId);
             }
         }
     }
 
-    // same radius used for the other "nearby player" checks in this file, reused here for consistency
     private static final double TEAM_KILL_SHARE_RANGE = 32.0;
 
-    // empty if the player isn't on a team
     private static List<ServerPlayer> findNearbyTeammates(ServerPlayer player, LivingEntity killed) {
         PlayerTeam team = player.getTeam();
         if (team == null) {
@@ -574,9 +587,8 @@ public final class QuestServerEvents {
                 other -> other != player && team.equals(other.getTeam()));
     }
 
-    // PlayerQuestData holds every active quest, loaded giver or not, so it drives the kill credit.
-    // A loaded giver's copy can be ahead of it (or behind, if progress was made while it was unloaded),
-    // so both are merged per task before the kill is counted and both get the result.
+    // PlayerQuestData holds every active quest, loaded giver or not. A loaded giver's copy can be ahead or behind,
+    // so both are merged per task before the kill is counted.
     private static void handleEntityKill(ServerPlayer player, LivingEntity killed, DamageSource damageSource) {
         ServerLevel level = player.serverLevel();
         UUID playerId = player.getUUID();
@@ -640,7 +652,6 @@ public final class QuestServerEvents {
         }
     }
 
-    // true if the kill changed the progress
     private static boolean applyKillToProgress(ServerPlayer player, LivingEntity killed, DamageSource damageSource,
                                                ServerLevel level, Quest quest, QuestProgress progress) {
         boolean progressUpdated = false;
@@ -660,8 +671,6 @@ public final class QuestServerEvents {
             } else if (task instanceof ConditionalDropTask dropTask) {
                 if (dropTask.matchesKill(killed, damageSource, level) && quest.isTaskUnlocked(progress, i)) {
                     int currentProgress = progress.getTaskProgress(i);
-                    // self-heal against a lost item - see ConditionalDropLootSupport.tryGrant. Persisted even
-                    // if the drop_chance roll below misses, so it isn't left stale.
                     int heldCount = dropTask.countHeldOrNearby(player);
                     if (heldCount < currentProgress) {
                         currentProgress = heldCount;
@@ -693,7 +702,6 @@ public final class QuestServerEvents {
         return null;
     }
 
-    // also syncs progress from PlayerQuestData back into EntityQuestComponent for entities returning into range
     private static void checkNearbyQuestEntities(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
         UUID playerId = player.getUUID();
@@ -707,7 +715,7 @@ public final class QuestServerEvents {
                 return true;
             }
             if (entity instanceof Villager) {
-                return true; // villagers can always get a quest assignment
+                return true;
             }
             ResourceLocation entityTypeId = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType());
             return !EntityQuestAssignmentManager.getAssignmentsForEntity(entityTypeId).isEmpty();
@@ -716,16 +724,23 @@ public final class QuestServerEvents {
         Set<UUID> currentlyNearby = new HashSet<>();
         PlayerQuestData playerData = QuestEntityAccess.getPlayerData(player);
         Set<UUID> hiddenMarkers = MARKER_HIDDEN_PER_PLAYER.computeIfAbsent(playerId, k -> new HashSet<>());
+        Set<UUID> enragedGivers = ENRAGED_PER_PLAYER.computeIfAbsent(playerId, k -> new HashSet<>());
 
         for (Entity entity : nearbyEntities) {
             UUID entityUuid = entity.getUUID();
             currentlyNearby.add(entityUuid);
 
-            // QuestEntity marker visibility can change any time (e.g. day/night); re-sync when it flips
             boolean markerHidden = entity instanceof com.qeapi.api.QuestEntity qe && !qe.shouldShowQuestMarker();
             if (markerHidden != hiddenMarkers.contains(entityUuid)) {
                 syncedEntities.remove(entityUuid);
                 if (markerHidden) hiddenMarkers.add(entityUuid); else hiddenMarkers.remove(entityUuid);
+            }
+
+            EntityQuestComponent currentComponent = QuestEntityAccess.getEntityQuestComponent(entity);
+            boolean enraged = currentComponent != null && currentComponent.isOnCooldown(playerId);
+            if (enraged != enragedGivers.contains(entityUuid)) {
+                syncedEntities.remove(entityUuid);
+                if (enraged) enragedGivers.add(entityUuid); else enragedGivers.remove(entityUuid);
             }
 
             if (!syncedEntities.contains(entityUuid)) {
@@ -752,13 +767,13 @@ public final class QuestServerEvents {
                 }
 
                 if (component != null && !component.isNoQuestMarker()) {
-                    // the quest ended while this giver was unloaded (e.g. its delivery target got lost), so the giver drops it too
+                    component = forgetUnknownCompletions(entity, component, playerId, playerData);
+
                     if (component.hasActiveQuest(playerId) && playerData.getProgressForEntity(entityUuid).isEmpty()) {
                         component = component.withoutActiveQuest(playerId);
                         QuestEntityAccess.setEntityQuestComponent(entity, component);
                     }
 
-                    // sync PlayerQuestData back onto the component - covers progress made while this entity was unloaded
                     if (playerData != null) {
                         Optional<QuestProgress> playerProgress = playerData.getProgressForEntity(entityUuid);
                         if (playerProgress.isPresent() && component.hasActiveQuest(playerId)) {
@@ -788,14 +803,13 @@ public final class QuestServerEvents {
 
                     boolean hasActiveQuest = component.hasActiveQuest(playerId);
 
-                    // bring-item progress isn't tracked incrementally like other tasks, so it needs a refresh here or completion below reads stale (usually zero) progress
+                    // Bring-item progress isn't tracked incrementally, refresh it or completion reads stale progress.
                     if (hasActiveQuest) {
                         List<QuestPool> refreshPools = component.getAllQuestPools();
                         if (!refreshPools.isEmpty()) {
                             component = QuestServerNetworking.checkAndUpdateBringItemProgress(player, entity, component, refreshPools.get(0));
                         }
 
-                        // opportunistic refresh for the Active Quest screen, since this entity is already in range of this proximity scan
                         if (playerData != null) {
                             playerData.recordEntityLocation(entity);
                             QuestEntityAccess.setPlayerData(player, playerData);
@@ -850,17 +864,13 @@ public final class QuestServerEvents {
                             entityUuid, player.getName().getString(), hasActiveQuest, isQuestComplete);
                 }
             } else {
-                // already synced this window, but the giver's location/name/profession snapshot for the
-                // Journal is still worth refreshing every tick this entity stays in range - otherwise a
-                // profession change (or any other post-accept entity change) never reaches the Journal
-                // for as long as the player stays near the giver without ever leaving sync range
                 EntityQuestComponent component = QuestEntityAccess.getEntityQuestComponent(entity);
                 if (component != null && !component.isNoQuestMarker() && component.hasActiveQuest(playerId) && playerData != null) {
                     playerData.recordEntityLocation(entity);
                     QuestEntityAccess.setPlayerData(player, playerData);
                 }
 
-                // bring_item completion is live and can flip back to false, unlike every other task's monotonic progress - resync it every tick
+                // bring_item completion is live and can flip back to false, so it is resynced every tick.
                 if (component != null && !component.isNoQuestMarker() && component.hasActiveQuest(playerId)
                         && hasActiveBringItemTask(component, playerId)) {
                     List<QuestPool> refreshPools = component.getAllQuestPools();
@@ -892,11 +902,11 @@ public final class QuestServerEvents {
             }
         }
 
-        syncedEntities.retainAll(currentlyNearby); // entities no longer nearby get re-synced when they come back
+        syncedEntities.retainAll(currentlyNearby);
         hiddenMarkers.retainAll(currentlyNearby);
+        enragedGivers.retainAll(currentlyNearby);
     }
 
-    // true if the player's active quest with this entity has a bring_item task - see the resync branch above for why those need to bypass the already-synced skip
     private static boolean hasActiveBringItemTask(EntityQuestComponent component, UUID playerId) {
         Optional<EntityQuestComponent.ActiveQuestData> activeQuestOpt = component.getActiveQuest(playerId);
         if (activeQuestOpt.isEmpty()) {
@@ -917,12 +927,10 @@ public final class QuestServerEvents {
         return false;
     }
 
-    // syncs the floating item marker to nearby resolved deliver_item targets - separate from checkNearbyQuestEntities since a delivery target usually isn't a quest giver
     private static void checkDeliveryTargets(ServerPlayer player) {
         PlayerQuestData playerData = QuestEntityAccess.getPlayerData(player);
         UUID playerId = player.getUUID();
         Set<UUID> synced = SYNCED_DELIVERY_TARGETS_PER_PLAYER.computeIfAbsent(playerId, k -> new HashSet<>());
-        // no quest left: still run the removeIf below, so markers of a just-ended last quest go away
         if ((playerData == null || playerData.isEmpty()) && synced.isEmpty()) {
             return;
         }
@@ -942,7 +950,7 @@ public final class QuestServerEvents {
             for (int i = 0; i < questOpt.get().tasks().size(); i++) {
                 QuestTask task = questOpt.get().tasks().get(i);
                 if (!(task instanceof com.qeapi.quest.task.DeliverItemTask deliverTask)) continue;
-                if (progress.getTaskProgress(i) >= deliverTask.getTargetAmount()) continue; // already delivered
+                if (progress.getTaskProgress(i) >= deliverTask.getTargetAmount()) continue;
 
                 for (UUID targetUuid : pendingTargets) {
                     Entity found = level.getEntity(targetUuid);
@@ -957,12 +965,51 @@ public final class QuestServerEvents {
             }
         }
 
-        // also takes the icon off targets of a dismissed or cancelled quest
         synced.removeIf(targetUuid -> {
             if (currentlyNearby.contains(targetUuid)) return false;
             QuestServerNetworking.sendSyncDeliveryTarget(player, -1, targetUuid, false, Optional.empty(), Optional.empty());
             return true;
         });
+    }
+
+    private static EntityQuestComponent forgetUnknownCompletions(Entity entity, EntityQuestComponent component,
+                                                                 UUID playerId, PlayerQuestData playerData) {
+        if (component.getCompletedQuests(playerId).stream().allMatch(playerData::hasClaimedQuest)) return component;
+        EntityQuestComponent updated = component.withoutCompletedQuests(playerId).withoutChosenQuestGroup(playerId);
+        QuestEntityAccess.setEntityQuestComponent(entity, updated);
+        return updated;
+    }
+
+    private static final int MAX_KILL_TARGETS = 64;
+
+    private static void checkKillTargets(ServerPlayer player) {
+        List<EntityKillTask> openTasks = new ArrayList<>();
+        for (QuestProgress progress : QuestEntityAccess.getPlayerData(player).getAllProgress().values()) {
+            Quest quest = QuestManager.getQuest(progress.getQuestId()).orElse(null);
+            if (quest == null || quest.isComplete(progress)) continue;
+            for (int i = 0; i < quest.tasks().size(); i++) {
+                if (quest.tasks().get(i) instanceof EntityKillTask killTask
+                        && progress.getTaskProgress(i) < killTask.getTargetAmount()
+                        && quest.isTaskUnlocked(progress, i)) {
+                    openTasks.add(killTask);
+                }
+            }
+        }
+
+        Set<UUID> previous = KILL_TARGETS_PER_PLAYER.getOrDefault(player.getUUID(), Set.of());
+        Set<UUID> targets = new HashSet<>();
+        if (!openTasks.isEmpty()) {
+            ServerLevel level = player.serverLevel();
+            AABB searchBox = player.getBoundingBox().inflate(com.qeapi.config.QuestAPIFunctionalConfig.get().entity_sync_radius);
+            level.getEntitiesOfClass(LivingEntity.class, searchBox, mob -> !(mob instanceof Player) && mob.isAlive()).stream()
+                    .sorted(Comparator.comparingDouble((LivingEntity mob) -> player.distanceToSqr(mob)))
+                    .filter(mob -> openTasks.stream().anyMatch(task -> task.matchesTarget(mob, level)))
+                    .limit(MAX_KILL_TARGETS)
+                    .forEach(mob -> targets.add(mob.getUUID()));
+        }
+        if (targets.equals(previous)) return;
+        KILL_TARGETS_PER_PLAYER.put(player.getUUID(), targets);
+        QuestServerNetworking.send(player, new com.qeapi.network.packet.SyncKillTargetsPacket(List.copyOf(targets)));
     }
 
     private static boolean checkQuestCompletion(ServerPlayer player, EntityQuestComponent component) {
@@ -988,7 +1035,6 @@ public final class QuestServerEvents {
         return false;
     }
 
-    // only called once checkQuestCompletion already confirmed the active quest is done, so getActiveQuest is expected to be present here
     private static Optional<Component> resolveOverworldFinishedText(EntityQuestComponent component, ServerPlayer player, Entity entity) {
         Optional<EntityQuestComponent.ActiveQuestData> activeQuestOpt = component.getActiveQuest(player.getUUID());
         if (activeQuestOpt.isEmpty()) {
@@ -1001,8 +1047,6 @@ public final class QuestServerEvents {
         return OverworldMessageResolver.resolveFinishedText(activeQuest.get(), component, entity, player.getName().getString());
     }
 
-    // same quest-over-assignment priority as the sound/text overrides above - a quest's own
-    // override only applies for available/active/ready, since done/enraged aren't tied to one quest
     private static Optional<ResourceLocation> resolveMarkerTextureOverride(EntityQuestComponent component, ServerPlayer player,
                                                                             boolean enraged, boolean hasActiveQuest, boolean isQuestComplete,
                                                                             boolean allQuestsCompleted, List<Quest> availableQuests) {

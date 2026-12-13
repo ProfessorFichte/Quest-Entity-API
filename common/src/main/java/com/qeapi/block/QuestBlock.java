@@ -2,10 +2,13 @@ package com.qeapi.block;
 
 import com.qeapi.command.QuestCommands;
 import com.qeapi.component.EntityQuestComponent;
+import com.qeapi.event.QuestServerEvents;
 import com.qeapi.quest.Quest;
 import com.qeapi.api.QuestEntityAccess;
 import com.qeapi.quest.QuestPool;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
@@ -20,6 +23,7 @@ import net.minecraft.world.phys.BlockHitResult;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Block-world equivalent of {@link com.qeapi.api.QuestEntity} - extend this to make a block that
@@ -49,6 +53,19 @@ public class QuestBlock extends Block implements EntityBlock {
         if (level.getBlockEntity(pos) instanceof QuestBlockEntity questBlockEntity) {
             questBlockEntity.assignPoolFromPlacement(stack);
         }
+    }
+
+    @Override
+    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
+        // read before super removes the block entity
+        if (!state.is(newState.getBlock()) && level instanceof ServerLevel serverLevel
+                && level.getBlockEntity(pos) instanceof QuestBlockEntity questBlockEntity
+                && questBlockEntity.getQuestComponent() != null) {
+            QuestServerEvents.cancelQuestsOfGiver(serverLevel, questBlockEntity.getGiverUuid(),
+                    Set.copyOf(questBlockEntity.getQuestComponent().activeQuests().keySet()),
+                    Component.translatable("message.quest_api.quest_cancelled"));
+        }
+        super.onRemove(state, level, pos, newState, movedByPiston);
     }
 
     /**

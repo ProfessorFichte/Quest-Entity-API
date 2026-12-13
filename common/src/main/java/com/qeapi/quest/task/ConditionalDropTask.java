@@ -33,7 +33,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-// mob-kill and chest-loot targeting are independent (a quest can use either, both, or neither), so they're kept in separate nested filter objects rather than one shared bag
 public record ConditionalDropTask(
         Optional<ResourceLocation> itemId,
         Optional<QuestItemDefinition> questItem,
@@ -212,7 +211,7 @@ public record ConditionalDropTask(
         return true;
     }
 
-    // originPos can be null for loot contexts without LootContextParams.ORIGIN (e.g. fishing) - treated as a non-match rather than thrown
+    // originPos is null for loot contexts without ORIGIN (e.g. fishing), treated as a non-match.
     public boolean matchesChestLoot(ResourceLocation resolvedLootTableId, ServerLevel level, BlockPos originPos) {
         if (chestLootFilters.lootTableIds().isEmpty() && chestLootFilters.chestInStructures().isEmpty()) {
             return false;
@@ -253,8 +252,7 @@ public record ConditionalDropTask(
         return count;
     }
 
-    // inventory plus matching items still lying near the player: a drop that wasn't picked up yet
-    // must not be "self-healed" away, or the next roll re-grants it and progress falls behind the items
+    // A drop that wasn't picked up yet must not be "self-healed" away, or the next roll re-grants it.
     public int countHeldOrNearby(ServerPlayer player) {
         int count = countMatchingItems(player.getInventory().items);
         for (ItemEntity itemEntity : player.level().getEntitiesOfClass(ItemEntity.class,

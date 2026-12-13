@@ -9,9 +9,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-// Raid has no completion event or public status beyond isVictory/isLoss/isOver, and the victory
-// transition is a private field write buried inside tick() with nothing else clean to hook - so
-// this diffs isVictory() against the previous tick and fires once on the false->true edge.
+// Raid has no completion event and the victory transition is a private field write in tick(),
+// so isVictory() is diffed against the previous tick.
 @Mixin(Raid.class)
 public abstract class RaidTickMixin {
 

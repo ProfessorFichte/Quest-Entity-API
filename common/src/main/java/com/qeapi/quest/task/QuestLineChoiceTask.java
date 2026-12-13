@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
-// picking a line writes to PlayerQuestData's line-selection map instead of QuestProgress, so isComplete here is just interface compliance - real completion is isResolved()
+// Picking a line writes to PlayerQuestData, not QuestProgress, so isComplete is only interface compliance (see isResolved).
 public record QuestLineChoiceTask(
         List<LineOption> lineOptions,
         Optional<Integer> taskOrder,
@@ -90,7 +90,6 @@ public record QuestLineChoiceTask(
         return lineOptions.stream().filter(LineOption::isAvailable).toList();
     }
 
-    // The root is claimable once every one of its (available) lines has been resolved.
     public boolean isResolved(Set<String> resolvedLines) {
         for (LineOption option : availableLineOptions()) {
             if (!resolvedLines.contains(option.id())) {

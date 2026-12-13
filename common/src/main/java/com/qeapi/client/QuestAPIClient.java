@@ -14,10 +14,8 @@ public final class QuestAPIClient {
     }
 
     private static void registerPacketHandlers() {
-        // none yet
     }
 
     private static void registerRenderers() {
-        // none yet
     }
 }

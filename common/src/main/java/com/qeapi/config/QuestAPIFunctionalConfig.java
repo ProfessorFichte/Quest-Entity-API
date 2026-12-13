@@ -7,7 +7,6 @@ import me.shedaniel.autoconfig.annotation.ConfigEntry;
 import me.shedaniel.autoconfig.serializer.JanksonConfigSerializer;
 import me.shedaniel.cloth.clothconfig.shadowed.blue.endless.jankson.Comment;
 
-// Server-side gameplay/logic settings - see QuestAPIVisualConfig for the client-only rendering half.
 @Config(name = "quest_api/functional-server")
 public class QuestAPIFunctionalConfig implements ConfigData {
 
@@ -26,6 +25,14 @@ public class QuestAPIFunctionalConfig implements ConfigData {
     @Comment("How many minutes a quest giver refuses interaction after being hit.")
     @ConfigEntry.Gui.Tooltip
     public int hit_cooldown_minutes = 5;
+
+    @Comment("Other quest givers who see the player hit one refuse interaction for the same time. Quests already accepted from them are kept. Needs hit_cooldown_enabled.")
+    @ConfigEntry.Gui.Tooltip
+    public boolean hit_witnesses_enabled = true;
+
+    @Comment("How close a quest giver has to be to the one that was hit, in blocks, to count as a witness. It also needs a clear line of sight to the player.")
+    @ConfigEntry.Gui.Tooltip
+    public double hit_witness_radius = 16.0;
 
     @Comment("Show the quest giver's coordinates in the Quest Journal. Always shown in creative mode regardless of this setting.")
     @ConfigEntry.Gui.Tooltip
@@ -62,6 +69,14 @@ public class QuestAPIFunctionalConfig implements ConfigData {
     @Comment("How many completed quests the Quest Journal lists, newest first. Favorites are always listed. Keeps the journal packet small on long-running servers.")
     @ConfigEntry.Gui.Tooltip
     public int journal_max_completed_entries = 250;
+
+    @Comment("How many quests a player can favorite in the Quest Journal. 0 = unlimited. Favorites of quests that are gone from the journal do not count.")
+    @ConfigEntry.Gui.Tooltip
+    public int journal_max_favorites = 0;
+
+    @Comment("Most quest mobs (from spawn_while_active) that can be alive for one player at the same time, across all quests and mob categories. On top of the vanilla limit per category. 0 = only the vanilla limit applies.")
+    @ConfigEntry.Gui.Tooltip
+    public int max_quest_mobs_per_player = 24;
 
     public static void register() {
         AutoConfig.register(QuestAPIFunctionalConfig.class, JanksonConfigSerializer::new);

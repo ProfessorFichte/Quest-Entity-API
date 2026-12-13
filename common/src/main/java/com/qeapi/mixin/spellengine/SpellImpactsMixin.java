@@ -14,7 +14,6 @@ import org.spongepowered.asm.mixin.Mixin;
 
 import java.util.Collection;
 
-// Lets kills, damage and healing that happen during an impact know exactly which spell caused them.
 @Mixin(targets = "net.spell_engine.internals.impact.SpellImpacts", remap = false)
 public abstract class SpellImpactsMixin {
 

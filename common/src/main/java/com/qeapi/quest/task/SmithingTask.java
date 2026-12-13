@@ -17,7 +17,6 @@ import net.minecraft.world.item.ItemStack;
 import java.util.Map;
 import java.util.Optional;
 
-// covers any successful Smithing Table recipe, including mod-added ones, gated by SmithingMenu.onTake which only fires once a valid result is taken
 public record SmithingTask(
         Optional<ResourceLocation> resultItemId,
         Optional<TagKey<Item>> resultItemTag,

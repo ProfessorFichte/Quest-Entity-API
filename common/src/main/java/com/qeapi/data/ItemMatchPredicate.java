@@ -13,7 +13,6 @@ import net.minecraft.world.item.ItemStack;
 
 import java.util.List;
 
-// registry-free item filter that fits the quest codec's plain-JsonOps loader
 public record ItemMatchPredicate(
         List<ResourceLocation> hasComponents,
         List<TagKey<Item>> anyOfTags

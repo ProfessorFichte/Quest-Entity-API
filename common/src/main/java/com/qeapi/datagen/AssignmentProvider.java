@@ -143,7 +143,6 @@ public abstract class AssignmentProvider implements DataProvider {
             return this;
         }
 
-        // renderMessage: force overworld text on/off for this assignment regardless of the global config; either text override (a lang key) may be left absent
         public AssignmentBuilder overworldMessage(Optional<Boolean> renderMessage, Optional<String> availableTextKey,
                                                     Optional<String> finishedTextKey) {
             this.overworldMessage = Optional.of(new EntityQuestAssignment.OverworldMessage(
@@ -153,7 +152,6 @@ public abstract class AssignmentProvider implements DataProvider {
             return this;
         }
 
-        // beaten in turn by a quest's own override, same priority as the sound/text ones above
         public AssignmentBuilder markerTextureOverride(MarkerTextureOverrides override) {
             this.markerTextureOverride = Optional.of(override);
             return this;
@@ -174,7 +172,6 @@ public abstract class AssignmentProvider implements DataProvider {
             return this;
         }
 
-        // a new set of `count` quests every `refreshDays` in-game days
         public AssignmentBuilder rotating(int count, int refreshDays) {
             behavior.select(PoolBehavior.Selection.ROTATING, Optional.of(count), refreshDays);
             return this;

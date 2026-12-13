@@ -20,9 +20,8 @@ import net.minecraft.world.item.enchantment.ItemEnchantments;
 
 import java.util.List;
 
-// Adds one random enchantment, picked like an enchanting table would (no curses; treasure such as
-// Mending only with treasure: true). On a book the result is an enchanted book with stored enchantments.
-// Without a player (reward preview) nothing is rolled, a book just shows as an enchanted book.
+// Adds one random enchantment like an enchanting table would (no curses, treasure only with treasure: true).
+// Without a player (reward preview) nothing is rolled.
 public record RandomEnchantmentFunction(int levelCap, boolean treasure) implements ItemFunction {
 
     public static final MapCodec<RandomEnchantmentFunction> CODEC = RecordCodecBuilder.mapCodec(instance ->

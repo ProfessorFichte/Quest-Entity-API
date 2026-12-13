@@ -7,9 +7,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-// Tracks healing for do_healing_amount tasks - heal(float) carries no source param, so attributing
-// healing OTHERS is a best-effort heuristic in QuestEventHandler.onEntityHealed (self-healing is
-// unconditional).
+// heal(float) has no source param, so attributing healing of others is a heuristic in QuestEventHandler.onEntityHealed.
 @Mixin(LivingEntity.class)
 public abstract class LivingEntityHealMixin {
 

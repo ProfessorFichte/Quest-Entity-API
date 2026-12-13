@@ -66,7 +66,6 @@ public record EnchantingTask(
         return amount;
     }
 
-    // only fires for the Enchanting Table - an anvil merging enchanted books doesn't go through CriteriaTriggers.ENCHANTED_ITEM
     public boolean matches(ServerLevel level, ItemStack enchantedItem) {
         if (enchantmentId.isEmpty()) return true;
 

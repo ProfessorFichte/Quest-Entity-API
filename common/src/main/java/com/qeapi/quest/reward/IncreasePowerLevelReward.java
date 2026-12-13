@@ -13,8 +13,6 @@ import net.minecraft.world.level.Level;
 
 import java.util.Optional;
 
-// Unlike set_power_level (an ItemFunction stamped onto a freshly granted stack), this reads and
-// raises whatever power level the item already has.
 public record IncreasePowerLevelReward(int amount, int cap, Optional<ResourceLocation> textureOverrideId) implements QuestReward, TargetItemReward, EnhanceOperation {
 
     public IncreasePowerLevelReward(int amount, int cap) {

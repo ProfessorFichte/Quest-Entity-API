@@ -17,7 +17,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-// shared biome/structure location-matching helpers, used by both EntityKillTask and ConditionalDropTask's mob-drop targeting
 public final class LocationMatchUtil {
 
     private LocationMatchUtil() {}

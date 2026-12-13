@@ -33,6 +33,9 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity> extends 
         if (QuestMarkerRenderer.shouldRenderDeliveryItem(entity)) {
             QuestMarkerRenderer.renderDeliveryItem(entity, poseStack, buffer, partialTick, packedLight, nameVisible);
         }
+        if (QuestMarkerRenderer.shouldRenderKillTarget(entity)) {
+            QuestMarkerRenderer.renderKillTarget(entity, poseStack, buffer, partialTick, packedLight, nameVisible);
+        }
         QuestOverworldTextRenderer.render(entity, poseStack, buffer, partialTick, packedLight);
     }
 }

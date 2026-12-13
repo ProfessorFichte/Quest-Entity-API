@@ -12,8 +12,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-// Kept apart from FabricNetworking, because these open screens and a dedicated server
-// can't load a class that touches them.
+// Kept apart from FabricNetworking, a dedicated server can't load classes that touch screens.
 public final class FabricClientNetworking {
 
     private FabricClientNetworking() {}
@@ -51,8 +50,13 @@ public final class FabricClientNetworking {
             });
         });
 
+        ClientPlayNetworking.registerGlobalReceiver(com.qeapi.network.packet.CloseQuestScreenPacket.TYPE, (packet, context) ->
+                context.client().execute(() -> com.qeapi.client.gui.QuestScreen.closeFor(packet.entityId())));
 
-        // Lets the GUI send packets without depending on ClientPlayNetworking directly
+        ClientPlayNetworking.registerGlobalReceiver(com.qeapi.network.packet.SyncKillTargetsPacket.TYPE, (packet, context) ->
+                context.client().execute(() -> ClientQuestCache.setKillTargets(packet.targets())));
+
+
         ClientPacketSender.setInstance(new ClientPacketSender.PacketSender() {
             @Override
             public void sendAcceptQuest(int entityId, ResourceLocation questId) {
@@ -165,7 +169,6 @@ public final class FabricClientNetworking {
 
     private static void handleQuestProgress(QuestProgressPacket packet) {
         QuestAPI.LOGGER.debug("Received quest progress update for entity {}", packet.entityId());
-        // Update is handled by refreshing the GUI when needed
     }
 
     private static void handleSyncEntityQuests(SyncEntityQuestsPacket packet) {

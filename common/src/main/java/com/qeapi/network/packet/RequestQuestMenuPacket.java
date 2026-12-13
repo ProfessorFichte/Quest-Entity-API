@@ -6,7 +6,6 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
-// Sent when clicking the Q button on the merchant screen.
 public record RequestQuestMenuPacket(
         int entityId
 ) implements CustomPacketPayload {

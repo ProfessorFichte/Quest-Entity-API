@@ -8,8 +8,6 @@ import net.minecraft.resources.ResourceLocation;
 
 import java.util.Map;
 
-// One step of an EnhanceItemReward - reuses the existing TargetItemReward records as operations instead of duplicating their logic;
-// adds a second dispatch codec (field "type" instead of "reward") for that list.
 public sealed interface EnhanceOperation extends TargetItemReward permits
         EnchantRandomlyReward,
         EnchantSpecificReward,

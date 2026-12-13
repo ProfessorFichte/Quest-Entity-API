@@ -17,7 +17,6 @@ import net.minecraft.world.item.ItemStack;
 import java.util.Map;
 import java.util.Optional;
 
-// only counts when the operation actually reduced item damage - a rename or enchant-merge with no repair doesn't count
 public record AnvilTask(
         Optional<ResourceLocation> resultItemId,
         Optional<TagKey<Item>> resultItemTag,

@@ -9,9 +9,6 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 
-// Block-position counterpart to QuestMarkerRenderer's entity path - reuses the same quad-drawing
-// internals (see QuestMarkerRenderer.renderAtHeight), just driven by a QuestBlockEntity's own state
-// instead of an Entity's bounding box/ticking.
 public class QuestBlockEntityRenderer implements BlockEntityRenderer<QuestBlockEntity> {
 
     public QuestBlockEntityRenderer(BlockEntityRendererProvider.Context context) {}

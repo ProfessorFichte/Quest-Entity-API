@@ -14,7 +14,6 @@ import net.minecraft.world.item.ItemStack;
 
 import java.util.Optional;
 
-// checks for presence only - doesn't consume the item
 public record HasItemRequirement(
         ResourceLocation itemId,
         int amount,

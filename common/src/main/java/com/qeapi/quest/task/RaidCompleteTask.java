@@ -12,7 +12,6 @@ import net.minecraft.resources.ResourceLocation;
 import java.util.Map;
 import java.util.Optional;
 
-// a raid has no single "killer", so this credits every nearby online player with a matching active quest instead - see QuestEventHandler.onRaidComplete and RaidTickMixin
 public record RaidCompleteTask(
         int amount,
         Optional<Integer> minRaidLevel,

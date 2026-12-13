@@ -45,7 +45,6 @@ public class QuestCompleteTrigger extends SimpleCriterionTrigger<QuestCompleteTr
         );
 
         public boolean matches(ResourceLocation completedQuestId) {
-            // empty questId = match any quest
             if (questId.isEmpty()) {
                 return true;
             }

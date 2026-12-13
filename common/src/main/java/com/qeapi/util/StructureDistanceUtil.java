@@ -17,8 +17,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-// Structures never move once world-gen places them, so the nearest one is cached per 128-block region.
-// The distance limit is still checked against the real origin, so walking villagers mostly hit the cache.
+// Structures never move, so the nearest one is cached per 128-block region (the distance limit is still checked against the real origin).
 public final class StructureDistanceUtil {
 
     public static final int DEFAULT_MAX_DISTANCE = 10000;
@@ -68,7 +67,6 @@ public final class StructureDistanceUtil {
         return withinReach(origin, nearest, maxDistanceBlocks);
     }
 
-    // biome overlap only, no world search
     public static boolean canGenerateIn(ServerLevel level, ResourceLocation structureId) {
         Optional<Holder.Reference<Structure>> structure = level.registryAccess()
                 .registryOrThrow(Registries.STRUCTURE)
@@ -89,7 +87,7 @@ public final class StructureDistanceUtil {
         return pos.filter(p -> Math.sqrt(origin.distSqr(p)) <= maxDistanceBlocks);
     }
 
-    // clear on server stop / world change - the cache isn't keyed by world seed, so it would otherwise leak stale results into a newly loaded world
+    // The cache isn't keyed by world seed, so it is cleared on stop.
     public static void clearCache() {
         CACHE.clear();
     }

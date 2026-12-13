@@ -16,8 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.List;
 
-// Tracks potion brewing for quest tasks. doBrew runs exactly once per completed brew cycle - by
-// the TAIL injection point the output slots (0-2) already hold the resulting potions.
+// doBrew runs once per brew cycle, at TAIL the output slots already hold the potions.
 @Mixin(BrewingStandBlockEntity.class)
 public abstract class BrewingStandBlockEntityMixin {
 

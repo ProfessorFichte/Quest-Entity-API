@@ -49,9 +49,9 @@ public record StatusEffectReward(
                 BuiltInRegistries.MOB_EFFECT.wrapAsHolder(effect),
                 durationTicks,
                 amplifier,
-                false,  // ambient
-                true,   // visible
-                true    // show icon
+                false,
+                true,
+                true
         );
 
         player.addEffect(instance);
@@ -79,7 +79,6 @@ public record StatusEffectReward(
 
     @Override
     public Optional<ItemStack> getDisplayItem() {
-        // no item - the effect icon is rendered separately
         return Optional.empty();
     }
 
@@ -87,7 +86,6 @@ public record StatusEffectReward(
         return BuiltInRegistries.MOB_EFFECT.get(effectId);
     }
 
-    // most mods use the format effect.<namespace>.<path>.description
     public Optional<Component> getEffectDescription() {
         String descKey = "effect." + effectId.getNamespace() + "." + effectId.getPath() + ".description";
         Component desc = Component.translatable(descKey);

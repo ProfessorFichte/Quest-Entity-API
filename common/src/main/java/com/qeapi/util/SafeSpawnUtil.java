@@ -8,8 +8,6 @@ import net.minecraft.world.level.levelgen.Heightmap;
 
 import java.util.Optional;
 
-// picks a surface-level, non-suffocating, non-lava spot in a ring around a center point,
-// used when a deliver_item quest has to conjure its own delivery target
 public final class SafeSpawnUtil {
 
     private SafeSpawnUtil() {}

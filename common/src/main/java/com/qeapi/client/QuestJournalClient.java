@@ -8,8 +8,6 @@ import net.minecraft.client.gui.screens.Screen;
 
 import java.util.List;
 
-// The journal comes from the server, so opening it from the RPG Hub waits for the reply.
-// The hub screen is remembered as parent only while it is still open when the reply arrives.
 public final class QuestJournalClient {
 
     private static Screen pendingParent;
@@ -25,7 +23,6 @@ public final class QuestJournalClient {
 
     public static void handle(List<JournalEntry> entries) {
         Minecraft minecraft = Minecraft.getInstance();
-        // reuse the open screen, so favoriting/cancelling keeps the search filter, scroll position and selected row
         if (minecraft.screen instanceof QuestJournalScreen journalScreen) {
             journalScreen.updateEntries(entries);
             reset();
@@ -37,7 +34,6 @@ public final class QuestJournalClient {
             if (minecraft.screen != null && minecraft.screen == pendingParent) {
                 parent = pendingParent;
             } else if (minecraft.screen != null) {
-                // the player already moved on to another window
                 reset();
                 return;
             }

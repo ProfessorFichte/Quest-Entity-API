@@ -12,7 +12,6 @@ import net.minecraft.util.profiling.ProfilerFiller;
 
 import java.util.Map;
 
-// see BlockQuestAssignment for the JSON format
 public class BlockQuestAssignmentLoader extends SimpleJsonResourceReloadListener {
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();

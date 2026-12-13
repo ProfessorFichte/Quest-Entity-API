@@ -25,8 +25,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 
-// Registers all payloads on both sides. S2C handlers only forward to NeoForgeClientBridge,
-// so no client classes get loaded on a dedicated server.
+// S2C handlers only forward to NeoForgeClientBridge, so no client classes load on a dedicated server.
 public final class NeoForgeNetworking {
 
     private NeoForgeNetworking() {}
@@ -69,6 +68,18 @@ public final class NeoForgeNetworking {
                     if (h != null) h.journal(packet);
                 }));
 
+        registrar.playToClient(com.qeapi.network.packet.CloseQuestScreenPacket.TYPE, com.qeapi.network.packet.CloseQuestScreenPacket.STREAM_CODEC,
+                (packet, context) -> context.enqueueWork(() -> {
+                    var h = NeoForgeClientBridge.get();
+                    if (h != null) h.closeQuestScreen(packet);
+                }));
+
+        registrar.playToClient(com.qeapi.network.packet.SyncKillTargetsPacket.TYPE, com.qeapi.network.packet.SyncKillTargetsPacket.STREAM_CODEC,
+                (packet, context) -> context.enqueueWork(() -> {
+                    var h = NeoForgeClientBridge.get();
+                    if (h != null) h.syncKillTargets(packet);
+                }));
+
         registrar.playToServer(AcceptQuestPacket.TYPE, AcceptQuestPacket.STREAM_CODEC,
                 (packet, context) -> context.enqueueWork(() -> {
                     QuestServerNetworking.handleAcceptQuest((ServerPlayer) context.player(), packet);
@@ -97,7 +108,10 @@ public final class NeoForgeNetworking {
                 (packet, context) -> context.enqueueWork(() -> QuestServerNetworking.handleRequestMerchantMenu((ServerPlayer) context.player(), packet)));
 
         registrar.playToServer(com.qeapi.network.packet.CloseQuestMenuPacket.TYPE, com.qeapi.network.packet.CloseQuestMenuPacket.STREAM_CODEC,
-                (packet, context) -> context.enqueueWork(() -> com.qeapi.event.QuestGiverFocus.onMenuClosed((ServerPlayer) context.player(), packet.entityId())));
+                (packet, context) -> context.enqueueWork(() -> {
+                    com.qeapi.event.QuestGiverFocus.onMenuClosed((ServerPlayer) context.player(), packet.entityId());
+                    com.qeapi.event.QuestMenuTracker.onMenuClosed((ServerPlayer) context.player(), packet.entityId());
+                }));
 
         registrar.playToServer(RequestJournalPacket.TYPE, RequestJournalPacket.STREAM_CODEC,
                 (packet, context) -> context.enqueueWork(() -> QuestServerNetworking.handleRequestJournal((ServerPlayer) context.player())));

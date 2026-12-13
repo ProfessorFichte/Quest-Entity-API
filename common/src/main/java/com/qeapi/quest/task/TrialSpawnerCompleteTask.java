@@ -12,7 +12,6 @@ import net.minecraft.resources.ResourceLocation;
 import java.util.Map;
 import java.util.Optional;
 
-// a trial spawner wave has no single "killer" either, credited the same way raid_complete is - see QuestEventHandler.onTrialSpawnerComplete and TrialSpawnerEjectRewardMixin
 public record TrialSpawnerCompleteTask(
         int amount,
         Optional<Boolean> ominous,

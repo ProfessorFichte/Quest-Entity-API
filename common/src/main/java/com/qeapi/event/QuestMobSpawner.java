@@ -1,5 +1,6 @@
 package com.qeapi.event;
 
+import com.qeapi.config.QuestAPIFunctionalConfig;
 import com.qeapi.api.QuestEntityAccess;
 import com.qeapi.component.PlayerQuestData;
 import com.qeapi.data.QuestManager;
@@ -39,7 +40,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-// entity_kill's spawn_while_active: keeps a few matching mobs around while a player with the quest is at the task's structure or biome
 public final class QuestMobSpawner {
 
     private QuestMobSpawner() {}
@@ -57,7 +57,6 @@ public final class QuestMobSpawner {
 
     private record Tracked(UUID entityUuid, ResourceKey<Level> dimension, MobCategory category) {}
 
-    // a failed spawn attempt (no spot, no structure nearby) waits at least this long before the next search
     private static final int FAILED_ATTEMPT_BACKOFF_TICKS = 100;
 
     private static final Map<SpawnerKey, List<Tracked>> SPAWNED = new HashMap<>();
@@ -121,6 +120,8 @@ public final class QuestMobSpawner {
         if (type == null) return;
         if (!type.getCategory().isFriendly() && level.getDifficulty() == Difficulty.PEACEFUL) return;
         if (aliveFor(key.playerId(), type.getCategory()) >= playerCap(type.getCategory())) return;
+        int totalCap = QuestAPIFunctionalConfig.get().max_quest_mobs_per_player;
+        if (totalCap > 0 && aliveFor(key.playerId(), null) >= totalCap) return;
 
         Entity entity = createAtFreeSpot(level, player, killTask, config, type);
         if (entity == null) {
@@ -138,8 +139,7 @@ public final class QuestMobSpawner {
         NEXT_SPAWN_TICK.put(key, server.getTickCount() + config.frequencyTicks());
     }
 
-    // A free 1x2 column is not enough for wide mobs like spiders, so the mob itself is test-fitted.
-    // Quest mobs ignore light and spawn rules on purpose, only blocks in the way stop them.
+    // Wide mobs need the mob itself test-fitted, quest mobs ignore light and spawn rules on purpose.
     private static Entity createAtFreeSpot(ServerLevel level, ServerPlayer player, EntityKillTask killTask,
                                            EntityKillTask.SpawnWhileActive config, EntityType<?> type) {
         for (int attempt = 0; attempt < FIT_ATTEMPTS; attempt++) {
@@ -153,14 +153,10 @@ public final class QuestMobSpawner {
         return null;
     }
 
-    // Quest mobs only live as long as the server remembers them.
-    // One loaded back from disk after a restart belongs to no quest anymore and is removed.
-    // true if the entity should not be added to the level
     public static boolean isOrphan(Entity entity) {
         return entity.getTags().contains(SPAWNED_TAG) && !TRACKED_UUIDS.contains(entity.getUUID());
     }
 
-    // one player's quest mobs never exceed what vanilla allows for that mob category around a single player
     private static int playerCap(MobCategory category) {
         int cap = category.getMaxInstancesPerChunk();
         return cap > 0 ? cap : UNCATEGORIZED_CAP;
@@ -171,7 +167,7 @@ public final class QuestMobSpawner {
         for (Map.Entry<SpawnerKey, List<Tracked>> entry : SPAWNED.entrySet()) {
             if (!entry.getKey().playerId().equals(playerId)) continue;
             for (Tracked tracked : entry.getValue()) {
-                if (tracked.category() == category) count++;
+                if (category == null || tracked.category() == category) count++;
             }
         }
         return count;

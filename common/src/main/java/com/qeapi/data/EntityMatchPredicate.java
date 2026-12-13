@@ -21,9 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-// registry-free entity filter for the quest codec's plain-JsonOps loader; equipment/effects cover the
-// common cases, and nbt is the escape hatch for anything else (custom name, profession, player-head
-// texture, attribute overrides - a partial NBT match against the entity's serialized form)
+// Registry-free entity filter. equipment/effects cover the common cases, nbt is the escape hatch for anything else.
 public record EntityMatchPredicate(
         List<ResourceLocation> equipmentItems,
         List<TagKey<Item>> equipmentTags,

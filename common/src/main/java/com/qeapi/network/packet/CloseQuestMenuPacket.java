@@ -6,8 +6,6 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
-// Sent when the quest screen of a giver closes for good (not when it's just refreshed), so the
-// server can let the giver walk again - see QuestGiverFocus.
 public record CloseQuestMenuPacket(
         int entityId
 ) implements CustomPacketPayload {

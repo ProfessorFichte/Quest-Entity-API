@@ -22,7 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-// vanilla LivingEntity.heal(float) has no source param, so healing OTHERS can only be credited via the Spell Engine cast heuristic - no vanilla mechanic heals a separate target anyway
+// heal(float) has no source param, so healing others is only credited via the Spell Engine cast heuristic.
 public record DoHealingAmountTask(
         double amount,
         Filters filters,
@@ -117,7 +117,6 @@ public record DoHealingAmountTask(
         return (int) Math.round(amount);
     }
 
-    // castSpellId only matters for the others-branch; self-healing needs no spell attribution
     public boolean matches(LivingEntity healed, boolean isSelf, Optional<ResourceLocation> castSpellId, ServerLevel level) {
         switch (filters.healTarget()) {
             case SELF -> {

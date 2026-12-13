@@ -11,9 +11,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
-// How a quest giver offers its pool. Set on entity/block assignments with "tier_gating" and "selection";
-// without them a giver behaves like before (order + one_per_tier).
-// A quest's own follow_quest_order still wins: false unlocks it, true keeps it locked.
+// How a giver offers its pool, set on assignments with "tier_gating" and "selection" (default: tier order + one_per_tier).
+// A quest's own follow_quest_order still wins.
 public record PoolBehavior(TierGating tierGating, Selection selection, Optional<Integer> count, int refreshDays) {
     public static final PoolBehavior DEFAULT = new PoolBehavior(TierGating.ORDER, Selection.ONE_PER_TIER, Optional.empty(), 1);
 
@@ -92,8 +91,6 @@ public record PoolBehavior(TierGating tierGating, Selection selection, Optional<
         return tierGating == TierGating.FULL_TIER ? TierGating.FULL_TIER : TierGating.ORDER;
     }
 
-    // Tier 1 is never locked. Under full_tier, quests of another quest_group or quest_line don't count,
-    // since this player can't reach them anyway.
     public boolean isLocked(List<QuestPool> pools, Quest quest, Set<ResourceLocation> completedQuests,
                             Optional<String> chosenGroup, Optional<String> activeLine) {
         TierGating gating = effectiveGating(quest);

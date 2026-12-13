@@ -23,8 +23,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-// Tracks block breaking for MineBlockTask; destroyBlock is core vanilla logic (not loader-specific)
-// so one shared mixin covers both loaders, same as LivingEntityMixin/BrewingStandBlockEntityMixin.
 @Mixin(ServerPlayerGameMode.class)
 public abstract class ServerPlayerGameModeMixin {
 
@@ -51,7 +49,6 @@ public abstract class ServerPlayerGameModeMixin {
     private InteractionResult quest_api$onUseOn(ItemStack stack, UseOnContext context, Operation<InteractionResult> original) {
         ItemStack used = stack.copy();
         InteractionResult result = original.call(stack, context);
-        // carrots, potatoes and berries can be eaten, but planting them counts too
         if (used.getItem() instanceof BlockItem && result.indicateItemUse() && !player.isUsingItem()) {
             QuestEventHandler.onItemUsed(player, used);
         } else {
@@ -66,14 +63,12 @@ public abstract class ServerPlayerGameModeMixin {
                                                                Operation<InteractionResultHolder<ItemStack>> original) {
         ItemStack used = stack.copy();
         InteractionResultHolder<ItemStack> result = original.call(stack, level, user, hand);
-        // casting counts, reeling in does not
         if (!(used.getItem() instanceof FishingRodItem) || player.fishing != null) {
             quest_api$countInstantUse(used, result.getResult());
         }
         return result;
     }
 
-    // items with a use duration are counted in LivingEntityMixin
     @Unique
     private void quest_api$countInstantUse(ItemStack used, InteractionResult result) {
         if (result.indicateItemUse() && used.getUseDuration(player) <= 0) {

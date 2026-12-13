@@ -57,8 +57,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 
-// find_structure's place_structure: builds the structure near the quest giver when none is close enough.
-// Chunks are loaded through a ticket and the build waits for them, so nothing here generates terrain on the server thread.
+// Chunks are loaded through a ticket and the build waits for them, so nothing generates terrain on the server thread.
 public final class QuestStructurePlacer {
 
     private QuestStructurePlacer() {}
@@ -76,7 +75,6 @@ public final class QuestStructurePlacer {
     private static final int MAX_TEMPLATE_SIZE = 48;
     private static final int MAX_SLOPE = 6;
     private static final int REACHED_MARGIN = 6;
-    // a chunk players have spent more than three minutes around is treated as somebody's build
     private static final long MAX_INHABITED_TICKS = 3600;
 
     private record SiteKey(ResourceKey<Level> dimension, ResourceLocation structureId, long originChunk) {}
@@ -140,7 +138,6 @@ public final class QuestStructurePlacer {
         }
     }
 
-    // true once the quest's state changed, the caller then stops and picks up again next second
     private static boolean handleTask(MinecraftServer server, ServerPlayer player, UUID giverUuid, Quest quest,
                                       QuestProgress progress, int taskIndex, FindStructureTask findTask) {
         PlayerQuestData playerData = QuestEntityAccess.getPlayerData(player);
@@ -180,7 +177,6 @@ public final class QuestStructurePlacer {
         }
 
         if (failed) {
-            // the quest gets cancelled, so accepting it again retries the placement
             FAILED.remove(key);
             cancelQuest(player, giverUuid, level);
             return true;
@@ -267,7 +263,6 @@ public final class QuestStructurePlacer {
         pending.callbacks.forEach(callback -> callback.accept(result));
     }
 
-    // biomes come from the noise sampler, so candidates are judged without loading a single chunk
     private static ChunkPos pickCandidate(ServerLevel level, Pending pending) {
         RandomSource random = level.random;
         ChunkGenerator generator = level.getChunkSource().getGenerator();
@@ -347,7 +342,6 @@ public final class QuestStructurePlacer {
                 level.getRandom(), new BoundingBox(chunkPos.getMinBlockX(), level.getMinBuildHeight(), chunkPos.getMinBlockZ(),
                         chunkPos.getMaxBlockX(), level.getMaxBuildHeight(), chunkPos.getMaxBlockZ()), chunkPos));
 
-        // registered like a generated one, so in_structure filters and the normal find_structure check see it too
         level.getChunk(center.x, center.z).setStartForStructure(structure, start);
         ChunkPos.rangeClosed(min, max).forEach(chunkPos ->
                 level.getChunk(chunkPos.x, chunkPos.z).addReferenceForStructure(structure, center.toLong()));
@@ -392,7 +386,6 @@ public final class QuestStructurePlacer {
             if (highest - lowest > MAX_SLOPE) return Optional.empty();
         }
 
-        // the template's bottom layer replaces the top ground block, like a floor
         BlockPos corner = new BlockPos(minX, groundY - 1, minZ);
         StructurePlaceSettings settings = new StructurePlaceSettings().addProcessor(BlockIgnoreProcessor.STRUCTURE_BLOCK);
         template.placeInWorld(level, corner, corner, settings, level.getRandom(), Block.UPDATE_CLIENTS);

@@ -8,15 +8,16 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.VillagerData;
 import net.minecraft.world.level.biome.Biome;
 
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
-// shared villager narrowing block, reused wherever a task can pick a villager as its target
 public record VillagerFilterData(
         List<ResourceLocation> professionIds,
         List<ResourceLocation> biomeIds,
@@ -61,6 +62,18 @@ public record VillagerFilterData(
         }
 
         return true;
+    }
+
+    public void applyTo(Villager villager, RandomSource random) {
+        VillagerData data = villager.getVillagerData();
+        if (!professionIds.isEmpty()) {
+            ResourceLocation picked = professionIds.get(random.nextInt(professionIds.size()));
+            data = data.setProfession(BuiltInRegistries.VILLAGER_PROFESSION.get(picked));
+        }
+        int level = Math.max(data.getLevel(), tradingLevel.orElse(1));
+        villager.setVillagerData(data.setLevel(level));
+        // without any trade xp a villager drops its job again when it has no workstation
+        villager.setVillagerXp(Math.max(1, VillagerData.getMinXpPerLevel(level)));
     }
 
     // a bare "mason" in JSON parses to minecraft:mason, so a namespaced registry key still matches it

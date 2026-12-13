@@ -12,8 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.Collection;
 
-// Tracks fishing catches for FishingTask via vanilla's "Fishy Business" trigger - fires with an
-// empty items collection for hooked junk/entities with no loot, actual stacks otherwise.
+// "Fishy Business" fires with an empty items collection for junk/entities without loot.
 @Mixin(FishingRodHookedTrigger.class)
 public abstract class FishingRodHookedTriggerMixin {
 

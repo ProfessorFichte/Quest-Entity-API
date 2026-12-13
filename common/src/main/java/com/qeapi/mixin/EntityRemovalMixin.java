@@ -8,7 +8,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-// Catches delivery targets that leave without dying (discard, conversion, portal).
 // Runs for every removed entity, so the persistence check comes first.
 @Mixin(Entity.class)
 public abstract class EntityRemovalMixin {

@@ -36,6 +36,11 @@ public interface QuestReward {
 
     Component getDisplayText();
 
+    /** Same text with registry data at hand, for rewards that can say more then (e.g. what a book is enchanted with). */
+    default Component getDisplayText(net.minecraft.core.HolderLookup.Provider registries) {
+        return getDisplayText();
+    }
+
     Optional<ItemStack> getDisplayItem();
 
     // Same as above, for rewards whose preview needs registry data (e.g. enchantments).
@@ -48,7 +53,6 @@ public interface QuestReward {
         return Optional.empty();
     }
 
-    // see QuestTask.textureOverrideId
     Optional<ResourceLocation> textureOverrideId();
 
     static <T extends QuestReward> void registerType(ResourceLocation id, MapCodec<T> codec) {

@@ -3,8 +3,11 @@ package com.qeapi.command;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.suggestion.SuggestionProvider;
 import com.qeapi.QuestAPI;
 import com.qeapi.api.QuestEntityAccess;
+import com.qeapi.block.QuestBlockEntity;
+import com.qeapi.block.QuestBlockGiverRegistry;
 import com.qeapi.component.EntityQuestComponent;
 import com.qeapi.component.PlayerQuestData;
 import com.qeapi.data.EntityQuestTag;
@@ -12,11 +15,14 @@ import com.qeapi.data.QuestManager;
 import com.qeapi.event.QuestStructurePlacer;
 import com.qeapi.quest.Quest;
 import com.qeapi.quest.QuestPool;
+import com.qeapi.quest.QuestProgress;
 import com.qeapi.quest.task.FindStructureTask;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.ResourceLocationArgument;
+import net.minecraft.commands.synchronization.SuggestionProviders;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -26,14 +32,24 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.VillagerProfession;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
-// Test commands for the Quest API.
 public class QuestCommands {
+
+    private static final SuggestionProvider<CommandSourceStack> QUEST_IDS = (context, builder) ->
+            SharedSuggestionProvider.suggestResource(QuestManager.getAllQuests().stream().map(Quest::id), builder);
+
+    private static final SuggestionProvider<CommandSourceStack> QUEST_TAGS = (context, builder) ->
+            SharedSuggestionProvider.suggestResource(QuestManager.getAllEntityQuestTags().stream().map(EntityQuestTag::getId), builder);
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("quest_api")
@@ -41,18 +57,20 @@ public class QuestCommands {
                 .then(Commands.literal("give_tag")
                         .then(Commands.argument("entity", EntityArgument.entity())
                                 .then(Commands.argument("tag", ResourceLocationArgument.id())
+                                        .suggests(QUEST_TAGS)
                                         .executes(QuestCommands::giveQuestTag))))
-                .then(Commands.literal("open_gui")
-                        .then(Commands.argument("entity", EntityArgument.entity())
-                                .executes(QuestCommands::openGui)))
-                .then(Commands.literal("list_pools")
-                        .executes(QuestCommands::listPools))
-                .then(Commands.literal("reload")
-                        .executes(QuestCommands::reloadQuests))
                 .then(Commands.literal("spawn")
                         .then(Commands.argument("entity_type", ResourceLocationArgument.id())
+                                .suggests(SuggestionProviders.SUMMONABLE_ENTITIES)
                                 .then(Commands.argument("tag", ResourceLocationArgument.id())
+                                        .suggests(QUEST_TAGS)
                                         .executes(QuestCommands::spawnWithTag))))
+                .then(Commands.literal("spawn_quest")
+                        .then(Commands.argument("entity_type", ResourceLocationArgument.id())
+                                .suggests(SuggestionProviders.SUMMONABLE_ENTITIES)
+                                .then(Commands.argument("quest_id", ResourceLocationArgument.id())
+                                        .suggests(QUEST_IDS)
+                                        .executes(QuestCommands::spawnWithQuest))))
                 .then(Commands.literal("place_structure")
                         .then(Commands.argument("structure_id", ResourceLocationArgument.id())
                                 .executes(ctx -> placeStructure(ctx, 150, 1))
@@ -70,9 +88,14 @@ public class QuestCommands {
                         .executes(ctx -> resetAllPlayerData(ctx, ctx.getSource().getPlayerOrException()))
                         .then(Commands.argument("player", EntityArgument.player())
                                 .executes(ctx -> resetAllPlayerData(ctx, EntityArgument.getPlayer(ctx, "player")))))
+                .then(Commands.literal("force_complete_all")
+                        .executes(ctx -> forceCompleteAll(ctx, ctx.getSource().getPlayerOrException()))
+                        .then(Commands.argument("player", EntityArgument.player())
+                                .executes(ctx -> forceCompleteAll(ctx, EntityArgument.getPlayer(ctx, "player")))))
                 .then(Commands.literal("force_complete")
                         .then(Commands.argument("entity", EntityArgument.entity())
                                 .then(Commands.argument("quest_id", ResourceLocationArgument.id())
+                                        .suggests(QUEST_IDS)
                                         .executes(ctx -> forceCompleteQuest(ctx, ctx.getSource().getPlayerOrException()))
                                         .then(Commands.argument("player", EntityArgument.player())
                                                 .executes(ctx -> forceCompleteQuest(ctx, EntityArgument.getPlayer(ctx, "player")))))))
@@ -99,20 +122,42 @@ public class QuestCommands {
         return 1;
     }
 
-    // give_tag still needs an existing entity - this is the "just let me test a quest" one-step version
     private static int spawnWithTag(CommandContext<CommandSourceStack> context) {
+        ResourceLocation tagId = ResourceLocationArgument.getId(context, "tag");
+        if (!QuestManager.hasEntityQuestTag(tagId)) {
+            context.getSource().sendFailure(Component.literal("Quest tag not found: " + tagId));
+            return 0;
+        }
+        return spawnGiver(context, tagId, false, "with quest tag '" + tagId + "'");
+    }
+
+    private static int spawnWithQuest(CommandContext<CommandSourceStack> context) {
+        ResourceLocation questId = ResourceLocationArgument.getId(context, "quest_id");
+        Optional<Quest> quest = QuestManager.getQuest(questId);
+        if (quest.isEmpty()) {
+            context.getSource().sendFailure(Component.literal("Quest not found: " + questId));
+            return 0;
+        }
+        if (!quest.get().isModLoaded()) {
+            context.getSource().sendFailure(Component.literal("Quest " + questId + " needs the mod '"
+                    + quest.get().requiredMod().orElse("") + "'"));
+            return 0;
+        }
+        if (QuestEntityAccess.isLineRootQuest(quest.get())) {
+            context.getSource().sendFailure(Component.literal("Quest " + questId
+                    + " starts a quest line and only works with its whole pool, use /quest_api spawn"));
+            return 0;
+        }
+        return spawnGiver(context, QuestManager.singleQuestPoolId(questId), true, "with only quest '" + questId + "'");
+    }
+
+    private static int spawnGiver(CommandContext<CommandSourceStack> context, ResourceLocation poolId,
+                                  boolean keepAsGiver, String description) {
         try {
             ResourceLocation entityTypeId = ResourceLocationArgument.getId(context, "entity_type");
-            ResourceLocation tagId = ResourceLocationArgument.getId(context, "tag");
-
             Optional<EntityType<?>> entityTypeOpt = BuiltInRegistries.ENTITY_TYPE.getOptional(entityTypeId);
             if (entityTypeOpt.isEmpty()) {
                 context.getSource().sendFailure(Component.literal("Unknown entity type: " + entityTypeId));
-                return 0;
-            }
-
-            if (!QuestManager.hasEntityQuestTag(tagId)) {
-                context.getSource().sendFailure(Component.literal("Quest tag not found: " + tagId));
                 return 0;
             }
 
@@ -124,11 +169,18 @@ public class QuestCommands {
                 return 0;
             }
 
-            setEntityQuestComponent(entity, EntityQuestComponent.create(tagId));
+            if (keepAsGiver) {
+                if (entity instanceof Villager villager) {
+                    villager.setVillagerData(villager.getVillagerData().setProfession(VillagerProfession.NITWIT));
+                }
+                if (entity instanceof Mob mob) mob.setPersistenceRequired();
+            }
+
+            setEntityQuestComponent(entity, EntityQuestComponent.create(poolId));
             QuestEntityAccess.forceResyncNearbyPlayers(entity);
 
             context.getSource().sendSuccess(() ->
-                Component.literal("Spawned " + entityTypeId + " (id " + entity.getId() + ") with quest tag '" + tagId + "'"),
+                Component.literal("Spawned " + entityTypeId + " (id " + entity.getId() + ") " + description),
                 true
             );
 
@@ -139,7 +191,6 @@ public class QuestCommands {
         }
     }
 
-    // resets as if this player had never interacted with the entity: progress, completions, chosen group, and cooldown
     private static int resetQuestProgress(CommandContext<CommandSourceStack> context, ServerPlayer player) {
         try {
             Entity entity = EntityArgument.getEntity(context, "entity");
@@ -174,13 +225,24 @@ public class QuestCommands {
         }
     }
 
-    // reward choice pools are left unpicked and target-item rewards are skipped, since there's no GUI picker context here - test those through the normal accept+claim flow
-    // wipes the player's whole PlayerQuestData: active progress on every entity plus the full
-    // completed-quest history (the Journal reads both). Does not touch per-entity quest components,
-    // so an entity a player already completed quests on still remembers that separately.
     private static int resetAllPlayerData(CommandContext<CommandSourceStack> context, ServerPlayer player) {
         try {
+            PlayerQuestData oldData = QuestEntityAccess.getPlayerData(player);
+            for (UUID giverUuid : List.copyOf(oldData.getAllProgress().keySet())) {
+                com.qeapi.event.QuestEventHandler.endQuest(player, oldData, giverUuid);
+            }
             QuestEntityAccess.setPlayerData(player, new PlayerQuestData());
+
+            for (ServerLevel level : player.server.getAllLevels()) {
+                for (Entity entity : level.getAllEntities()) {
+                    EntityQuestComponent component = getEntityQuestComponent(entity);
+                    if (component != null) setEntityQuestComponent(entity, component.withoutPlayer(player.getUUID()));
+                }
+            }
+            for (QuestBlockEntity block : QuestBlockGiverRegistry.loadedGivers(player.server)) {
+                block.forgetPlayer(player.getUUID());
+            }
+            com.qeapi.event.QuestMenuTracker.close(player);
             com.qeapi.event.QuestServerEvents.forgetSyncedFor(player.getUUID());
 
             context.getSource().sendSuccess(() ->
@@ -193,6 +255,77 @@ public class QuestCommands {
             context.getSource().sendFailure(Component.literal("Error: " + e.getMessage()));
             return 0;
         }
+    }
+
+    private static int forceCompleteAll(CommandContext<CommandSourceStack> context, ServerPlayer player) {
+        int completed = 0;
+        int skipped = 0;
+        for (Map.Entry<UUID, QuestProgress> entry : Map.copyOf(QuestEntityAccess.getPlayerData(player).getAllProgress()).entrySet()) {
+            UUID giverUuid = entry.getKey();
+            try {
+                Quest quest = QuestManager.getQuest(entry.getValue().getQuestId()).orElse(null);
+                QuestBlockEntity block = QuestBlockGiverRegistry.loadedGivers(player.server).stream()
+                        .filter(b -> b.getGiverUuid().equals(giverUuid)).findFirst().orElse(null);
+                Entity giver = block != null ? block.createGiverProxy() : findEntity(player, giverUuid);
+                EntityQuestComponent component = giver != null ? getEntityQuestComponent(giver) : null;
+                if (quest == null || component == null) {
+                    skipped++;
+                    continue;
+                }
+                finishQuest(player, giver, component, quest);
+                if (block != null) block.flushGiverProxy(giver);
+                completed++;
+            } catch (Exception e) {
+                QuestAPI.LOGGER.error("Error force-completing quest of giver {}", giverUuid, e);
+                skipped++;
+            }
+        }
+
+        if (completed == 0 && skipped == 0) {
+            context.getSource().sendFailure(Component.literal(player.getName().getString() + " has no accepted quests."));
+            return 0;
+        }
+        int finalCompleted = completed;
+        int finalSkipped = skipped;
+        context.getSource().sendSuccess(() ->
+            Component.literal("Force-completed " + finalCompleted + " quest(s) for " + player.getName().getString()
+                    + " - reward_choice_pools and target-item rewards were skipped"
+                    + (finalSkipped > 0 ? ". " + finalSkipped + " left open, their quest givers aren't loaded" : "")),
+            true
+        );
+        return completed;
+    }
+
+    private static Entity findEntity(ServerPlayer player, UUID uuid) {
+        for (ServerLevel level : player.server.getAllLevels()) {
+            Entity entity = level.getEntity(uuid);
+            if (entity != null) return entity;
+        }
+        return null;
+    }
+
+    private static void finishQuest(ServerPlayer player, Entity entity, EntityQuestComponent component, Quest quest) {
+        List<List<Integer>> emptyPoolChoices = quest.rewardChoicePools().stream()
+                .map(pool -> List.<Integer>of())
+                .toList();
+        quest.grantRewards(player, entity, emptyPoolChoices);
+        com.qeapi.event.QuestEventHandler.grantVillagerTradeXp(entity, quest.tier());
+
+        PlayerQuestData playerData = QuestEntityAccess.getPlayerData(player);
+        com.qeapi.event.QuestEventHandler.endQuest(player, playerData, entity.getUUID());
+        QuestEntityAccess.setPlayerData(player, playerData);
+
+        // Re-fetch, an EntityAwareReward may have written its own update during grantRewards.
+        EntityQuestComponent postGrantComponent = getEntityQuestComponent(entity);
+        if (postGrantComponent == null) {
+            postGrantComponent = component;
+        }
+        EntityQuestComponent updated = postGrantComponent.withCompletedQuest(player.getUUID(), quest.id(),
+                player.serverLevel().getDayTime());
+        setEntityQuestComponent(entity, updated);
+        QuestEntityAccess.recordQuestCompletionHistory(player, entity, quest);
+        QuestEntityAccess.resolveQuestLineIfNeeded(player, entity, updated, quest);
+        QuestEntityAccess.forceResyncNearbyPlayers(entity);
     }
 
     private static int forceCompleteQuest(CommandContext<CommandSourceStack> context, ServerPlayer player) {
@@ -216,27 +349,7 @@ public class QuestCommands {
                 return 0;
             }
 
-            List<List<Integer>> emptyPoolChoices = quest.rewardChoicePools().stream()
-                    .map(pool -> List.<Integer>of())
-                    .toList();
-            quest.grantRewards(player, entity, emptyPoolChoices);
-            com.qeapi.event.QuestEventHandler.grantVillagerTradeXp(entity, quest.tier());
-
-            PlayerQuestData playerData = QuestEntityAccess.getPlayerData(player);
-            com.qeapi.event.QuestEventHandler.endQuest(player, playerData, entity.getUUID());
-            QuestEntityAccess.setPlayerData(player, playerData);
-
-            // re-fetch rather than reusing the pre-grant component, since an EntityAwareReward may have already written its own update during grantRewards above
-            EntityQuestComponent postGrantComponent = getEntityQuestComponent(entity);
-            if (postGrantComponent == null) {
-                postGrantComponent = component;
-            }
-            EntityQuestComponent updated = postGrantComponent.withCompletedQuest(player.getUUID(), questId,
-                    player.serverLevel().getDayTime());
-            setEntityQuestComponent(entity, updated);
-            QuestEntityAccess.recordQuestCompletionHistory(player, entity, quest);
-            QuestEntityAccess.resolveQuestLineIfNeeded(player, entity, updated, quest);
-            QuestEntityAccess.forceResyncNearbyPlayers(entity);
+            finishQuest(player, entity, component, quest);
 
             Quest finalQuest = quest;
             context.getSource().sendSuccess(() ->
@@ -286,45 +399,6 @@ public class QuestCommands {
         }
     }
 
-    private static int openGui(CommandContext<CommandSourceStack> context) {
-        try {
-            Entity entity = EntityArgument.getEntity(context, "entity");
-            ServerPlayer player = context.getSource().getPlayerOrException();
-
-            EntityQuestComponent component = getEntityQuestComponent(entity);
-            if (component == null) {
-                context.getSource().sendFailure(Component.literal("Entity has no quests. Use /quest_api give_tag first."));
-                return 0;
-            }
-
-            // supports tags, not just single pools
-            List<QuestPool> allPools = component.getAllQuestPools();
-            if (allPools.isEmpty()) {
-                context.getSource().sendFailure(Component.literal("No quest pools found for: " + component.questPoolId()));
-                return 0;
-            }
-
-            List<Quest> availableQuests = new ArrayList<>();
-            for (QuestPool pool : allPools) {
-                availableQuests.addAll(pool.getAllQuests());
-            }
-
-            openQuestGui(player, entity.getId(), component, availableQuests);
-
-            context.getSource().sendSuccess(() ->
-                Component.literal("Opening quest GUI with " + availableQuests.size() + " quests from " + allPools.size() + " pool(s)."),
-                false
-            );
-
-            return 1;
-        } catch (Exception e) {
-            context.getSource().sendFailure(Component.literal("Error: " + e.getMessage()));
-            QuestAPI.LOGGER.error("Error opening quest GUI", e);
-            return 0;
-        }
-    }
-
-    // Called from platform-specific code; both loaders go through QuestServerNetworking.sendOpenQuestMenu.
     public static void openQuestGui(ServerPlayer player, int entityId,
                                      EntityQuestComponent component, List<Quest> quests) {
         QuestGuiOpener.open(player, entityId, component, quests);
@@ -347,51 +421,6 @@ public class QuestCommands {
                                 EntityQuestComponent component, List<Quest> quests) {
             impl.open(player, entityId, component, quests);
         }
-    }
-
-    private static int listPools(CommandContext<CommandSourceStack> context) {
-        var quests = QuestManager.getAllQuests();
-        var tags = QuestManager.getAllEntityQuestTags();
-
-        if (quests.isEmpty() && tags.isEmpty()) {
-            context.getSource().sendSuccess(() ->
-                Component.literal("No quests or tags loaded. Check data/[namespace]/quest/ and data/[namespace]/tags/quests/ files."),
-                false
-            );
-            return 0;
-        }
-
-        context.getSource().sendSuccess(() ->
-            Component.literal("Loaded quests (" + quests.size() + "):"),
-            false
-        );
-
-        // a tag's referenced quests, grouped by tier, form its pool
-        if (!tags.isEmpty()) {
-            context.getSource().sendSuccess(() ->
-                Component.literal("Loaded entity quest tags (" + tags.size() + "):"),
-                false
-            );
-
-            for (var tag : tags) {
-                int questCount = tag.getQuestIds().size();
-                int tagRefCount = tag.getReferencedTags().size();
-                context.getSource().sendSuccess(() ->
-                    Component.literal("  - #" + tag.getId() + " (" + questCount + " quests, " + tagRefCount + " tag refs)"),
-                    false
-                );
-            }
-        }
-
-        return 1;
-    }
-
-    private static int reloadQuests(CommandContext<CommandSourceStack> context) {
-        context.getSource().sendSuccess(() ->
-            Component.literal("Use /reload to reload quest data."),
-            false
-        );
-        return 1;
     }
 
     public static void setEntityQuestComponent(Entity entity, EntityQuestComponent component) {

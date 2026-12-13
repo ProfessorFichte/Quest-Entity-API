@@ -49,10 +49,9 @@ public abstract class ServerPlayerMixin {
         }
 
         double distance = quest_api$lastPosition.distanceTo(currentPos);
-        if (distance > 0.01 && distance < 100.0) { // ignore teleports (>100 blocks)
+        if (distance > 0.01 && distance < 100.0) {
             quest_api$accumulatedDistance += distance;
 
-            // batch into >=1 block increments to reduce event spam
             if (quest_api$accumulatedDistance >= 1.0) {
                 QuestAPI.LOGGER.debug("Player {} moved {} blocks (accumulated), firing event",
                         self.getName().getString(), quest_api$accumulatedDistance);
@@ -63,7 +62,6 @@ public abstract class ServerPlayerMixin {
 
         quest_api$lastPosition = currentPos;
 
-        // cooldown: every 20 ticks = 1 second
         quest_api$structureCheckCooldown--;
         if (quest_api$structureCheckCooldown <= 0) {
             quest_api$structureCheckCooldown = 20;
@@ -101,8 +99,7 @@ public abstract class ServerPlayerMixin {
 
         Registry<Structure> structureRegistry = level.registryAccess().registryOrThrow(Registries.STRUCTURE);
 
-        // References cover every chunk a structure reaches, not only the one it starts in,
-        // so big structures like fortresses count anywhere inside their pieces.
+        // References cover every chunk a structure reaches, so big structures count anywhere inside their pieces.
         for (Structure structure : chunk.getAllReferences().keySet()) {
             StructureStart start = level.structureManager().getStructureWithPieceAt(playerPos, structure);
             if (!start.isValid()) continue;
@@ -110,8 +107,7 @@ public abstract class ServerPlayerMixin {
             structureRegistry.getResourceKey(structure).ifPresent(key -> newStructures.add(key.location()));
         }
 
-        // Called for structures the player is already in too, so a stage that unlocks while
-        // standing inside still counts. The handler skips tasks that are already done.
+        // Also called for structures the player is already in, so a stage that unlocks while inside still counts.
         for (ResourceLocation structureId : newStructures) {
             QuestEventHandler.onStructureEntered(player, structureId);
         }

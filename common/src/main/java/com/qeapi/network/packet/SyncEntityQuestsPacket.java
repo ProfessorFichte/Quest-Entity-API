@@ -15,12 +15,6 @@ import net.minecraft.resources.ResourceLocation;
 import java.util.Optional;
 import java.util.UUID;
 
-// Sent when the player approaches a quest-bearing entity, so the marker (and the overworld text
-// below it) can render. overworldAvailableText/overworldFinishedText are already fully resolved
-// (override chain applied, {entity_name}/{player_name} mutated) - see OverworldMessageResolver -
-// and empty when overworld text is disabled for this entity. markerTextureOverride is the same
-// deal, already resolved for whichever marker state this sync represents - empty means "use the
-// default texture for that state".
 public record SyncEntityQuestsPacket(
         int entityId,
         UUID entityUuid,

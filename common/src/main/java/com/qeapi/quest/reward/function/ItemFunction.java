@@ -7,8 +7,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 
-// modifies an ItemStack reward, like a simplified loot table function.
-// player can be null for display purposes; registries may be null if none is available.
+// Modifies an ItemStack reward. player can be null for display purposes.
 public interface ItemFunction {
 
     ItemStack apply(ItemStack stack, ServerPlayer player, HolderLookup.Provider registries);
@@ -17,6 +16,5 @@ public interface ItemFunction {
 
     MapCodec<? extends ItemFunction> getCodec();
 
-    // dispatches on the "function" field
     Codec<ItemFunction> CODEC = ItemFunctionTypes.CODEC;
 }

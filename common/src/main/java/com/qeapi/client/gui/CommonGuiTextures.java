@@ -3,7 +3,6 @@ package com.qeapi.client.gui;
 import com.qeapi.QuestAPI;
 import net.minecraft.resources.ResourceLocation;
 
-// Shared texture pieces reused across multiple GUI screens, so each screen doesn't need its own copy.
 public final class CommonGuiTextures {
 
     private CommonGuiTextures() {}

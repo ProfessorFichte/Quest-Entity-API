@@ -47,21 +47,19 @@ public final class QuestEventHandler {
 
     private QuestEventHandler() {}
 
-    // re-triggers the nearby-entity sync, which otherwise only fires once per entity per player on first proximity detection
     private static BiConsumer<ServerPlayer, UUID> progressSyncHandler;
 
     public static void setProgressSyncHandler(BiConsumer<ServerPlayer, UUID> handler) {
         progressSyncHandler = handler;
     }
 
-    // sends an explicit clear so the floating item icon disappears immediately instead of lingering until the target drops out of range
     private static java.util.function.BiConsumer<ServerPlayer, Entity> deliveryClearedHandler;
 
     public static void setDeliveryClearedHandler(java.util.function.BiConsumer<ServerPlayer, Entity> handler) {
         deliveryClearedHandler = handler;
     }
 
-    // setVillagerXp is a plain field setter - the level-up check is private and normally only runs off a deferred 40-tick trade timer, so VillagerXpAccessor replicates it here to apply immediately
+    // setVillagerXp is a plain setter, VillagerXpAccessor replicates the private level-up check so it applies immediately.
     public static void grantVillagerTradeXp(Entity entity, int tier) {
         if (!(entity instanceof Villager villager)) return;
         if (!QuestAPIFunctionalConfig.get().villager_trade_xp_enabled) return;
@@ -78,8 +76,8 @@ public final class QuestEventHandler {
                 xpAmount, tier, villager.getUUID());
     }
 
-    // resolved via a raw variable-range SoundEvent, not a registry lookup, so a resource-pack-only sound with no Java registration still works
-    // priority lowest to highest: config default -> EntityQuestAssignment override -> the quest's own override; component may be null
+    // Raw variable-range SoundEvent, so resource-pack-only sounds work.
+    // Priority lowest to highest: config default, EntityQuestAssignment override, the quest's own override.
     public static void playAcceptSound(ServerPlayer player, Quest quest, EntityQuestComponent component) {
         ResourceLocation configDefault = ResourceLocation.parse(QuestAPIFunctionalConfig.get().accept_quest_sound);
         Optional<ResourceLocation> assignmentOverride = component != null ? component.acceptQuestSoundOverride() : Optional.empty();
@@ -123,7 +121,7 @@ public final class QuestEventHandler {
         level.addFreshEntity(firework);
     }
 
-    // never re-grants for the same quest+task, even across decline/re-accept - hasMapBeenGranted is deliberately not cleared with the rest of a player's per-entity progress
+    // Not cleared with the rest of the per-entity progress, so a map is never granted twice for the same quest and task.
     public static void grantStructureMapIfNeeded(ServerPlayer player, Quest quest) {
         ServerLevel level = player.serverLevel();
         PlayerQuestData playerData = QuestEntityAccess.getPlayerData(player);
@@ -169,11 +167,8 @@ public final class QuestEventHandler {
         }
     }
 
-    // same 64-block radius entity_kill's nearby-quest-entity scan uses
     private static final double DELIVERY_TARGET_SEARCH_RADIUS = 64.0;
 
-    // resolves to the nearest matches (target_count of them) and commits to them for the quest's lifetime; only the first deliver_item task in a quest gets resolved.
-    // Returns false when the quest has a deliver_item task but no target exists and none can be spawned, so the caller can refuse the quest.
     public static boolean resolveDeliveryTargetIfNeeded(ServerPlayer player, Entity giver, Quest quest) {
         if (!(giver.level() instanceof ServerLevel level)) return true;
 
@@ -184,7 +179,6 @@ public final class QuestEventHandler {
                     && resolveAndRecordDeliveryTarget(player, giver.getUUID(), level, giver.position(), giver, deliverTask, quest.id())) {
                 resolved++;
             }
-            // a quest that can only ever reach part of its targets is unsolvable, so it's refused instead
             if (resolved < deliverTask.targetCount()) {
                 QuestAPI.LOGGER.debug("deliver_item for quest {} found only {}/{} targets, refusing it",
                         quest.id(), resolved, deliverTask.targetCount());
@@ -201,8 +195,6 @@ public final class QuestEventHandler {
         return true;
     }
 
-    // adds one more target, never one this quest already has or already got its delivery
-    // origin is the giver's position, or the lost target's last position while the giver is unloaded
     private static boolean resolveAndRecordDeliveryTarget(ServerPlayer player, UUID giverUuid, ServerLevel level, Vec3 origin,
                                                           Entity giver, DeliverItemTask deliverTask, ResourceLocation questId) {
         return resolveAndRecordDeliveryTarget(player, giverUuid, level, origin, giver, deliverTask, questId, null);
@@ -226,7 +218,6 @@ public final class QuestEventHandler {
         playerData.addDeliveryTarget(giverUuid, target.getUUID());
         QuestEntityAccess.setPlayerData(player, playerData);
 
-        // held until the quest ends, or a mid-quest despawn strands the player
         com.qeapi.util.QuestPersistence.hold(target);
 
         QuestAPI.LOGGER.debug("Resolved deliver_item target {} for player {} on quest {}",
@@ -254,19 +245,16 @@ public final class QuestEventHandler {
         return nearest;
     }
 
-    // a target dying right now is still in getEntities() until it's removed next tick - don't re-pick a corpse;
-    // a target leaving through a portal is still listed while setRemoved runs
+    // A dying target is still in getEntities() until next tick, a portal target until setRemoved ran.
     private static boolean isLiveDeliveryCandidate(Entity candidate) {
         return candidate.isAlive() && !candidate.isRemoved() && !(candidate instanceof LivingEntity le && le.isDeadOrDying());
     }
 
-    // a target belongs to exactly one quest: never one another quest of this player waits on, never one conjured for a quest
     private static boolean isFreeDeliveryCandidate(Entity candidate, PlayerQuestData playerData) {
         return !playerData.hasDeliveryTargetValue(candidate.getUUID())
                 && !candidate.getTags().contains(DELIVERY_TARGET_TAG);
     }
 
-    // conjured delivery targets drop no loot or XP, so a replacement cow can't be farmed
     public static final String DELIVERY_TARGET_TAG = "quest_api_delivery_target";
 
     private static Entity spawnDeliveryTarget(UUID giverUuid, ServerLevel level, BlockPos origin, DeliverItemTask deliverTask) {
@@ -286,6 +274,9 @@ public final class QuestEventHandler {
 
         Entity spawned = type.spawn(level, spot, net.minecraft.world.entity.MobSpawnType.EVENT);
         if (spawned == null) return null;
+        if (spawned instanceof net.minecraft.world.entity.npc.Villager villager) {
+            deliverTask.villagerFilter().applyTo(villager, level.random);
+        }
         helper.entityTemplate().apply(spawned);
         spawned.addTag(DELIVERY_TARGET_TAG);
         return spawned;
@@ -305,7 +296,6 @@ public final class QuestEventHandler {
         return null;
     }
 
-    // gives every still-loaded target of this giver back to normal despawning
     public static void releaseDeliveryTargets(ServerLevel level, PlayerQuestData playerData, UUID giverUuid) {
         for (UUID target : playerData.getPendingDeliveryTargets(giverUuid)) {
             releaseQuestEntity(level.getEntity(target));
@@ -315,8 +305,6 @@ public final class QuestEventHandler {
         }
     }
 
-    // ends the player's quest with a giver: drops its progress, clears target markers, lets natural
-    // delivery targets despawn again and removes targets the quest conjured itself
     public static void endQuest(ServerPlayer player, PlayerQuestData playerData, UUID giverUuid) {
         endQuest(player, player.serverLevel(), playerData, giverUuid);
     }
@@ -338,7 +326,6 @@ public final class QuestEventHandler {
             if (deliveryClearedHandler != null && !playerData.hasDeliveryTargetValue(target.getUUID())) {
                 deliveryClearedHandler.accept(player, target);
             }
-            // cleared first, so the removal hook no longer sees it as a lost target
             if (target.getTags().contains(DELIVERY_TARGET_TAG)) {
                 target.discard();
             }
@@ -349,7 +336,6 @@ public final class QuestEventHandler {
         if (entity != null) com.qeapi.util.QuestPersistence.release(entity);
     }
 
-    // gates a deliver quest from being offered when there's nothing nearby to deliver to
     public static boolean hasDeliveryTargetNearby(Entity giver, DeliverItemTask deliverTask) {
         if (deliverTask.spawnEntity().map(DeliverItemTask.SpawnEntityHelper::nearQuest).orElse(false)) {
             return true;
@@ -361,8 +347,7 @@ public final class QuestEventHandler {
                 && !c.getTags().contains(DELIVERY_TARGET_TAG)).size() >= deliverTask.targetCount();
     }
 
-    // called from each platform's entity-death hook, so this runs on every mob death - keep the common case free.
-    // a resolved delivery target is always setPersistenceRequired(), which a naturally-spawned mob-farm death never is
+    // Runs on every mob death, keep the common case cheap.
     public static void onDeliveryTargetDied(LivingEntity dead) {
         if (!(dead instanceof net.minecraft.world.entity.Mob mob) || !mob.isPersistenceRequired()) return;
         if (!(dead.level() instanceof ServerLevel level)) return;
@@ -378,8 +363,6 @@ public final class QuestEventHandler {
         }
     }
 
-    // Called by EntityRemovalMixin for persistent mobs that leave without dying.
-    // A delivery target counts as lost; a quest giver cancels its open quests.
     public static void onPersistentMobRemoved(Entity entity, Entity.RemovalReason reason) {
         if (!(entity.level() instanceof ServerLevel level)) return;
 
@@ -392,7 +375,6 @@ public final class QuestEventHandler {
             }
         }
 
-        // a giver that walks through a portal keeps its quests, only a discarded one loses them
         if (reason == Entity.RemovalReason.DISCARDED) {
             onQuestEntityRemoved(entity);
         }
@@ -424,7 +406,6 @@ public final class QuestEventHandler {
 
         if (!reResolved) {
             if (giver == null || !QuestEntityAccess.dismissQuest(player, giver)) {
-                // an unloaded giver still lists the quest; the proximity scan drops it once the giver is back
                 playerData = QuestEntityAccess.getPlayerData(player);
                 endQuest(player, level, playerData, giverUuid);
                 QuestEntityAccess.setPlayerData(player, playerData);
@@ -435,7 +416,25 @@ public final class QuestEventHandler {
         }
     }
 
-    // returns true if a delivery happened, so callers can decide whether to consume/cancel the interaction
+    private static void consumeDeliveredItems(ServerPlayer player, DeliverItemTask deliverTask) {
+        int remaining = deliverTask.amount();
+        List<ItemStack> items = player.getInventory().items;
+        ItemStack held = player.getMainHandItem();
+        if (deliverTask.matches(held)) {
+            int taken = Math.min(held.getCount(), remaining);
+            held.shrink(taken);
+            remaining -= taken;
+        }
+        for (int slot = 0; slot < items.size() && remaining > 0; slot++) {
+            ItemStack stack = items.get(slot);
+            if (!deliverTask.matches(stack)) continue;
+            int taken = Math.min(stack.getCount(), remaining);
+            stack.shrink(taken);
+            remaining -= taken;
+        }
+        player.containerMenu.broadcastChanges();
+    }
+
     public static boolean tryDeliverItem(ServerPlayer player, Entity targetEntity) {
         UUID targetUuid = targetEntity.getUUID();
         PlayerQuestData playerData = QuestEntityAccess.getPlayerData(player);
@@ -450,15 +449,19 @@ public final class QuestEventHandler {
             if (questOpt.isEmpty()) continue;
             Quest quest = questOpt.get();
 
+            boolean firstDeliverTask = true;
             for (int i = 0; i < quest.tasks().size(); i++) {
                 QuestTask task = quest.tasks().get(i);
                 if (!(task instanceof DeliverItemTask deliverTask)) continue;
+                boolean targetAlreadyPicked = firstDeliverTask;
+                firstDeliverTask = false;
                 if (progress.getTaskProgress(i) >= deliverTask.getTargetAmount()) continue;
                 if (!quest.isTaskUnlocked(progress, i)) continue;
-                if (!deliverTask.matchesTargetSelector(targetEntity)) continue;
+                if (!targetAlreadyPicked && !deliverTask.matchesTargetSelector(targetEntity)) continue;
 
                 int have = deliverTask.countMatchingItems(player.getInventory().items);
                 if (have < deliverTask.amount()) continue;
+                consumeDeliveredItems(player, deliverTask);
 
                 progress.setTaskProgress(i, Math.min(deliverTask.getTargetAmount(), progress.getTaskProgress(i) + deliverTask.amount()));
                 playerData.markDelivered(giverUuid, targetUuid);
@@ -528,7 +531,6 @@ public static void onPlayerMove(ServerPlayer player, Vec3 from, Vec3 to, double 
             if (updated) {
                 anyUpdated = true;
                 updateEntityComponent(player, entityUuid, progress);
-                // sync every 10 blocks only, to avoid spamming packets
                 int currentProgress = progress.getTaskProgress(0);
                 if (currentProgress % 10 == 0 || currentProgress % 10 > (currentProgress - (int) Math.floor(accumulatedDistance)) % 10) {
                     syncProgressToClient(player, entityUuid, progress);
@@ -908,7 +910,6 @@ public static void onPlayerMove(ServerPlayer player, Vec3 from, Vec3 to, double 
         }
     }
 
-    // Spell Engine integration - fires for every bind, and also progresses SpellPoolCompleteTask when this bind completed the pool
     public static void onSpellBound(ServerPlayer player, ResourceLocation spellId, ResourceLocation spellPoolId, boolean isComplete) {
         PlayerQuestData playerData = QuestEntityAccess.getPlayerData(player);
 
@@ -954,7 +955,6 @@ public static void onPlayerMove(ServerPlayer player, Vec3 from, Vec3 to, double 
         }
     }
 
-    // fires when a pre-made spellbook is created directly - the other path, besides onSpellBound's isComplete flag, that ends with a fully bound book
     public static void onSpellPoolCompleted(ServerPlayer player, ResourceLocation spellPoolId) {
         PlayerQuestData playerData = QuestEntityAccess.getPlayerData(player);
 
@@ -1096,6 +1096,8 @@ public static void onPlayerMove(ServerPlayer player, Vec3 from, Vec3 to, double 
         }
         if (player == null) return;
 
+        QuestServerEvents.applyHitCooldown(player, target);
+
         PlayerQuestData playerData = QuestEntityAccess.getPlayerData(player);
         Level level = target.level();
 
@@ -1131,7 +1133,6 @@ public static void onPlayerMove(ServerPlayer player, Vec3 from, Vec3 to, double 
         }
     }
 
-    // same "nearby player" radius convention onRaidComplete/onTrialSpawnerComplete use for crediting without a direct source entity
     private static final double HEAL_ATTRIBUTION_RANGE = 32.0;
 
     public static void onEntityHealed(LivingEntity healed, float amount) {
@@ -1149,7 +1150,7 @@ public static void onPlayerMove(ServerPlayer player, Vec3 from, Vec3 to, double 
         AABB searchBox = AABB.ofSize(healed.position(),
                 HEAL_ATTRIBUTION_RANGE * 2, HEAL_ATTRIBUTION_RANGE * 2, HEAL_ATTRIBUTION_RANGE * 2);
         for (ServerPlayer candidate : level.players()) {
-            if (candidate == healed || !searchBox.intersects(candidate.getBoundingBox())) continue; // self-healing already credited unconditionally above
+            if (candidate == healed || !searchBox.intersects(candidate.getBoundingBox())) continue;
             Optional<ResourceLocation> recentSpell = SpellEngineCompat.recentCastSpellId(candidate.getUUID(), currentTick);
             if (recentSpell.isEmpty()) continue;
             creditHealingAmount(candidate, healed, amount, false, recentSpell, level);
@@ -1257,10 +1258,8 @@ public static void onPlayerMove(ServerPlayer player, Vec3 from, Vec3 to, double 
         }
     }
 
-    // same ~32-block radius already used elsewhere for "nearby player" crediting (team kill-sharing, environmental kills, proximity sync)
     private static final double RAID_TRIAL_CREDIT_RANGE = 32.0;
 
-    // a raid has no single "killer" to credit, so every online player near its center with a matching active quest gets progress
     public static void onRaidComplete(ServerLevel level, net.minecraft.core.BlockPos center, int raidLevel) {
         AABB searchBox = AABB.ofSize(net.minecraft.world.phys.Vec3.atCenterOf(center),
                 RAID_TRIAL_CREDIT_RANGE * 2, RAID_TRIAL_CREDIT_RANGE * 2, RAID_TRIAL_CREDIT_RANGE * 2);
@@ -1303,11 +1302,10 @@ public static void onPlayerMove(ServerPlayer player, Vec3 from, Vec3 to, double 
         }
     }
 
-    // vanilla ejects one reward per detected player (~30 ticks apart), so without dedup N players clearing one spawner together would each get credited N times
+    // Vanilla ejects one reward per detected player, so without dedup N players would each be credited N times.
     private static final Map<String, Long> lastTrialSpawnerCredit = new HashMap<>();
-    private static final long TRIAL_SPAWNER_CREDIT_WINDOW_TICKS = 400; // >> vanilla's 30-tick ejection gap, << a spawner's re-arm time
+    private static final long TRIAL_SPAWNER_CREDIT_WINDOW_TICKS = 400;
 
-    // same "no single killer" crediting convention as onRaidComplete, radius centered on the spawner block
     public static void onTrialSpawnerComplete(ServerLevel level, net.minecraft.core.BlockPos pos, boolean isOminous) {
         String key = level.dimension().location() + "@" + pos;
         long now = level.getGameTime();
@@ -1372,7 +1370,6 @@ public static void onPlayerMove(ServerPlayer player, Vec3 from, Vec3 to, double 
         }
     }
 
-    // null if the entity is unloaded
     private static Entity resolveQuestEntity(ServerPlayer player, UUID entityUuid) {
         return player.serverLevel().getEntity(entityUuid);
     }
@@ -1382,7 +1379,6 @@ public static void onPlayerMove(ServerPlayer player, Vec3 from, Vec3 to, double 
         return player.level() == giver.level() && player.distanceToSqr(giver) <= range * range;
     }
 
-    // same lock check as the quest list, using the giver's tier_gating (see PoolBehavior)
     public static boolean isTierLocked(List<com.qeapi.quest.QuestPool> pools, com.qeapi.component.EntityQuestComponent component,
                                        net.minecraft.server.level.ServerPlayer player, java.util.UUID giverUuid, Quest quest) {
         java.util.UUID playerId = player.getUUID();
@@ -1396,14 +1392,12 @@ public static void onPlayerMove(ServerPlayer player, Vec3 from, Vec3 to, double 
         return com.qeapi.quest.PoolBehavior.DEFAULT.isLocked(pools, quest, completedQuests, java.util.Optional.empty(), java.util.Optional.empty());
     }
 
-    // Players can move or turn these off in the More RPG Library HUD settings
     public static final ResourceLocation HUD_SOURCE = QuestAPI.id("messages");
 
     public static void sendHudMessage(ServerPlayer player, net.minecraft.network.chat.Component message) {
         sendHudMessage(player, message, 0xFFFFFF, 0);
     }
 
-    // Higher priority replaces a message that is still showing, lower ones wait their turn.
     public static void sendHudMessage(ServerPlayer player, net.minecraft.network.chat.Component message, int color, int priority) {
         com.mrpg_lib.api.hud.RpgHudServer.sendText(player, com.mrpg_lib.api.hud.HudText.builder(HUD_SOURCE, message)
                 .animation(com.mrpg_lib.api.hud.HudPresets.FADE, com.mrpg_lib.api.hud.HudPresets.FADE_OUT)

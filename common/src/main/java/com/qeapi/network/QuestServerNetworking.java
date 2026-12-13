@@ -28,15 +28,12 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.npc.AbstractVillager;
 
-// Server-side packet handling shared by both loaders.
-// The loaders only register payloads and forward to the handle* methods here.
 public final class QuestServerNetworking {
 
     private QuestServerNetworking() {}
 
     private static BiConsumer<ServerPlayer, CustomPacketPayload> sender;
 
-    // set by the loader during init
     public static void setSender(BiConsumer<ServerPlayer, CustomPacketPayload> packetSender) {
         sender = packetSender;
     }
@@ -54,7 +51,7 @@ public final class QuestServerNetworking {
             QuestAPI.LOGGER.warn("Entity {} not found for quest accept", packet.entityId());
             return;
         }
-        if (!com.qeapi.event.QuestEventHandler.isInGiverRange(player, entity)) return;
+        if (!checkInRange(player, entity)) return;
 
         EntityQuestComponent component = QuestEntityAccess.getEntityQuestComponent(entity);
         if (component == null) {
@@ -65,7 +62,7 @@ public final class QuestServerNetworking {
         UUID playerId = player.getUUID();
         UUID entityId = entity.getUUID();
 
-        if (component.isOnCooldown(playerId)) {
+        if (refuseWhileOnCooldown(player, component)) {
             return;
         }
 
@@ -111,8 +108,6 @@ public final class QuestServerNetworking {
             return;
         }
 
-        // a quest_line_choice root never occupies the giver's entityProgress/active-quest slot (see QuestLineChoiceTask's javadoc) - accepting it only flips its acceptedRoots flag,
-        // which is what gates the line picker becoming interactive in QuestScreen
         if (com.qeapi.api.QuestEntityAccess.isLineRootQuest(quest)) {
             PlayerQuestData rootPlayerData = QuestEntityAccess.getPlayerData(player);
             PlayerQuestData.LineSelectionState lineState = rootPlayerData.getLineSelection(entityId);
@@ -121,7 +116,7 @@ public final class QuestServerNetworking {
                 QuestEntityAccess.setPlayerData(player, rootPlayerData);
             }
 
-            sendOpenQuestMenu(player, packet.entityId(), component, getAvailableQuestsForPlayer(allPools, component, player, entity));
+            refreshQuestMenu(player, packet.entityId(), component, allPools, entity);
             return;
         }
 
@@ -151,22 +146,20 @@ public final class QuestServerNetworking {
         playerData.recordEntityLocation(entity);
         QuestEntityAccess.setPlayerData(player, playerData);
 
-        // resolves deliver_item's target selector to one concrete entity; refuses the quest if there is none
         if (!com.qeapi.event.QuestEventHandler.resolveDeliveryTargetIfNeeded(player, entity, quest)) {
             com.qeapi.api.QuestEntityAccess.dismissQuest(player, entity);
             player.sendSystemMessage(Component.translatable("message.quest_api.no_delivery_target")
                     .withStyle(ChatFormatting.RED));
-            sendOpenQuestMenu(player, packet.entityId(), component, getAvailableQuestsForPlayer(allPools, component, player, entity));
+            refreshQuestMenu(player, packet.entityId(), component, allPools, entity);
             return;
         }
-        // grants a one-time structure map if this quest has a provides_map task
         com.qeapi.event.QuestEventHandler.grantStructureMapIfNeeded(player, quest);
         com.qeapi.event.QuestEventHandler.playAcceptSound(player, quest, component);
 
         QuestPool primaryPool = allPools.get(0);
         EntityQuestComponent finalComponent = checkAndUpdateBringItemProgress(player, entity, updatedComponent, primaryPool);
 
-        sendOpenQuestMenu(player, packet.entityId(), finalComponent, getAvailableQuestsForPlayer(allPools, finalComponent, player, entity));
+        refreshQuestMenu(player, packet.entityId(), finalComponent, allPools, entity);
 
         QuestAPI.LOGGER.debug("Player {} accepted quest {} from entity {}",
                 player.getName().getString(), packet.questId(), packet.entityId());
@@ -181,7 +174,7 @@ public final class QuestServerNetworking {
             QuestAPI.LOGGER.warn("Entity {} not found for quest dismiss", packet.entityId());
             return;
         }
-        if (!com.qeapi.event.QuestEventHandler.isInGiverRange(player, entity)) return;
+        if (!checkInRange(player, entity)) return;
 
         EntityQuestComponent component = QuestEntityAccess.getEntityQuestComponent(entity);
         if (component == null) {
@@ -221,21 +214,14 @@ public final class QuestServerNetworking {
 
 
         if (!allPools.isEmpty()) {
-            sendOpenQuestMenu(player, packet.entityId(), updatedComponent, getAvailableQuestsForPlayer(allPools, updatedComponent, player, entity));
+            refreshQuestMenu(player, packet.entityId(), updatedComponent, allPools, entity);
         }
 
         QuestAPI.LOGGER.debug("Player {} dismissed quest from entity {}",
                 player.getName().getString(), packet.entityId());
     }
 
-    // Same effect as handleDismissQuest, but resolved by UUID+dimension instead of a client-visible
-    // int entity id, since the Journal can list givers the player isn't currently near. Only works for
-    // real entities (see DismissJournalQuestPacket) - quest block givers aren't resolvable this way.
-    // Deliberately doesn't require the giver entity to be loaded (or even alive) - PlayerQuestData is
-    // the player-side source of truth for "do I have this quest active", so it alone is enough to
-    // cancel. If the entity IS reachable, its own component gets cleared too for consistency; if not,
-    // that part is just skipped (logged, not shown to the player - a dead/unloaded giver isn't
-    // something they did wrong) since there's nothing left there to clean up anyway.
+    // Resolved by UUID+dimension, the giver doesn't have to be loaded: PlayerQuestData is the source of truth.
     public static void handleDismissJournalQuest(ServerPlayer player, DismissJournalQuestPacket packet) {
         PlayerQuestData playerData = QuestEntityAccess.getPlayerData(player);
         if (playerData == null || !playerData.hasActiveQuestForEntity(packet.entityUuid())) {
@@ -255,6 +241,9 @@ public final class QuestServerNetworking {
                 QuestEntityAccess.setEntityQuestComponent(entity, component.withoutActiveQuest(player.getUUID()));
             }
         } else {
+            com.qeapi.block.QuestBlockGiverRegistry.loadedGivers(player.getServer()).stream()
+                    .filter(block -> block.getGiverUuid().equals(packet.entityUuid()) && block.getQuestComponent() != null)
+                    .forEach(block -> block.setQuestComponent(block.getQuestComponent().withoutActiveQuest(player.getUUID())));
             QuestAPI.LOGGER.debug("Journal cancel for entity {} - giver not loaded, clearing player-side progress only",
                     packet.entityUuid());
         }
@@ -280,7 +269,13 @@ public final class QuestServerNetworking {
         if (playerData == null) {
             playerData = new PlayerQuestData();
         }
-        playerData.toggleFavoriteQuest(packet.entityUuid(), packet.questId());
+        playerData.pruneFavorites(id -> QuestManager.getQuest(id).isPresent());
+        int max = Math.max(0, com.qeapi.config.QuestAPIFunctionalConfig.get().journal_max_favorites);
+        if (!playerData.toggleFavoriteQuest(packet.entityUuid(), packet.questId(), max)) {
+            player.sendSystemMessage(net.minecraft.network.chat.Component
+                    .translatable("message.quest_api.favorite_limit_reached")
+                    .withStyle(net.minecraft.ChatFormatting.RED));
+        }
         QuestEntityAccess.setPlayerData(player, playerData);
         handleRequestJournal(player);
     }
@@ -340,7 +335,7 @@ public final class QuestServerNetworking {
             QuestAPI.LOGGER.warn("Entity {} not found for reward claim", packet.entityId());
             return;
         }
-        if (!com.qeapi.event.QuestEventHandler.isInGiverRange(player, entity)) return;
+        if (!checkInRange(player, entity)) return;
 
         EntityQuestComponent component = QuestEntityAccess.getEntityQuestComponent(entity);
         if (component == null) {
@@ -357,12 +352,15 @@ public final class QuestServerNetworking {
             return;
         }
 
+        if (refuseWhileOnCooldown(player, component)) {
+            return;
+        }
+
         EntityQuestComponent.ActiveQuestData activeQuest = activeQuestOpt.get();
 
         QuestAPI.LOGGER.debug("Claim rewards: Active quest {} with entity progress {}",
                 activeQuest.questId(), activeQuest.progress().getAllTaskProgress());
 
-        // Sync progress from player data - handles the entity having been unloaded while progress updated
         PlayerQuestData playerData = QuestEntityAccess.getPlayerData(player);
         if (playerData != null) {
             Optional<QuestProgress> playerProgress = playerData.getProgressForEntity(entity.getUUID());
@@ -418,7 +416,6 @@ public final class QuestServerNetworking {
         for (int i = 0; i < quest.tasks().size(); i++) {
             QuestTask task = quest.tasks().get(i);
             if (task instanceof BringItemTask bringTask) {
-                // locked (see Quest.isTaskUnlocked) reads as 0 regardless of what's held, same as the periodic sync in checkAndUpdateBringItemProgress
                 int count = quest.isTaskUnlocked(progress, i)
                         ? bringTask.countMatchingItems(player.getInventory().items) : 0;
                 progress.setTaskProgress(i, count);
@@ -453,7 +450,7 @@ public final class QuestServerNetworking {
         com.qeapi.event.QuestEventHandler.grantVillagerTradeXp(entity, quest.tier());
         com.qeapi.event.QuestEventHandler.playClaimEffects(player, quest, component);
 
-        // re-fetch rather than reusing the pre-grant `component` - an EntityAwareReward (e.g. SetQuestGroupReward) may have already written its own update during grantRewards above
+        // Re-fetch, an EntityAwareReward may have written its own update during grantRewards.
         EntityQuestComponent postGrantComponent = QuestEntityAccess.getEntityQuestComponent(entity);
         if (postGrantComponent == null) {
             postGrantComponent = component;
@@ -464,12 +461,11 @@ public final class QuestServerNetworking {
         com.qeapi.api.QuestEntityAccess.recordQuestCompletionHistory(player, entity, quest);
         com.qeapi.api.QuestEntityAccess.resolveQuestLineIfNeeded(player, entity, updatedComponent, quest);
 
-        // checkNearbyQuestEntities only syncs an entity once per continuous presence in range, so without forcing this the marker won't refresh after claiming
+        // checkNearbyQuestEntities only syncs once per presence in range, so the marker needs this to refresh after claiming.
         QuestEntityAccess.forceResyncNearbyPlayers(entity);
 
         com.qeapi.advancement.QuestCompleteTrigger.INSTANCE.trigger(player, activeQuest.questId());
 
-        // Re-fetch playerData - may have changed during the sync above
         playerData = QuestEntityAccess.getPlayerData(player);
         if (playerData != null) {
             com.qeapi.event.QuestEventHandler.endQuest(player, playerData, entity.getUUID());
@@ -477,7 +473,7 @@ public final class QuestServerNetworking {
         }
 
 
-        sendOpenQuestMenu(player, packet.entityId(), updatedComponent, getAvailableQuestsForPlayer(allPools, updatedComponent, player, entity));
+        refreshQuestMenu(player, packet.entityId(), updatedComponent, allPools, entity);
 
         QuestAPI.LOGGER.debug("Player {} claimed rewards for quest {} from entity {}",
                 player.getName().getString(), activeQuest.questId(), packet.entityId());
@@ -486,7 +482,7 @@ public final class QuestServerNetworking {
     public static void handleChooseQuestLine(ServerPlayer player, ChooseQuestLinePacket packet) {
         Entity entity = com.qeapi.block.QuestBlockGiverAccess.resolveGiver(player, packet.entityId());
         if (entity == null) return;
-        if (!com.qeapi.event.QuestEventHandler.isInGiverRange(player, entity)) return;
+        if (!checkInRange(player, entity)) return;
 
         EntityQuestComponent component = QuestEntityAccess.getEntityQuestComponent(entity);
         if (component == null) return;
@@ -511,13 +507,13 @@ public final class QuestServerNetworking {
 
         UUID entityUuid = entity.getUUID();
 
-        // a quest_line-tagged step quest must be authored with follow_quest_order: false (see the README) - it unlocks off the active line matching, not the root's tier completion
+        // A quest_line step must use follow_quest_order: false, it unlocks off the active line, not the root's tier.
         PlayerQuestData playerData = QuestEntityAccess.getPlayerData(player);
         if (!validateLineRoot(player, entity, component, allPools, root, playerData.getLineSelection(entityUuid))) return;
         playerData.setLineSelection(entityUuid, playerData.getLineSelection(entityUuid).withActiveLine(packet.lineId()));
         QuestEntityAccess.setPlayerData(player, playerData);
 
-        sendOpenQuestMenu(player, packet.entityId(), component, getAvailableQuestsForPlayer(allPools, component, player, entity));
+        refreshQuestMenu(player, packet.entityId(), component, allPools, entity);
         QuestEntityAccess.forceResyncNearbyPlayers(entity);
 
         QuestAPI.LOGGER.debug("Player {} chose line {} for quest_line_choice root {}",
@@ -527,7 +523,7 @@ public final class QuestServerNetworking {
     public static void handleClaimQuestLineRoot(ServerPlayer player, ClaimQuestLineRootPacket packet) {
         Entity entity = com.qeapi.block.QuestBlockGiverAccess.resolveGiver(player, packet.entityId());
         if (entity == null) return;
-        if (!com.qeapi.event.QuestEventHandler.isInGiverRange(player, entity)) return;
+        if (!checkInRange(player, entity)) return;
 
         EntityQuestComponent component = QuestEntityAccess.getEntityQuestComponent(entity);
         if (component == null) return;
@@ -557,30 +553,27 @@ public final class QuestServerNetworking {
         com.qeapi.event.QuestEventHandler.grantVillagerTradeXp(entity, root.tier());
         com.qeapi.event.QuestEventHandler.playClaimEffects(player, root, component);
 
-        // marked completed only on the real claim, once every line is resolved, so follow_quest_order for a sibling root only unlocks once this one is genuinely done
+        // Marked completed only on the real claim, so a sibling root's follow_quest_order unlocks only when this one is done.
         EntityQuestComponent updatedComponent = component.withCompletedQuest(player.getUUID(), root.id(), player.serverLevel().getDayTime());
         QuestEntityAccess.setEntityQuestComponent(entity, updatedComponent);
 
-        // inlined onto the already-loaded playerData (rather than QuestEntityAccess.recordQuestCompletionHistory's
-        // own get/set) since it's saved together with the line-selection update right below
         playerData.recordCompletedQuest(root.id(), entity.getUUID(),
                 com.qeapi.component.PlayerQuestData.QuestGiverLocation.of(entity), root.tier(), System.currentTimeMillis());
         playerData.setLineSelection(entityUuid, lineState.withClaimedRoot(root.id()));
         QuestEntityAccess.setPlayerData(player, playerData);
 
 
-        sendOpenQuestMenu(player, packet.entityId(), updatedComponent, getAvailableQuestsForPlayer(allPools, updatedComponent, player, entity));
+        refreshQuestMenu(player, packet.entityId(), updatedComponent, allPools, entity);
         QuestEntityAccess.forceResyncNearbyPlayers(entity);
 
         QuestAPI.LOGGER.debug("Player {} claimed quest_line_choice root reward {}",
                 player.getName().getString(), packet.rootQuestId());
     }
 
-    // cancels the player's active line for a quest_line_choice root; also clears entityProgress/the active quest if it happens to be a step of the canceled line
     public static void handleCancelQuestLine(ServerPlayer player, CancelQuestLinePacket packet) {
         Entity entity = com.qeapi.block.QuestBlockGiverAccess.resolveGiver(player, packet.entityId());
         if (entity == null) return;
-        if (!com.qeapi.event.QuestEventHandler.isInGiverRange(player, entity)) return;
+        if (!checkInRange(player, entity)) return;
 
         EntityQuestComponent component = QuestEntityAccess.getEntityQuestComponent(entity);
         if (component == null) return;
@@ -613,19 +606,17 @@ public final class QuestServerNetworking {
         QuestEntityAccess.setPlayerData(player, playerData);
 
 
-        sendOpenQuestMenu(player, packet.entityId(), updatedComponent, getAvailableQuestsForPlayer(allPools, updatedComponent, player, entity));
+        refreshQuestMenu(player, packet.entityId(), updatedComponent, allPools, entity);
         QuestEntityAccess.forceResyncNearbyPlayers(entity);
 
         QuestAPI.LOGGER.debug("Player {} canceled line {} for quest_line_choice root {}",
                 player.getName().getString(), packet.lineId(), packet.rootQuestId());
     }
 
-    // un-accepts an already-accepted, not-yet-claimed quest_line_choice root; clears activeLine/acceptedRoots and, via the same clearActiveLineStep helper
-    // handleCancelQuestLine uses, the active quest if it's a step of the line that was active - never touches resolvedLines/claimedRoots, so claimed steps stay claimed
     public static void handleDismissQuestLineRoot(ServerPlayer player, DismissQuestLineRootPacket packet) {
         Entity entity = com.qeapi.block.QuestBlockGiverAccess.resolveGiver(player, packet.entityId());
         if (entity == null) return;
-        if (!com.qeapi.event.QuestEventHandler.isInGiverRange(player, entity)) return;
+        if (!checkInRange(player, entity)) return;
 
         EntityQuestComponent component = QuestEntityAccess.getEntityQuestComponent(entity);
         if (component == null) return;
@@ -660,15 +651,13 @@ public final class QuestServerNetworking {
         QuestEntityAccess.setPlayerData(player, playerData);
 
 
-        sendOpenQuestMenu(player, packet.entityId(), updatedComponent, getAvailableQuestsForPlayer(allPools, updatedComponent, player, entity));
+        refreshQuestMenu(player, packet.entityId(), updatedComponent, allPools, entity);
         QuestEntityAccess.forceResyncNearbyPlayers(entity);
 
         QuestAPI.LOGGER.debug("Player {} dismissed quest_line_choice root {}",
                 player.getName().getString(), packet.rootQuestId());
     }
 
-    // clears the giver's active quest + entityProgress if the current in-progress step belongs to lineId; shared by handleCancelQuestLine and handleDismissQuestLineRoot,
-    // never touches completedQuests so already-claimed steps stay claimed
     private static EntityQuestComponent clearActiveLineStep(EntityQuestComponent component, List<QuestPool> allPools,
                                                               ServerPlayer player, Entity entity,
                                                               PlayerQuestData playerData, String lineId) {
@@ -693,12 +682,28 @@ public final class QuestServerNetworking {
         return updatedComponent;
     }
 
-    // building the menu runs the whole quest selection, so spamming the packet is throttled
+    // Building the menu runs the whole quest selection, so the packet is throttled.
     private static final int MENU_REQUEST_COOLDOWN_TICKS = 10;
     private static final Map<UUID, Long> LAST_MENU_REQUEST = new java.util.HashMap<>();
 
     public static void forgetPlayer(UUID playerUuid) {
         LAST_MENU_REQUEST.remove(playerUuid);
+    }
+
+    private static boolean checkInRange(ServerPlayer player, Entity entity) {
+        if (com.qeapi.event.QuestEventHandler.isInGiverRange(player, entity)) return true;
+        com.qeapi.event.QuestMenuTracker.close(player);
+        player.displayClientMessage(Component.translatable("message.quest_api.too_far_away"), true);
+        return false;
+    }
+
+    public static boolean refuseWhileOnCooldown(ServerPlayer player, EntityQuestComponent component) {
+        long remainingMs = component.getRemainingCooldownMs(player.getUUID());
+        if (remainingMs <= 0) return false;
+        com.qeapi.event.QuestMenuTracker.close(player);
+        player.displayClientMessage(Component.translatable("message.quest_api.cooldown_active",
+                (int) Math.ceil(remainingMs / 60_000.0)), true);
+        return true;
     }
 
     public static void handleRequestQuestMenu(ServerPlayer player, RequestQuestMenuPacket packet) {
@@ -710,7 +715,7 @@ public final class QuestServerNetworking {
         if (last != null && now - last < MENU_REQUEST_COOLDOWN_TICKS && now >= last) return;
         LAST_MENU_REQUEST.put(player.getUUID(), now);
 
-        // Close any open container first (e.g. merchant screen) so the player can reinteract with the villager
+        // Close any open container first (e.g. merchant screen) so the player can re-interact with the villager.
         player.closeContainer();
 
         Entity entity = com.qeapi.block.QuestBlockGiverAccess.resolveGiver(player, packet.entityId());
@@ -718,7 +723,7 @@ public final class QuestServerNetworking {
             QuestAPI.LOGGER.warn("Entity {} not found for quest menu request", packet.entityId());
             return;
         }
-        if (!com.qeapi.event.QuestEventHandler.isInGiverRange(player, entity)) return;
+        if (!checkInRange(player, entity)) return;
 
         EntityQuestComponent component = QuestEntityAccess.getEntityQuestComponent(entity);
         if (component == null) {
@@ -735,6 +740,8 @@ public final class QuestServerNetworking {
                     .withStyle(ChatFormatting.GRAY));
             return;
         }
+
+        if (refuseWhileOnCooldown(player, component)) return;
 
         List<Quest> availableQuests = getAvailableQuestsForPlayer(allPools, component, player, entity);
 
@@ -753,9 +760,8 @@ public final class QuestServerNetworking {
             QuestAPI.LOGGER.warn("Entity {} not found for merchant menu request", packet.entityId());
             return;
         }
-        if (!com.qeapi.event.QuestEventHandler.isInGiverRange(player, entity)) return;
+        if (!checkInRange(player, entity)) return;
 
-        // AbstractVillager covers both villagers and wandering traders
         if (!(entity instanceof AbstractVillager villager)) {
             QuestAPI.LOGGER.warn("Entity {} is not a merchant", packet.entityId());
             return;
@@ -801,9 +807,6 @@ public final class QuestServerNetworking {
                 player.getName().getString(), packet.entityId());
     }
 
-    // visible at all only once the feature's enabled (or we're in a dev workspace, which forces every
-    // Journal button on for testing); once visible, actually usable only once the quest's tasks and
-    // requirements are all met, unless dev/creative bypasses that too - see the config's own comment
     private static boolean computeTeleportAvailable(ServerPlayer player, Quest quest, QuestProgress progress) {
         boolean devEnv = com.qeapi.compat.ModCompatUtil.isDevelopmentEnvironment();
         if (!devEnv && !com.qeapi.config.QuestAPIFunctionalConfig.get().teleport_to_quest_entity_enabled) {
@@ -823,13 +826,14 @@ public final class QuestServerNetworking {
         return true;
     }
 
-    // gathers every quest the player has active or has ever completed, across every quest-giver,
-    // using only PlayerQuestData - no world/entity scan (see QuestGiverLocation for how positions stay fresh)
     public static void handleRequestJournal(ServerPlayer player) {
         PlayerQuestData playerData = QuestEntityAccess.getPlayerData(player);
         List<JournalEntry> entries = new java.util.ArrayList<>();
 
         if (playerData != null) {
+            if (playerData.pruneFavorites(id -> QuestManager.getQuest(id).isPresent())) {
+                QuestEntityAccess.setPlayerData(player, playerData);
+            }
             boolean showCoords = com.qeapi.config.QuestAPIFunctionalConfig.get().show_quest_coordinates || player.isCreative();
 
             for (Map.Entry<UUID, QuestProgress> e : playerData.getAllProgress().entrySet()) {
@@ -854,7 +858,6 @@ public final class QuestServerNetworking {
                         JournalEntry.Status.ACTIVE, Optional.of(progress), 0L, favorited, teleportAvailable));
             }
 
-            // history is oldest first: keep only the newest ones (favorites always), then list them in the usual order
             List<PlayerQuestData.CompletedQuestRecord> history = new java.util.ArrayList<>(playerData.getCompletedQuestHistory());
             int completedLeft = Math.max(0, com.qeapi.config.QuestAPIFunctionalConfig.get().journal_max_completed_entries);
             List<PlayerQuestData.CompletedQuestRecord> listed = new java.util.ArrayList<>();
@@ -885,12 +888,17 @@ public final class QuestServerNetworking {
     }
 
 
-    // Syncs progress from player data and updates BringItemTask progress before sending the menu.
+    private static void refreshQuestMenu(ServerPlayer player, int entityId, EntityQuestComponent component,
+                                         List<QuestPool> pools, Entity entity) {
+        sendOpenQuestMenu(player, entityId, component, com.qeapi.event.QuestMenuTracker.isShowingAll(player, entityId)
+                ? QuestEntityAccess.getVisibleQuests(player, entity, component, pools)
+                : getAvailableQuestsForPlayer(pools, component, player, entity));
+    }
+
     public static void sendOpenQuestMenu(ServerPlayer player, int entityId,
                                           EntityQuestComponent component, List<Quest> quests) {
         Entity entity = com.qeapi.block.QuestBlockGiverAccess.currentGiver(player, entityId);
         if (entity != null && component.hasActiveQuest(player.getUUID())) {
-            // Sync progress from player data - handles the player completing tasks while far from the quest entity
             PlayerQuestData playerData = QuestEntityAccess.getPlayerData(player);
             if (playerData != null) {
                 Optional<QuestProgress> playerProgress = playerData.getProgressForEntity(entity.getUUID());
@@ -931,6 +939,8 @@ public final class QuestServerNetworking {
                 : PlayerQuestData.LineSelectionState.empty();
 
         if (entity != null) com.qeapi.event.QuestGiverFocus.start(player, entity);
+        int poolSize = component.getAllQuestPools().stream().mapToInt(pool -> pool.getAllQuests().size()).sum();
+        com.qeapi.event.QuestMenuTracker.start(player, entityId, player.hasPermissions(2) && quests.size() >= poolSize);
 
         List<ResourceLocation> lockedQuests = List.of();
         List<ResourceLocation> notOfferedQuests = List.of();
@@ -1033,8 +1043,6 @@ public final class QuestServerNetworking {
         return null;
     }
 
-    // picks one quest per tier, weighted-random and seeded by entity UUID for stable selection; respects followQuestOrder, questGroup (see SetQuestGroupReward),
-    // and questLine (see PlayerQuestData.LineSelectionState) gating - a quest with none of those set is always a candidate
     public static List<Quest> getAvailableQuestsForPlayer(List<QuestPool> pools, EntityQuestComponent component, ServerPlayer player, Entity entity) {
         UUID playerId = player.getUUID();
         UUID entityUuid = entity.getUUID();
@@ -1090,7 +1098,7 @@ public final class QuestServerNetworking {
 
         java.util.List<Quest> available = new java.util.ArrayList<>();
         long seed = entityUuid.hashCode();
-        java.util.Random random = new java.util.Random(seed);
+        boolean singleQuest = QuestManager.isSingleQuestPool(component.questPoolId());
 
         java.util.List<Integer> tiers = new java.util.ArrayList<>(questsByTier.keySet());
         java.util.Collections.sort(tiers);
@@ -1099,7 +1107,6 @@ public final class QuestServerNetworking {
             java.util.List<Quest> tierQuests = questsByTier.get(tier);
             if (tierQuests.isEmpty()) continue;
 
-            // Always show the player's active quest for this tier, if any
             Optional<EntityQuestComponent.ActiveQuestData> activeQuest = component.getActiveQuest(playerId);
             if (activeQuest.isPresent()) {
                 Quest activeInTier = null;
@@ -1115,7 +1122,7 @@ public final class QuestServerNetworking {
                 }
             }
 
-            // otherwise the most recently completed quest in this tier, since shuffle_refreshing_quests can leave more than one distinct id completed across repeat cycles
+            // shuffle_refreshing_quests can leave more than one completed id per tier across repeat cycles.
             Quest completedInTier = null;
             long completedInTierAt = -1;
             for (Quest q : tierQuests) {
@@ -1133,43 +1140,17 @@ public final class QuestServerNetworking {
                 continue;
             }
 
-            // otherwise pick randomly by weight, skipping quests geographically ineligible (see isQuestGeographicallyEligible) - an already accepted/completed quest is never re-filtered this way
-            List<Quest> eligibleQuests = tierQuests.stream()
-                    .filter(q -> isQuestGeographicallyEligible(q, entity))
-                    .toList();
-            if (eligibleQuests.isEmpty()) {
-                continue;
-            }
-
-            int totalWeight = eligibleQuests.stream().mapToInt(Quest::weight).sum();
-            if (totalWeight <= 0) {
-                // Fallback: all weights <= 0
-                available.add(eligibleQuests.get(random.nextInt(eligibleQuests.size())));
-                continue;
-            }
-
-            int roll = random.nextInt(totalWeight);
-            int cumulative = 0;
-            Quest selectedQuest = eligibleQuests.get(0);
-
-            for (Quest quest : eligibleQuests) {
-                cumulative += quest.weight();
-                if (roll < cumulative) {
-                    selectedQuest = quest;
-                    break;
-                }
-            }
-
-            available.add(selectedQuest);
+            tierQuests.stream()
+                    .filter(q -> singleQuest || isQuestGeographicallyEligible(q, entity))
+                    .max(java.util.Comparator.comparingDouble(q -> weightedRoll(seed, q)))
+                    .ifPresent(available::add);
         }
 
         return available;
     }
 
-    // selection all / random_n / rotating. Locked quests never take a slot here.
-    // The active quest always stays and takes one of the count slots.
-    // random_n refills freed slots right away, rotating keeps its set for the whole refresh window:
-    // completions inside the window don't change it, only the next window rolls a new set.
+    // all / random_n / rotating: the active quest always takes a slot, random_n refills freed slots,
+    // rotating keeps its set for the whole refresh window.
     private static List<Quest> selectMany(List<QuestPool> pools, java.util.Map<Integer, java.util.List<Quest>> questsByTier,
                                           com.qeapi.quest.PoolBehavior behavior, EntityQuestComponent component,
                                           ServerPlayer player, Entity entity,
@@ -1195,7 +1176,6 @@ public final class QuestServerNetworking {
         long window = dayTime / windowTicks;
         long windowStart = window * windowTicks;
 
-        // rotating judges completion and locks as they were when the window started
         Set<ResourceLocation> completedBefore = rotating
                 ? completed.stream()
                         .filter(id -> component.getCompletionDayTime(playerId, id) < windowStart)
@@ -1210,10 +1190,7 @@ public final class QuestServerNetworking {
         final long finalSeed = seed;
         java.util.Map<ResourceLocation, Double> scores = new java.util.HashMap<>();
         for (Quest q : candidates) {
-            // mixed hash, since java.util.Random gives near-identical first values for close seeds
-            long mixed = mix64(finalSeed * 0x9E3779B97F4A7C15L + q.id().hashCode());
-            double roll = ((mixed >>> 11) + 1) * 0x1.0p-53;
-            scores.put(q.id(), Math.pow(roll, 1.0 / Math.max(1, q.weight())));
+            scores.put(q.id(), weightedRoll(finalSeed, q));
         }
         java.util.Comparator<Quest> byScore = java.util.Comparator.comparingDouble((Quest q) -> scores.get(q.id())).reversed();
 
@@ -1245,6 +1222,13 @@ public final class QuestServerNetworking {
                 .toList();
     }
 
+    // mixed hash, since java.util.Random gives near-identical first values for close seeds
+    private static double weightedRoll(long seed, Quest quest) {
+        long mixed = mix64(seed * 0x9E3779B97F4A7C15L + quest.id().hashCode());
+        double roll = ((mixed >>> 11) + 1) * 0x1.0p-53;
+        return Math.pow(roll, 1.0 / Math.max(1, quest.weight()));
+    }
+
     private static long mix64(long x) {
         x ^= x >>> 33;
         x *= 0xff51afd7ed558ccdL;
@@ -1253,8 +1237,6 @@ public final class QuestServerNetworking {
         return x ^ (x >>> 33);
     }
 
-    // if due for repeat and opted into shuffle_refreshing_quests, weighted-randomly swaps in a different repeatable quest from the tier, falling back to previousQuest otherwise;
-    // seeded off (entityUuid, previousQuest's completion day-time) instead of stored, so the pick stays stable across GUI reopens until actually completed again
     private static Quest applyShuffleIfDue(Quest previousQuest, long completedAtDayTime, List<Quest> tierQuests,
                                             UUID entityUuid, ServerPlayer player) {
         if (!previousQuest.shuffleRefreshingQuests()) return previousQuest;
@@ -1279,8 +1261,6 @@ public final class QuestServerNetworking {
         return previousQuest;
     }
 
-    // a quest with a find_structure task is only offerable if the nearest match is within its max_distance (see FindStructureTask.maxDistance);
-    // lookups are cached (see StructureDistanceUtil), so this is cheap after the first check
     private static boolean isQuestGeographicallyEligible(Quest quest, Entity entity) {
         if (!(entity.level() instanceof net.minecraft.server.level.ServerLevel serverLevel)) {
             return true;
@@ -1298,18 +1278,15 @@ public final class QuestServerNetworking {
         return true;
     }
 
-    // diffs the player's inventory against originalProgress (not mutated) and returns an updated component, or null if nothing changed
     private static EntityQuestComponent updateBringItemProgress(ServerPlayer player, Quest quest,
             EntityQuestComponent component, QuestProgress originalProgress) {
         boolean changed = false;
 
-        // Copy - avoid mutating the original during serialization
         QuestProgress progress = originalProgress.copy();
 
         for (int i = 0; i < quest.tasks().size(); i++) {
             QuestTask task = quest.tasks().get(i);
             if (task instanceof BringItemTask bringTask) {
-                // locked (see Quest.isTaskUnlocked) reads as 0 regardless of what's held, so it can't complete out of order just by having the item already
                 int count = quest.isTaskUnlocked(progress, i)
                         ? bringTask.countMatchingItems(player.getInventory().items) : 0;
                 int currentProgress = progress.getTaskProgress(i);
@@ -1327,7 +1304,6 @@ public final class QuestServerNetworking {
         return null;
     }
 
-    // updates BringItemTask progress for the active quest across entity and player data; searches all pools associated with the component (supports tags)
     public static EntityQuestComponent checkAndUpdateBringItemProgress(ServerPlayer player, Entity entity,
             EntityQuestComponent component, QuestPool pool) {
         UUID playerId = player.getUUID();
@@ -1341,7 +1317,6 @@ public final class QuestServerNetworking {
 
         Quest quest = findQuestInPool(pool, activeQuest.questId());
         if (quest == null) {
-            // Fall back to searching all pools - entity may have multiple via tags
             for (QuestPool p : component.getAllQuestPools()) {
                 quest = findQuestInPool(p, activeQuest.questId());
                 if (quest != null) break;

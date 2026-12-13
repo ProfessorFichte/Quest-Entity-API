@@ -27,7 +27,6 @@ public final class QuestEntityAccess {
 
     private QuestEntityAccess() {}
 
-    // set by platform init
     private static Function<Entity, EntityQuestComponent> entityComponentGetter;
     private static BiConsumer<Entity, EntityQuestComponent> entityComponentSetter;
     private static Function<ServerPlayer, PlayerQuestData> playerDataGetter;
@@ -39,7 +38,6 @@ public final class QuestEntityAccess {
         List<Quest> resolve(List<QuestPool> pools, EntityQuestComponent component, ServerPlayer player, Entity entity);
     }
 
-    // Wires the platform's per-player quest selection; called by platform init code.
     public static void initAvailableQuestsResolver(AvailableQuestsResolver resolver) {
         availableQuestsResolver = resolver;
     }
@@ -59,7 +57,6 @@ public final class QuestEntityAccess {
         return availableQuestsResolver.resolve(pools, component, player, giver);
     }
 
-    // Wires the platform-specific implementations; called by platform init code.
     public static void init(
             Function<Entity, EntityQuestComponent> entityGetter,
             BiConsumer<Entity, EntityQuestComponent> entitySetter,
@@ -73,12 +70,10 @@ public final class QuestEntityAccess {
         QuestAPI.LOGGER.debug("QuestEntityAccess initialized with platform-specific implementations");
     }
 
-    // Wires the platform's forceResyncForNearbyPlayers; called by platform init code alongside init() above.
     public static void initNearbyResyncTrigger(Consumer<Entity> resyncTrigger) {
         nearbyResyncTrigger = resyncTrigger;
     }
 
-    // for state changes made from common code, which can't call the platform's own forceResyncForNearbyPlayers directly
     public static void forceResyncNearbyPlayers(Entity entity) {
         if (nearbyResyncTrigger != null) {
             nearbyResyncTrigger.accept(entity);
@@ -109,7 +104,8 @@ public final class QuestEntityAccess {
         EntityQuestComponent component = getEntityQuestComponent(entity);
         if (component == null && entity instanceof QuestEntity questEntity && questEntity.getQuestPoolId() != null
                 && !entity.level().isClientSide()) {
-            component = EntityQuestComponent.create(questEntity.getQuestPoolId());
+            component = EntityQuestComponent.create(questEntity.getQuestPoolId(), Optional.empty(), Optional.empty(),
+                    Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), questEntity.getPoolBehavior());
             setEntityQuestComponent(entity, component);
         }
         return component;
@@ -219,7 +215,6 @@ public final class QuestEntityAccess {
             dismissQuest(player, entity);
             return false;
         }
-        // no-op unless quest has a provides_map task
         com.qeapi.event.QuestEventHandler.grantStructureMapIfNeeded(player, quest);
         com.qeapi.event.QuestEventHandler.playAcceptSound(player, quest, component);
 
@@ -277,7 +272,6 @@ public final class QuestEntityAccess {
             return false;
         }
 
-        // No reward-choice-pool selection here (that's only made via the GUI claim flow), so pools are left empty.
         java.util.List<java.util.List<Integer>> emptyPoolChoices = quest.rewardChoicePools().stream()
                 .map(pool -> java.util.List.<Integer>of())
                 .toList();
@@ -304,9 +298,7 @@ public final class QuestEntityAccess {
         return true;
     }
 
-    // Records this completion in the player's Journal history - call alongside every
-    // component.withCompletedQuest(...) on the entity's own component (there's no single choke
-    // point for that, so this needs to be called explicitly at each claim/force-complete path).
+    // Call next to every component.withCompletedQuest(...), there is no single place that does it for all claim paths.
     public static void recordQuestCompletionHistory(ServerPlayer player, Entity entity, Quest quest) {
         PlayerQuestData playerData = getPlayerData(player);
         playerData.recordCompletedQuest(quest.id(), entity.getUUID(),
@@ -314,12 +306,10 @@ public final class QuestEntityAccess {
         setPlayerData(player, playerData);
     }
 
-    // the root of a quest line never goes through the normal accept/entityProgress pipeline
     public static boolean isLineRootQuest(Quest quest) {
         return quest.tasks().size() == 1 && quest.tasks().get(0) instanceof com.qeapi.quest.task.QuestLineChoiceTask;
     }
 
-    // Public so command/networking code doesn't need its own duplicate of this search.
     public static Quest findQuestById(QuestPool pool, ResourceLocation questId) {
         for (List<Quest> tierQuests : pool.getQuestsByTier().values()) {
             for (Quest quest : tierQuests) {
@@ -331,7 +321,6 @@ public final class QuestEntityAccess {
         return null;
     }
 
-    // if every other step of this quest's line is now completed too, marks the line resolved - that's what lights up the root's Claim button
     public static void resolveQuestLineIfNeeded(ServerPlayer player, Entity entity,
                                                  EntityQuestComponent postGrantComponent, Quest quest) {
         if (quest.questLine().isEmpty()) return;

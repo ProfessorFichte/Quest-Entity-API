@@ -97,7 +97,6 @@ public class QuestJournalScreen extends Screen {
     private static final int SEARCH_WIDTH = 241;
     private static final int SEARCH_HEIGHT = 10;
 
-    // shared scrollbar - switches from list to info-box scrolling once a quest is selected
     private static final int SCROLLBAR_X = 8;
     private static final int SCROLLBAR_Y = 38;
     private static final int SCROLLBAR_WIDTH = 12;
@@ -111,7 +110,6 @@ public class QuestJournalScreen extends Screen {
     private static final int ROW_HEIGHT = 19;
     private static final int VISIBLE_ROWS = 9;
 
-    // selected-row highlight swatch, baked into the texture just below the rest of the layout
     private static final int SELECTED_ROW_SRC_X = 0;
     private static final int SELECTED_ROW_SRC_Y = 217;
     private static final int SELECTED_ROW_WIDTH = CHECKBOX_WIDTH + TITLEBOX_WIDTH;
@@ -125,7 +123,6 @@ public class QuestJournalScreen extends Screen {
     private static final int ENTITY_BOX_Y = 41;
     private static final int ENTITY_BOX_WIDTH = 32;
     private static final int ENTITY_BOX_HEIGHT = 43;
-    // fraction of entity height clipped off the bottom (legs/feet) - see renderEntityPreview
     private static final float ENTITY_PREVIEW_CLIP_FRACTION = 0.22f;
     private static final int ENTITY_PREVIEW_TOP_MARGIN = 3;
     private static final float ENTITY_PREVIEW_YAW = 25f;
@@ -148,16 +145,13 @@ public class QuestJournalScreen extends Screen {
     private static final ResourceLocation COMPLETED_CHECKMARK_TEXTURE = ResourceLocation.fromNamespaceAndPath(
             QuestAPI.MOD_ID, "textures/gui/completed_checkmark.png");
 
-    // generic fallback icon for a task/requirement/reward with no real icon of its own
     private static final ResourceLocation DEFAULT_ICON = ResourceLocation.fromNamespaceAndPath(
             QuestAPI.MOD_ID, "textures/item/quest_item.png");
 
-    // task/requirement/reward icon grid - wraps to a new row once it runs out of horizontal space
     private static final int GRID_CELL_SIZE = 18;
     private static final int GRID_SPACING = 2;
     private static final int GRID_LEFT_INSET = 5;
 
-    // same back-and-forth hover marquee as QuestScreen's quest-name boxes (see computeMarqueeOffset)
     private static final long SCROLL_DELAY_MS = 0;
     private static final long SCROLL_STEP_MS = 150;
     private static final long SCROLL_PAUSE_MS = 2000;
@@ -167,9 +161,6 @@ public class QuestJournalScreen extends Screen {
     private static final int DESCRIPTION_BUTTON_ICON_SIZE = 16;
     private static final int DESCRIPTION_BUTTON_HEIGHT = 14;
 
-    // fixed-position row of icon buttons next to the entity preview, not part of the scrolling
-    // content - see infoButtons/renderInfoButtons. Only ever one row for now (favorite/coordinates/
-    // teleport comfortably fit), but a future add-on registering more here may need this to wrap.
     private static final int INFO_ICON_X = ENTITY_BOX_X + ENTITY_BOX_WIDTH + 2;
     private static final int INFO_ICON_Y = ENTITY_BOX_Y;
     private static final int INFO_ICON_SIZE = 16;
@@ -183,8 +174,6 @@ public class QuestJournalScreen extends Screen {
             QuestAPI.MOD_ID, "textures/gui/quest_favorite_disabled.png");
     private static final ResourceLocation TELEPORT_ENABLED = ResourceLocation.fromNamespaceAndPath(
             QuestAPI.MOD_ID, "textures/gui/show_teleport_enabled.png");
-    // same confirm/cancel popup QuestScreen uses before dismissing a quest - not bundled, texture
-    // reference only (see FishingTask.DEFAULT_TEXTURE-style convention)
     private static final ResourceLocation CONFIRM_DIALOG_TEXTURE = ResourceLocation.fromNamespaceAndPath(
             QuestAPI.MOD_ID, "textures/gui/confirm_dialog.png");
     private static final int CONFIRM_DIALOG_ATLAS_SIZE = 256;
@@ -217,7 +206,6 @@ public class QuestJournalScreen extends Screen {
 
     private int selectedIndex = -1;
 
-    // which list row's title box the mouse is hovering, and when - drives the marquee in renderList
     private int hoveredNameBoxIndex = -1;
     private long nameBoxHoverStartMs = 0;
 
@@ -226,19 +214,12 @@ public class QuestJournalScreen extends Screen {
     private boolean confirmCancelCancelHovered = false;
     private JournalEntry pendingCancelEntry = null;
 
-    // bookPoolId, when present, renders a spell book icon before the spell icons themselves - the pool's
-    // themed book if the content mod ships a model, otherwise the plain spell_engine book
     private record SpellPoolPreview(Optional<ResourceLocation> bookPoolId, List<ResourceLocation> spellIds) {
         SpellPoolPreview(List<ResourceLocation> spellIds) {
             this(Optional.empty(), spellIds);
         }
     }
 
-    // richEntityKillTask/richSpellPool, when present, mean this area's tooltip is drawn by
-    // renderEntityKillTooltip/renderSpellPoolTooltip instead of the plain text tooltip - vanilla's
-    // tooltip pipeline can't render a live entity/spell icon inline without a mixin into its component
-    // dispatch, so this bypasses it entirely for those cases (see renderTooltips). richIcon is the
-    // same idea but for a single static icon (deal_damage_amount/do_healing_amount's spell filter).
     private record HoverArea(int x, int y, int width, int height, List<Component> tooltip,
                               Optional<EntityKillTask> richEntityKillTask, Optional<ResourceLocation> richIcon,
                               Optional<SpellPoolPreview> richSpellPool) {
@@ -285,10 +266,6 @@ public class QuestJournalScreen extends Screen {
         }
     }
 
-    // the row of icon buttons next to the entity preview - deliberately generic so a future add-on
-    // (reputation, lore, etc.) can register more here later without touching this screen's rendering.
-    // visible() decides whether it shows at all for this entry (e.g. teleport only once unlocked);
-    // onClick is a no-op for a purely informational button like Coordinates.
     private record InfoButton(
             java.util.function.Predicate<JournalEntry> visible,
             java.util.function.Function<JournalEntry, ResourceLocation> icon,
@@ -296,8 +273,6 @@ public class QuestJournalScreen extends Screen {
             java.util.function.Consumer<JournalEntry> onClick
     ) {}
 
-    // Favorite is always visible and always first, per spec - it's the only one that can ever apply
-    // to a COMPLETED entry too (the other two are ACTIVE-only by nature).
     private final List<InfoButton> infoButtons = List.of(
             new InfoButton(
                     entry -> true,
@@ -325,7 +300,6 @@ public class QuestJournalScreen extends Screen {
 
     private final List<HoverArea> hoverAreas = new ArrayList<>();
 
-    // the RPG Hub when opened from there, otherwise null (closing goes back to the game)
     private final Screen parent;
 
     public QuestJournalScreen(List<JournalEntry> entries) {
@@ -344,17 +318,17 @@ public class QuestJournalScreen extends Screen {
         minecraft.setScreen(parent);
     }
 
-    // stable sort - the favorited entry (at most one) moves to the top, everything else keeps the
-    // server's original order
-    private static List<JournalEntry> sortByFavorite(List<JournalEntry> entries) {
+    private List<JournalEntry> sortByFavorite(List<JournalEntry> entries) {
         List<JournalEntry> sorted = new ArrayList<>(entries);
-        sorted.sort(Comparator.comparing(entry -> !entry.favorited()));
+        sorted.sort((a, b) -> {
+            if (a.favorited() != b.favorited()) return a.favorited() ? -1 : 1;
+            if (!a.favorited()) return 0;
+            return a.quest().getDisplayName(displayName(a)).getString()
+                    .compareToIgnoreCase(b.quest().getDisplayName(displayName(b)).getString());
+        });
         return sorted;
     }
 
-    // Called instead of replacing the screen outright when the server pushes a fresh Journal (after
-    // favoriting/cancelling/etc.) - keeps this same screen instance alive so the search filter, scroll
-    // position, and selected row all survive the refresh instead of resetting.
     public void updateEntries(List<JournalEntry> entries) {
         JournalEntry previouslySelected = (selectedIndex >= 0 && selectedIndex < visibleEntries.size())
                 ? visibleEntries.get(selectedIndex) : null;
@@ -401,8 +375,6 @@ public class QuestJournalScreen extends Screen {
         }
     }
 
-    // no ":" -> substring match on quest name; otherwise "key:[v1,v2];key:[v1]" segments, ANDed together.
-    // quest_pool isn't a recognized key - pool membership isn't tracked per journal entry.
     private List<JournalEntry> filterEntries(String query) {
         String trimmed = query.trim();
         if (trimmed.isEmpty()) return allEntries;
@@ -452,7 +424,7 @@ public class QuestJournalScreen extends Screen {
                         entry.status() == JournalEntry.Status.COMPLETED ? "completed" : "accepted");
                 case "entity_id" -> filter.getValue().contains(normalizeId(entry.location().entityType().toString()));
                 case "quest_id" -> filter.getValue().contains(entry.quest().id().toString().toLowerCase(Locale.ROOT));
-                default -> true; // unknown key (e.g. quest_pool) - ignore rather than fail the whole search
+                default -> true;
             };
             if (!matched) return false;
         }
@@ -498,8 +470,7 @@ public class QuestJournalScreen extends Screen {
 
         renderScrollbar(graphics);
 
-        // not super.render(...) - Screen.render() unconditionally calls renderBackground(), which on
-        // this NeoForge build always runs the full-screen blur pass, blurring everything drawn above
+        // Not super.render(): on this NeoForge build it always runs the full-screen blur pass.
         searchBox.render(graphics, mouseX, mouseY, partialTick);
         renderTooltips(graphics, mouseX, mouseY);
 
@@ -549,7 +520,6 @@ public class QuestJournalScreen extends Screen {
             int textStartX = titleboxX + 3;
             int maxTextWidth = TITLEBOX_WIDTH - 6;
 
-            // small badge marking the currently-favorited quest, right before its title
             if (entry.favorited()) {
                 int badgeY = slotY + (ROW_HEIGHT - INFO_ICON_SIZE) / 2;
                 graphics.blit(FAVORITE_ENABLED, titleboxX + 2, badgeY, 0, 0, INFO_ICON_SIZE, INFO_ICON_SIZE, INFO_ICON_SIZE, INFO_ICON_SIZE);
@@ -557,8 +527,6 @@ public class QuestJournalScreen extends Screen {
                 maxTextWidth -= INFO_ICON_SIZE + 2;
             }
 
-            // left bound is textStartX, not the box edge - a favorited row's badge sits before
-            // textStartX, and without this the scrolling marquee slides text back over the badge
             graphics.enableScissor(textStartX, slotY + 1, titleboxX + TITLEBOX_WIDTH - 2, slotY + ROW_HEIGHT - 1);
             if (hoveredNameBoxIndex == index && font.width(questName) > maxTextWidth) {
                 int maxScrollOffset = font.width(questName) - maxTextWidth + 10;
@@ -576,7 +544,6 @@ public class QuestJournalScreen extends Screen {
         }
     }
 
-    // wait, scroll to the end, pause, scroll back, repeat - same timing as QuestScreen's quest-name marquee
     private int computeMarqueeOffset(long elapsedMs, int maxScrollOffset) {
         if (maxScrollOffset <= 0) return 0;
         long scrollDurationMs = maxScrollOffset * SCROLL_STEP_MS;
@@ -593,8 +560,6 @@ public class QuestJournalScreen extends Screen {
         return 0;
     }
 
-    // COMPLETED entries carry no real progress - synthesize one at full completion so tasks don't
-    // render as "0/5" next to their own checkmark
     private QuestProgress resolvedProgress(JournalEntry entry) {
         if (entry.status() == JournalEntry.Status.ACTIVE) {
             return entry.progress().orElseGet(() -> new QuestProgress(entry.quest().id()));
@@ -619,9 +584,6 @@ public class QuestJournalScreen extends Screen {
 
         renderEntityPreview(graphics, entry);
 
-        // scissor starts 2px left of infoX, not at it - every icon below draws at (cellX - 2) to align
-        // vanilla item rendering with the flat 16x16 texture icons, and clipping exactly at infoX cut
-        // that 2px off
         graphics.enableScissor(guiLeft + INFO_TEXT_X - 2, infoY, guiLeft + INFO_TEXT_X + infoWidth, infoY + infoHeight);
 
         int currentY = infoY - infoScrollOffset;
@@ -630,14 +592,12 @@ public class QuestJournalScreen extends Screen {
         boolean completed = entry.status() == JournalEntry.Status.COMPLETED;
         QuestProgress progress = resolvedProgress(entry);
 
-        // the giver's name, not the quest's - the quest name is already shown in its own title box
         List<FormattedCharSequence> nameLines = font.split(
                 Component.literal(entityName).withStyle(ChatFormatting.BOLD), infoWidth);
         for (var line : nameLines) {
             graphics.drawString(font, line, infoX, currentY, 0x000000, false);
             currentY += 10;
         }
-        // no separate "Accepted"/"Completed" line - the row's own checkbox icon already shows that
         currentY += 4 + 6;
 
         currentY = renderDescriptionButton(graphics, quest, entityName, infoX, currentY, infoWidth, infoY, infoHeight);
@@ -660,6 +620,12 @@ public class QuestJournalScreen extends Screen {
         graphics.drawString(font, Component.translatable("gui.quest_api.tasks").withStyle(ChatFormatting.UNDERLINE),
                 infoX, currentY, 0x000000, false);
         currentY += 12;
+
+        if (showsStage(entry)) {
+            graphics.drawString(font, Component.translatable("gui.quest_api.stage",
+                    quest.currentStage(progress), quest.stageCount()), infoX, currentY, 0x606060, false);
+            currentY += 10;
+        }
 
         List<GridIcon> taskIcons = new ArrayList<>();
         for (int i = 0; i < quest.tasks().size(); i++) {
@@ -776,8 +742,6 @@ public class QuestJournalScreen extends Screen {
         graphics.disableScissor();
     }
 
-    // hover-only affordance (no click action) - the whole icon+label row is one HoverArea showing the
-    // full description as a tooltip, instead of rendering the whole paragraph inline
     private int renderDescriptionButton(GuiGraphics graphics, Quest quest, String entityName,
                                          int x, int y, int maxWidth, int clipY, int clipHeight) {
         graphics.blit(DESCRIPTION_BUTTON_ICON, x - 2, y, 0, 0,
@@ -812,15 +776,9 @@ public class QuestJournalScreen extends Screen {
         graphics.blit(DEFAULT_ICON, x - 2, y, 0, 0, 16, 16, 16, 16);
     }
 
-    // skill_tree_id is a hover-only extra line (see SkillExperienceReward/SkillLevelReward's
-    // getDisplayText); spell_bind's spell_id is resolved to the actual name, same as in QuestScreen
     private List<Component> rewardTooltipLines(QuestReward reward) {
         List<Component> lines = new ArrayList<>();
-        if (reward instanceof SpellBindReward spellBind && SpellEngineClientCompat.isLoaded() && minecraft.player != null) {
-            lines.add(SpellEngineClientCompat.spellBindText(spellBind, minecraft.player));
-        } else {
-            lines.add(reward.getDisplayText());
-        }
+        lines.add(RewardTexts.text(reward));
         if (reward instanceof SkillExperienceReward skillExp) {
             lines.add(Component.literal(skillExp.skillTreeId().toString()).withStyle(ChatFormatting.GRAY));
         } else if (reward instanceof SkillLevelReward skillLevel) {
@@ -829,10 +787,9 @@ public class QuestJournalScreen extends Screen {
         return lines;
     }
 
-    // spell_scroll gets the same rich spell-icon-row tooltip as spell_pool_complete, previewing every
-    // spell its pool/tier range could actually roll instead of just a generic scroll icon
     private GridIcon rewardGridIcon(QuestReward reward) {
-        if (reward instanceof SpellScrollReward scrollReward && SpellEngineClientCompat.isLoaded() && minecraft.level != null) {
+        if (reward instanceof SpellScrollReward scrollReward && !scrollReward.picksFromBook()
+                && SpellEngineClientCompat.isLoaded() && minecraft.level != null) {
             List<ResourceLocation> spells = scrollReward.spellId().map(List::of).orElseGet(() ->
                     scrollReward.pool().map(pool -> SpellEngineClientCompat.spellsInPool(minecraft.level, pool,
                             scrollReward.tierMin(), scrollReward.tierMax(), scrollReward.excludedSpells())).orElse(List.of()));
@@ -852,8 +809,6 @@ public class QuestJournalScreen extends Screen {
         return new GridIcon((g, x, y) -> renderRewardIcon(g, reward, x, y), rewardTooltipLines(reward));
     }
 
-    // always shows the first candidate, unlike QuestScreen's rotating icons - no rotation state here.
-    // Falls back to DEFAULT_ICON instead of a bullet+text line - every reward always gets a grid icon.
     private void renderRewardIcon(GuiGraphics graphics, QuestReward reward, int x, int y) {
         if (reward.textureOverrideId().isPresent()) {
             graphics.blit(reward.textureOverrideId().get(), x - 2, y, 0, 0, 16, 16, 16, 16);
@@ -867,7 +822,9 @@ public class QuestJournalScreen extends Screen {
                 return;
             }
         } else if (reward instanceof SpellScrollReward spellScrollReward && SpellEngineClientCompat.isLoaded()) {
-            graphics.renderItem(SpellEngineClientCompat.genericScrollItemStack(spellScrollReward.pool()), x - 2, y);
+            graphics.renderItem(spellScrollReward.picksFromBook()
+                    ? SpellEngineClientCompat.bookScrollItemStack(spellScrollReward)
+                    : SpellEngineClientCompat.genericScrollItemStack(spellScrollReward.pool()), x - 2, y);
             return;
         } else if (reward instanceof LevelZSkillLevelReward levelZSkillLevel && LevelZCompat.isLoaded()) {
             graphics.blit(LevelZCompat.skillIcon(levelZSkillLevel.skillId()), x - 2, y, 0, 0, 16, 16, 16, 16);
@@ -909,8 +866,6 @@ public class QuestJournalScreen extends Screen {
         }
     }
 
-    // resolves raw spell/pool/school ids to real names via SpellEngineClientCompat when it's loaded;
-    // falls back to the task's own raw-id text otherwise
     private Component resolvedTaskText(QuestTask task, QuestProgress progress, int taskIndex) {
         if (!SpellEngineClientCompat.isLoaded() || minecraft.player == null) {
             return task.getDisplayText(progress, taskIndex);
@@ -923,7 +878,6 @@ public class QuestJournalScreen extends Screen {
             } else if (!spellCastTask.spellPools().isEmpty()) {
                 resolvedName = firstSpellInPool(spellCastTask.spellPools().get(0));
             } else if (!spellCastTask.spellSchools().isEmpty()) {
-                // "spell of school Arcane" reads awkwardly as a task name - "Arcane Spell" instead
                 resolvedName = Optional.of(SpellEngineClientCompat.schoolDisplayName(spellCastTask.spellSchools().get(0)).getString() + " Spell");
             }
             if (resolvedName.isPresent()) {
@@ -944,7 +898,6 @@ public class QuestJournalScreen extends Screen {
                         spellBindTask.amount(), resolvedName.get(), current, spellBindTask.amount());
             }
         } else if (task instanceof SpellPoolCompleteTask poolCompleteTask && poolCompleteTask.spellPool().isPresent()) {
-            // named after the pool as a whole, not one representative spell like spell_bind/spell_cast
             String resolvedName = SpellEngineClientCompat.poolDisplayName(poolCompleteTask.spellPool().get());
             int current = Math.min(progress.getTaskProgress(taskIndex), poolCompleteTask.amount());
             return Component.translatable("task.quest_api.spell_pool_complete_dynamic",
@@ -960,8 +913,6 @@ public class QuestJournalScreen extends Screen {
         return spells.isEmpty() ? Optional.empty() : Optional.of(SpellEngineClientCompat.spellName(spells.get(0), minecraft.player));
     }
 
-    // spell id/pool/school filter lines shared by entity_kill/deal_damage_amount/do_healing_amount -
-    // keyPrefix picks the task-appropriate wording, resolved the same way as resolvedTaskText
     private List<Component> spellFilterTooltipLines(String keyPrefix, List<ResourceLocation> spellIds,
                                                       List<ResourceLocation> spellPools, List<ResourceLocation> spellSchools) {
         List<Component> lines = new ArrayList<>();
@@ -982,9 +933,6 @@ public class QuestJournalScreen extends Screen {
         return lines;
     }
 
-    // builds a GridIcon previewing whatever a spell filter selects: the pool's full spell list plus
-    // its book icon if it names a pool, every named spell's own icon if it names ids, or the generic
-    // school icon as a last resort - falls back to the plain (icon-less) GridIcon if unresolvable
     private GridIcon spellPoolPreviewGridIcon(IconRenderer renderer, List<Component> tooltip, List<ResourceLocation> spellIds,
                                                List<ResourceLocation> spellPools, List<ResourceLocation> spellSchools) {
         if (minecraft.level != null) {
@@ -1096,8 +1044,6 @@ public class QuestJournalScreen extends Screen {
         graphics.blit(iconX - 2, y, 0, 16, 16, sprite);
     }
 
-    // lays out icons left to right, wrapping to a new row once it runs out of horizontal space -
-    // returns the y to continue at, mirrored by iconGridHeight for calculateDetailHeight
     private int renderIconGrid(GuiGraphics graphics, List<GridIcon> icons, int x, int y, int maxWidth, int clipY, int clipHeight) {
         if (icons.isEmpty()) return y;
         int cols = Math.max(1, (maxWidth + GRID_SPACING) / (GRID_CELL_SIZE + GRID_SPACING));
@@ -1121,7 +1067,7 @@ public class QuestJournalScreen extends Screen {
         return cursorY + GRID_CELL_SIZE + GRID_SPACING;
     }
 
-    // Z-pushed since item/entity icons depth-test and a plain blit would render behind them
+    // Z-pushed since item/entity icons depth-test.
     private void renderGridCompletionBadge(GuiGraphics graphics, int cellX, int cellY) {
         graphics.pose().pushPose();
         graphics.pose().translate(cellX + GRID_CELL_SIZE - COMPLETION_BADGE_SIZE - 2, cellY, 200);
@@ -1130,14 +1076,17 @@ public class QuestJournalScreen extends Screen {
         graphics.pose().popPose();
     }
 
+    private boolean showsStage(JournalEntry entry) {
+        return entry.status() == JournalEntry.Status.ACTIVE && entry.quest().stageCount() > 1;
+    }
+
     private int calculateDetailHeight(JournalEntry entry, int infoWidth) {
         Quest quest = entry.quest();
 
-        // must match the entity-name line count actually rendered in renderDetail - a flat guess here
-        // desyncs from a long giver name and quietly cuts the bottom of the scrollable content off
+        // Must match the entity-name line count rendered in renderDetail.
         int nameLines = font.split(Component.literal(displayName(entry)).withStyle(ChatFormatting.BOLD), infoWidth).size();
-        int height = nameLines * 10 + 4; // name
-        height += 4 + 6; // spacing (no separate status line - see renderDetail)
+        int height = nameLines * 10 + 4;
+        height += 4 + 6;
         height += DESCRIPTION_BUTTON_HEIGHT + 4;
 
         if (!quest.requirements().isEmpty()) {
@@ -1147,6 +1096,7 @@ public class QuestJournalScreen extends Screen {
         }
 
         height += 12;
+        if (showsStage(entry)) height += 10;
         height += iconGridHeight((int) quest.tasks().stream()
                 .filter(t -> !(t instanceof com.qeapi.quest.task.SkippedTask)).count(), infoWidth - GRID_LEFT_INSET);
         height += 6;
@@ -1181,9 +1131,7 @@ public class QuestJournalScreen extends Screen {
         return com.qeapi.util.TextFormatting.titleCaseWords(dimension.getPath());
     }
 
-    // a freshly-spawned preview entity starts with no profession/outfit of its own, so a villager
-    // giver would otherwise always render as the plain unemployed look regardless of its real
-    // profession - apply the snapshotted villagerProfession (see QuestGiverLocation.of) if there is one
+    // A fresh preview entity has no profession, so apply the snapshotted one (see QuestGiverLocation.of).
     private Entity createPreviewEntity(JournalEntry.GiverLocation location) {
         if (minecraft == null || minecraft.level == null) return null;
         EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.get(location.entityType());
@@ -1258,10 +1206,8 @@ public class QuestJournalScreen extends Screen {
                 CommonGuiTextures.SCROLLER_ATLAS_SIZE, CommonGuiTextures.SCROLLER_ATLAS_SIZE);
     }
 
-    // manually pre-wrapped instead of handed to renderComponentTooltip directly - NeoForge's
-    // gatherTooltipComponentsFromElements only wraps a long unsplit line when it's too wide to fit
-    // on EITHER side of the cursor, so a merely-long paragraph (a quest description, say) could
-    // render as one oversized line that runs off-screen instead of wrapping, silently losing the rest
+    // Pre-wrapped because NeoForge only wraps a long unsplit line when it fits on neither side of the cursor,
+    // so a long paragraph would run off-screen.
     private void renderTooltips(GuiGraphics graphics, int mouseX, int mouseY) {
         for (HoverArea area : hoverAreas) {
             if (area.contains(mouseX, mouseY)) {
@@ -1284,10 +1230,7 @@ public class QuestJournalScreen extends Screen {
         }
     }
 
-    // Custom-drawn instead of going through vanilla's tooltip pipeline, since rendering a live entity
-    // (or a spell icon) inline requires a custom ClientTooltipComponent, and wiring one in means
-    // mixing into ClientTooltipComponent.create's hardcoded dispatch - this sidesteps that entirely by
-    // drawing its own small box, styled like vanilla's own tooltip but not pixel-identical to it.
+    // Custom-drawn, an inline live entity icon would need a mixin into ClientTooltipComponent.create.
     private void renderEntityKillTooltip(GuiGraphics graphics, EntityKillTask killTask, List<Component> textLines,
                                           int mouseX, int mouseY) {
         int wrapWidth = Math.max(width / 2, 200);
@@ -1372,7 +1315,6 @@ public class QuestJournalScreen extends Screen {
         graphics.pose().popPose();
     }
 
-    // same styled box as renderEntityKillTooltip, but with one static icon instead of a live entity/spell
     private void renderIconTooltip(GuiGraphics graphics, ResourceLocation icon, List<Component> textLines, int mouseX, int mouseY) {
         int wrapWidth = Math.max(width / 2, 200);
         List<FormattedCharSequence> lines = new ArrayList<>();
@@ -1415,9 +1357,6 @@ public class QuestJournalScreen extends Screen {
         graphics.pose().popPose();
     }
 
-    // same styled box as renderEntityKillTooltip, but with a row of every spell icon in the pool (plus
-    // the pool's own book icon in front, if one exists) - spell_pool_complete needs all of them bound,
-    // not just one, unlike spell_bind/spell_cast
     private void renderSpellPoolTooltip(GuiGraphics graphics, SpellPoolPreview preview, List<Component> textLines,
                                          int mouseX, int mouseY) {
         int wrapWidth = Math.max(width / 2, 200);
@@ -1491,9 +1430,6 @@ public class QuestJournalScreen extends Screen {
         return null;
     }
 
-    // "intelligent" per the spec: a button that isn't visible() for this entry (config disabled,
-    // coordinates hidden, quest not yet unlocked for teleport, ...) is skipped entirely rather than
-    // shown disabled, so the row never has gaps for features that don't apply right now
     private void renderInfoButtons(GuiGraphics graphics, JournalEntry entry) {
         int x = guiLeft + INFO_ICON_X;
         int y = guiTop + INFO_ICON_Y;
@@ -1505,10 +1441,7 @@ public class QuestJournalScreen extends Screen {
         }
     }
 
-    // same confirm/cancel popup as QuestScreen's dismiss flow, reusing its lang keys and texture.
-    // Pushed well above the entity preview's own Z (see renderEntityPreview/renderTaskEntityIcon,
-    // both translate to z=50) so the dialog isn't clipped by whatever the preview left in the depth
-    // buffer at the pixels the two happen to overlap.
+    // Pushed above the entity preview's z (50), otherwise its depth buffer clips the dialog.
     private void renderConfirmCancelDialog(GuiGraphics graphics, int mouseX, int mouseY) {
         graphics.flush();
         graphics.pose().pushPose();
@@ -1573,8 +1506,7 @@ public class QuestJournalScreen extends Screen {
         }
     }
 
-    // Vanilla only feeds key clicks into KeyMapping.consumeClick() while no Screen is open, so
-    // toggling closed with the same key has to be caught here instead of QuestKeybinds.tick().
+    // Vanilla only feeds key clicks to KeyMapping.consumeClick() while no screen is open, so toggling closed is caught here.
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (!searchBox.isFocused() && QuestKeybinds.OPEN_ACTIVE_QUESTS.matches(keyCode, scanCode)) {
@@ -1610,7 +1542,7 @@ public class QuestJournalScreen extends Screen {
                     pendingCancelEntry = null;
                     return true;
                 }
-                return true; // swallow clicks elsewhere while the dialog is open
+                return true;
             }
 
             if (isInfoScrollActive()) {
@@ -1634,9 +1566,6 @@ public class QuestJournalScreen extends Screen {
                 int checkboxX = guiLeft + LIST_X;
                 int titleboxX = guiLeft + TITLEBOX_X;
 
-                // same convention as QuestScreen's checkbox: first click just opens the row, same as
-                // clicking the title box - only a SECOND click, once it's already selected and active,
-                // raises the confirm-cancel dialog (completed entries have nothing left to cancel)
                 if (mouseX >= checkboxX && mouseX < checkboxX + CHECKBOX_WIDTH
                         && mouseY >= slotY && mouseY < slotY + ROW_HEIGHT) {
                     if (index != selectedIndex) {

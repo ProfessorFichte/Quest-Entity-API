@@ -6,7 +6,6 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
-// Sent when clicking the back button on the quest screen, when it was opened from a merchant.
 public record RequestMerchantMenuPacket(
         int entityId
 ) implements CustomPacketPayload {

@@ -4,10 +4,7 @@ import net.minecraft.world.entity.npc.Villager;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
-// Exposes Villager's private level-up logic so quest completion can grant trading XP that actually
-// levels up the villager immediately, instead of just incrementing the XP counter - vanilla only
-// runs this from the protected, MerchantOffer-driven rewardTradeXp(), deferred 40 ticks after a
-// real trade.
+// Exposes Villager's private level-up logic, vanilla only runs it from rewardTradeXp() deferred 40 ticks after a trade.
 @Mixin(Villager.class)
 public interface VillagerXpAccessor {
 

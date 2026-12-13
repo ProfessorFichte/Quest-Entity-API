@@ -12,8 +12,6 @@ import net.minecraft.world.item.ItemStack;
 
 import java.util.Optional;
 
-// LevelZ skills are level-only (no per-skill XP pool), so this is the only LevelZ reward type;
-// each skill already has a standalone icon by convention (LevelZCompat.skillIcon), so no override is needed.
 public record LevelZSkillLevelReward(
         String skillId,
         int levels,

@@ -27,17 +27,12 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-// Block-world equivalent of an entity carrying an EntityQuestComponent - the component has no
-// entity-specific fields (see its own javadoc), so it's reused verbatim here, just persisted as
-// normal BlockEntity NBT instead of through the entity attachment API.
 public class QuestBlockEntity extends BlockEntity {
 
     private static final String NBT_KEY = "quest_api_component";
 
     private EntityQuestComponent questComponent;
 
-    // 0 = unassigned; real ids are negative, see QuestBlockGiverRegistry. Not persisted - reassigned
-    // lazily whenever a player next interacts with this block after a reload/restart.
     private int giverId = 0;
 
     public QuestBlockEntity(BlockPos pos, BlockState state) {
@@ -53,8 +48,6 @@ public class QuestBlockEntity extends BlockEntity {
         setChanged();
     }
 
-    // Component on the placement ItemStack wins outright; otherwise falls back to whatever
-    // block_quest_assignment matches this block's registry id, picking randomly among several.
     public void assignPoolFromPlacement(ItemStack stack) {
         ResourceLocation componentPool = stack.get(QEDataComponents.QUEST_POOL);
         if (componentPool != null) {
@@ -84,8 +77,7 @@ public class QuestBlockEntity extends BlockEntity {
         setChanged();
     }
 
-    // Deterministic so PlayerQuestData (keyed by giver UUID) stays consistent across the throwaway
-    // proxy entities created per packet - see createGiverProxy.
+    // Deterministic so PlayerQuestData stays consistent across the throwaway proxies, see createGiverProxy.
     public UUID getGiverUuid() {
         String dimension = level != null ? level.dimension().location().toString() : "unknown";
         String key = "quest_api:block:" + dimension + ":" + worldPosition.asLong();
@@ -99,10 +91,6 @@ public class QuestBlockEntity extends BlockEntity {
         return giverId;
     }
 
-    // A throwaway Marker, never added to the level, that carries this block's component through the
-    // existing entity-shaped QuestEntityAccess/network-handler pipeline for the duration of one
-    // packet - see QuestBlockGiverAccess. Reward-granting code that positions effects/drops off the
-    // "entity" ends up using this block's own position, which is the desired behavior anyway.
     public Entity createGiverProxy() {
         if (!(level instanceof ServerLevel serverLevel)) {
             return null;
@@ -114,6 +102,12 @@ public class QuestBlockEntity extends BlockEntity {
             QuestEntityAccess.setEntityQuestComponent(proxy, questComponent);
         }
         return proxy;
+    }
+
+    public void forgetPlayer(UUID playerId) {
+        if (questComponent == null) return;
+        questComponent = questComponent.withoutPlayer(playerId);
+        setChanged();
     }
 
     public void flushGiverProxy(Entity proxy) {

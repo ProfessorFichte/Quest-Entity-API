@@ -51,7 +51,6 @@ public interface QuestRequirement {
         return Optional.empty();
     }
 
-    // see QuestTask.textureOverrideId
     Optional<ResourceLocation> textureOverrideId();
 
     static <T extends QuestRequirement> void registerType(ResourceLocation id, MapCodec<T> codec) {

@@ -14,10 +14,6 @@ import net.minecraft.resources.ResourceLocation;
 import java.util.Optional;
 import java.util.UUID;
 
-// Tells the client this entity is the resolved deliver_item target for one of the player's active
-// quests, and what item it wants - the same role SyncEntityQuestsPacket plays for the
-// exclamation-mark marker, but for the floating item icon (see QuestMarkerRenderer/ClientQuestCache).
-// active=false clears the marker again, whether delivered or the quest ended.
 public record SyncDeliveryTargetPacket(
         int entityId,
         UUID entityUuid,

@@ -60,8 +60,7 @@ public record Quest(
     public static final int MIN_TIER = 1;
     public static final int DEFAULT_REPEAT_AFTER_DAYS = 1;
 
-    // Governs how the tasks list is judged complete (see isComplete/isTaskUnlocked); DECISION treats the
-    // whole list as one implicit choice group, but explicit task_choice_groups still apply on top of it.
+    // DECISION treats the whole tasks list as one implicit choice group, explicit task_choice_groups still apply on top.
     public enum TaskMode implements StringRepresentable {
         ALL("all"),
         ORDER("order"),
@@ -81,14 +80,11 @@ public record Quest(
         }
     }
 
-    // RecordCodecBuilder.group() caps at 16 args and Quest has more fields than that, so the task settings
-    // are folded into one nested group slot to fit (same trick as EntityKillTask.ExtraFilters) - still
-    // serializes as flat top-level JSON, not a nested object.
+    // RecordCodecBuilder.group() caps at 16 args, so the task settings share one nested slot (still flat in the JSON).
     private record TaskSettings(Optional<Boolean> followQuestOrderOverride, TaskMode taskMode, int decisionCount,
                                  List<TaskChoiceGroup> taskChoiceGroups) {}
 
-    // same 16-arg-cap trick as TaskSettings - the quest-level sound/text/marker-texture overrides
-    // share one nested slot, still flat top-level JSON
+    // Same 16-arg trick for the quest-level sound/text/marker-texture overrides.
     private record OverrideSettings(Optional<ResourceLocation> acceptQuestSoundOverride, Optional<ResourceLocation> finishQuestSoundOverride,
                                      Optional<Component> overworldAvailableTextOverride, Optional<Component> overworldFinishedTextOverride,
                                      Optional<MarkerTextureOverrides> markerTextureOverride) {}
@@ -142,8 +138,6 @@ public record Quest(
     public static final StreamCodec<RegistryFriendlyByteBuf, Quest> STREAM_CODEC =
             ByteBufCodecs.fromCodecWithRegistries(CODEC);
 
-    // Derived views over rewardEntries for callers that only care about one kind (most rendering/claim
-    // code) - kept from before "rewards"/"reward_choice_pools" merged into one JSON array.
     public List<QuestReward> rewards() {
         List<QuestReward> result = new ArrayList<>();
         for (RewardEntry entry : rewardEntries) {
@@ -182,7 +176,6 @@ public record Quest(
         );
     }
 
-    // Resolves the {entity_name} placeholder against the quest-giving entity - see TextMutator.
     public Component getDescription(Entity givingEntity) {
         return getDescription(EntityNameResolver.resolve(givingEntity));
     }
@@ -191,8 +184,6 @@ public record Quest(
         return getDisplayName(EntityNameResolver.resolve(givingEntity));
     }
 
-    // Same as above but for callers holding only a previously-resolved name, e.g. the Active Quests
-    // screen, whose entries describe a quest-giver that may not currently be loaded.
     public Component getDescription(String entityName) {
         Map<String, String> replacements = new HashMap<>();
         replacements.put("entity_name", entityName);
@@ -213,8 +204,6 @@ public record Quest(
         return TextMutator.mutate(getDisplayName(), Map.of("entity_name", entityName));
     }
 
-    // completedAtDayTime: EntityQuestComponent.getCompletionDayTime's result for this quest (-1 if
-    // never completed); currentDayTime: ServerLevel.getDayTime(). False for a non-repeatable quest.
     public boolean isDueForRepeat(long completedAtDayTime, long currentDayTime) {
         if (repeatAfterDays.isEmpty() || completedAtDayTime < 0) {
             return false;
@@ -223,8 +212,6 @@ public record Quest(
         return elapsedDays >= repeatAfterDays.get();
     }
 
-    // Ticks remaining until due again (0 if already due or n/a) - used for the quest GUI's real-world
-    // countdown (1 in-game day = 20 real minutes at normal tick speed).
     public long remainingRepeatTicks(long completedAtDayTime, long currentDayTime) {
         if (repeatAfterDays.isEmpty() || completedAtDayTime < 0) {
             return 0;
@@ -243,13 +230,8 @@ public record Quest(
         return true;
     }
 
-    // Resolved membership of one choice_group label (or DECISION's synthetic whole-list group) -
-    // Java-side only, never serialized.
     private record ResolvedChoiceGroup(List<Integer> taskIndices, int requiredCount) {}
 
-    // Groups tasks by choice_group label, resolving each group's requiredCount from taskChoiceGroups
-    // (default 1); under DECISION also adds an unlabeled synthetic group covering every task, with
-    // decisionCount required.
     private List<ResolvedChoiceGroup> effectiveTaskChoiceGroups() {
         Map<String, List<Integer>> membersByGroup = new LinkedHashMap<>();
         for (int i = 0; i < tasks.size(); i++) {
@@ -265,14 +247,12 @@ public record Quest(
                     .findFirst()
                     .map(TaskChoiceGroup::requiredCount)
                     .orElse(1);
-            // a member skipped for a missing mod leaves the group, so the count can't outgrow it
             effective.add(new ResolvedChoiceGroup(entry.getValue(), Math.min(requiredCount, entry.getValue().size())));
         }
 
         if (taskMode == TaskMode.DECISION) {
             List<Integer> allIndices = new ArrayList<>();
             for (int i = 0; i < tasks.size(); i++) {
-                // a skipped placeholder must not fill a pick for free
                 if (!(tasks.get(i) instanceof com.qeapi.quest.task.SkippedTask)) allIndices.add(i);
             }
             if (!allIndices.isEmpty()) {
@@ -282,11 +262,8 @@ public record Quest(
         return effective;
     }
 
-    // GUI-facing summary of a resolved choice group - see taskChoiceInfo/singleChoiceGroupCoveringAllTasks.
     public record TaskChoiceInfo(int requiredCount, int totalMembers) {}
 
-    // Resolved the same way isComplete/getSatisfyingTaskIndices already do (respects required_count
-    // overrides and TaskMode.DECISION), unlike a naive "same choiceGroup() label" check.
     public Optional<TaskChoiceInfo> taskChoiceInfo(int taskIndex) {
         for (ResolvedChoiceGroup group : effectiveTaskChoiceGroups()) {
             if (group.taskIndices().contains(taskIndex)) {
@@ -296,8 +273,6 @@ public record Quest(
         return Optional.empty();
     }
 
-    // True when the whole tasks list is one choice group - lets the GUI show "Choose Tasks: (X/Y)"
-    // instead of per-task "(OR)" hints. A partial/multi-group quest falls back to the hint instead.
     public Optional<TaskChoiceInfo> singleChoiceGroupCoveringAllTasks() {
         List<ResolvedChoiceGroup> groups = effectiveTaskChoiceGroups();
         if (groups.size() == 1 && groups.get(0).taskIndices().size() == tasks.size()) {
@@ -307,8 +282,7 @@ public record Quest(
         return Optional.empty();
     }
 
-    // Tasks sharing a choice_group only need requiredCount of that group done (OR); tasks outside
-    // any group stay mandatory (AND), same as when no task has a choice_group.
+    // Tasks sharing a choice_group only need requiredCount of the group done (OR), tasks outside any group stay mandatory (AND).
     public boolean isComplete(QuestProgress progress) {
         Set<Integer> groupedIndices = new HashSet<>();
         for (ResolvedChoiceGroup group : effectiveTaskChoiceGroups()) {
@@ -340,18 +314,15 @@ public record Quest(
         return false;
     }
 
-    // A task's place in the ORDER sequence: its explicit task_order if set, else its plain list index.
     private int effectiveOrder(int taskIndex) {
         return tasks.get(taskIndex).taskOrder().orElse(taskIndex);
     }
 
-    // Number of distinct ORDER stages; 0 outside ORDER mode.
     public int stageCount() {
         if (taskMode != TaskMode.ORDER) return 0;
         return (int) java.util.stream.IntStream.range(0, tasks.size()).map(this::effectiveOrder).distinct().count();
     }
 
-    // 1-based stage the player is currently on: the highest stage with an unlocked task.
     public int currentStage(QuestProgress progress) {
         if (taskMode != TaskMode.ORDER) return 0;
         int[] orders = java.util.stream.IntStream.range(0, tasks.size()).map(this::effectiveOrder).distinct().sorted().toArray();
@@ -367,10 +338,8 @@ public record Quest(
         return stage;
     }
 
-    // Under ORDER, a task only accepts progress once every task with a smaller effective order is
-    // complete - always true otherwise (ALL/DECISION: any task any order).
-    // An unfinished member of a choice group counts as done once its group is satisfied,
-    // so an "A or B" stage doesn't lock every later stage forever.
+    // Under ORDER a task only accepts progress once every task with a smaller order is complete.
+    // An unfinished member of a satisfied choice group counts as done, so "A or B" stages don't lock later ones.
     public boolean isTaskUnlocked(QuestProgress progress, int taskIndex) {
         if (taskMode != TaskMode.ORDER) return true;
         int order = effectiveOrder(taskIndex);
@@ -385,9 +354,7 @@ public record Quest(
         return true;
     }
 
-    // The first requiredCount complete members (in list order) of each group. A complete member NOT
-    // in this set is "extra" and wasn't needed, so callers like BringItemTask consumption must leave
-    // it alone rather than treating every satisfiable group member as required.
+    // The first requiredCount complete members of each group, a complete member outside this set is "extra" and must be left alone.
     public Set<Integer> getSatisfyingTaskIndices(QuestProgress progress) {
         Set<Integer> satisfying = new HashSet<>();
         for (ResolvedChoiceGroup group : effectiveTaskChoiceGroups()) {
@@ -403,8 +370,6 @@ public record Quest(
         return satisfying;
     }
 
-    // True for every ungrouped task, and for a grouped task only if it's one of that group's actual
-    // satisfying members - see getSatisfyingTaskIndices.
     public boolean isTaskConsumable(QuestProgress progress, int taskIndex) {
         boolean inAnyGroup = effectiveTaskChoiceGroups().stream()
                 .anyMatch(group -> group.taskIndices().contains(taskIndex));
@@ -412,9 +377,7 @@ public record Quest(
         return getSatisfyingTaskIndices(progress).contains(taskIndex);
     }
 
-    // poolChoices must already be validated via isValidPoolChoice; entity is needed for an
-    // EntityAwareReward (e.g. SetQuestGroupReward). Used by direct API completion (QuestEntityAccess),
-    // which has no GUI picker, so a TargetItemReward without targetOptional is skipped with a warning.
+    // Direct API completion has no GUI picker, so a TargetItemReward without targetOptional is skipped with a warning.
     public void grantRewards(ServerPlayer player, Entity entity, List<List<Integer>> poolChoices) {
         grantRewards(player, entity, poolChoices, List.of(), List.of());
     }
@@ -423,7 +386,6 @@ public record Quest(
         grantRewards(player, entity, poolChoices, rewardTargetSlots, List.of());
     }
 
-    // True when every TargetItemReward has a usable target slot picked.
     public boolean hasValidTargetSlots(ServerPlayer player, List<Integer> rewardTargetSlots) {
         List<QuestReward> rewards = rewards();
         for (int i = 0; i < rewards.size(); i++) {
@@ -435,7 +397,6 @@ public record Quest(
         return true;
     }
 
-    // Same check for chosen pool options; poolTargetSlots lines up with poolChoices.
     public boolean hasValidPoolTargetSlots(ServerPlayer player, List<List<Integer>> poolChoices, List<List<Integer>> poolTargetSlots) {
         List<RewardChoicePool> rewardChoicePools = rewardChoicePools();
         for (int i = 0; i < rewardChoicePools.size() && i < poolChoices.size(); i++) {
@@ -467,10 +428,6 @@ public record Quest(
         return false;
     }
 
-    // rewardTargetSlots: per `rewards` entry, the inventory slot the player picked as its target
-    // (-1/absent if none) - re-validated here against TargetItemReward.isValidTarget since the
-    // client's pick can't be trusted.
-    // poolTargetSlots: per pool, the slot picked for each chosen option, lined up with poolChoices.
     public void grantRewards(ServerPlayer player, Entity entity, List<List<Integer>> poolChoices,
                              List<Integer> rewardTargetSlots, List<List<Integer>> poolTargetSlots) {
         List<QuestReward> rewards = rewards();
@@ -508,7 +465,6 @@ public record Quest(
         }
     }
 
-    // One entry per pool, each satisfying that pool's own RewardChoicePool.isValidChoice.
     public boolean isValidPoolChoice(List<List<Integer>> poolChoices) {
         List<RewardChoicePool> rewardChoicePools = rewardChoicePools();
         if (poolChoices.size() != rewardChoicePools.size()) return false;
@@ -522,7 +478,6 @@ public record Quest(
         return requiredMod.isEmpty() || com.qeapi.compat.ModCompatUtil.isModLoaded(requiredMod.get());
     }
 
-    // Without an explicit follow_quest_order the giver's tier_gating decides, see PoolBehavior.
     @Deprecated
     public boolean followQuestOrder() {
         return followQuestOrderOverride.orElse(true);
@@ -532,6 +487,13 @@ public record Quest(
         return new Quest(newId, tier, requiredMod, followQuestOrderOverride, taskMode, decisionCount, taskChoiceGroups,
                 questName, questDescription, requirements, tasks, rewardEntries, weight, repeatAfterDays,
                 shuffleRefreshingQuests, questGroup, questLine, acceptQuestSoundOverride, finishQuestSoundOverride,
+                overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride);
+    }
+
+    public Quest withoutGates() {
+        return new Quest(id, tier, requiredMod, followQuestOrderOverride, taskMode, decisionCount, taskChoiceGroups,
+                questName, questDescription, List.of(), tasks, rewardEntries, weight, repeatAfterDays,
+                shuffleRefreshingQuests, Optional.empty(), Optional.empty(), acceptQuestSoundOverride, finishQuestSoundOverride,
                 overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride);
     }
 
@@ -588,13 +550,10 @@ public record Quest(
             return this;
         }
 
-        // Shorthand for taskMode(ORDER) - tasks unlock in task_order sequence (see QuestTask.taskOrder).
         public Builder ordered() {
             return taskMode(TaskMode.ORDER);
         }
 
-        // Shorthand for taskMode(DECISION) with a custom requiredCount (the whole tasks list becomes
-        // one implicit group) - use taskChoiceGroup(...) instead for partial/multi-group cases.
         public Builder decision(int requiredCount) {
             this.decisionCount = requiredCount;
             return taskMode(TaskMode.DECISION);
@@ -604,15 +563,15 @@ public record Quest(
             return decision(1);
         }
 
-        // Overrides a choice_group's requiredCount above its default of 1; membership itself comes
-        // from tagging tasks with the same groupId via their own .choiceGroup(String) call.
+        // Overrides a choice_group's requiredCount above its default of 1;
+        // membership itself comes from tagging tasks with the same groupId via their own .choiceGroup(String) call.
         public Builder taskChoiceGroup(String groupId, int requiredCount) {
             this.taskChoiceGroups.add(new TaskChoiceGroup(groupId, requiredCount));
             return this;
         }
 
-        // Quest becomes acceptable again this many in-game days after completion; absent (the
-        // default) means it's done forever once completed.
+        // Quest becomes acceptable again this many in-game days after completion;
+        // absent (the default) means it's done forever once completed.
         public Builder repeatAfterDays(int days) {
             this.repeatAfterDays = Optional.of(days);
             return this;
@@ -622,8 +581,8 @@ public record Quest(
             return repeatAfterDays(DEFAULT_REPEAT_AFTER_DAYS);
         }
 
-        // Once due to refresh, offer a different weighted-random repeatable quest from the same
-        // tier instead of always re-offering this one.
+        // Once due to refresh, offer a different weighted-random repeatable quest from the same tier instead of always
+        // re-offering this one.
         public Builder shuffleRefreshingQuests() {
             this.shuffleRefreshingQuests = true;
             return this;
@@ -636,9 +595,7 @@ public record Quest(
             return this;
         }
 
-        // Marks this quest as one step of a named quest line - only offered while that line is the
-        // player's active line for this giver (see the questLine filter in
-        // QuestServerNetworking.getAvailableQuestsForPlayer).
+        // Marks this quest as one step of a named quest line, only offered while that line is the player's active line.
         public Builder questLine(String lineId) {
             this.questLine = Optional.of(lineId);
             return this;
@@ -705,7 +662,6 @@ public record Quest(
             return this;
         }
 
-        // overworldAvailableTextOverride/overworldFinishedTextOverride: translation-key components, same idiom as name(Component)/description(Component)
         public Builder overworldAvailableTextOverride(Component text) {
             this.overworldAvailableTextOverride = Optional.of(text);
             return this;

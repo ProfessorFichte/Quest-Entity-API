@@ -7,9 +7,6 @@ import me.shedaniel.autoconfig.annotation.ConfigEntry;
 import me.shedaniel.autoconfig.serializer.JanksonConfigSerializer;
 import me.shedaniel.cloth.clothconfig.shadowed.blue.endless.jankson.Comment;
 
-// Client-only rendering/display settings - the "/" in the name puts this in its own subfolder
-// alongside QuestAPIFunctionalConfig, both under config/quest_api/. Split from the old single
-// QuestAPIConfig so a dedicated server only ever needs to load the functional half.
 @Config(name = "quest_api/visual-client")
 public class QuestAPIVisualConfig implements ConfigData {
 
@@ -21,10 +18,6 @@ public class QuestAPIVisualConfig implements ConfigData {
     @ConfigEntry.Gui.Tooltip
     public int text_typewriter_speed_ms = 30;
 
-    @Comment("Show short fading HUD messages above the hotbar for quest events (e.g. all tasks completed, hit a quest giver on cooldown) instead of posting them in chat.")
-    @ConfigEntry.Gui.Tooltip
-    public boolean hud_messages_enabled = true;
-
     @Comment("How far above the entity's own height (on top of its hitbox) the quest state marker floats, in blocks.")
     @ConfigEntry.Gui.Tooltip
     public float quest_marker_height_offset = 0.6f;
@@ -32,6 +25,10 @@ public class QuestAPIVisualConfig implements ConfigData {
     @Comment("Render scale of the quest state marker (the red/grey/green/checkmark icon above quest givers).")
     @ConfigEntry.Gui.Tooltip
     public float quest_marker_scale = 0.4f;
+
+    @Comment("Show a marker above mobs you still have to kill for an active quest.")
+    @ConfigEntry.Gui.Tooltip
+    public boolean kill_marker_enabled = true;
 
     @Comment("How far above the entity's own height the floating bring-item delivery icon sits, in blocks.")
     @ConfigEntry.Gui.Tooltip
@@ -69,17 +66,17 @@ public class QuestAPIVisualConfig implements ConfigData {
     @ConfigEntry.Gui.Tooltip
     public int overworld_text_fade_ms = 1000;
 
-    @Comment("Draw a thin black outline around the overworld text, so it stays readable over any background.")
+    @Comment("Draw a soft black shadow behind the overworld text, so it stays readable over any background.")
     @ConfigEntry.Gui.Tooltip
-    public boolean overworld_text_outline_enabled = true;
+    public boolean overworld_text_shadow_enabled = true;
 
-    @Comment("Thickness of the overworld text's outline. Font-space units - keep this small, values above ~1 get noticeably thick.")
+    @Comment("Offset of the overworld text's shadow (down and to the right), in font-space units. Keep this small, values above ~1 detach the shadow from the text.")
     @ConfigEntry.Gui.Tooltip
-    public float overworld_text_outline_thickness = 0.6f;
+    public float overworld_text_shadow_offset = 0.6f;
 
-    @Comment("Opacity of the overworld text's outline, from 0 (invisible) to 1 (solid black).")
+    @Comment("Opacity of the overworld text's shadow, from 0 (invisible) to 1 (solid black).")
     @ConfigEntry.Gui.Tooltip
-    public float overworld_text_outline_opacity = 0.5f;
+    public float overworld_text_shadow_opacity = 0.5f;
 
     public static void register() {
         AutoConfig.register(QuestAPIVisualConfig.class, JanksonConfigSerializer::new);

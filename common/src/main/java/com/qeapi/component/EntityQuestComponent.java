@@ -18,21 +18,22 @@ import net.minecraft.resources.ResourceLocation;
 
 import java.util.*;
 
-// questPoolId always references a tag under tags/quests/; "quest_api:no_quest" is a special marker meaning the entity was checked but has no quests
+// questPoolId always references a tag under tags/quests/;
+// "quest_api:no_quest" is a special marker meaning the entity was checked but has no quests
 public record EntityQuestComponent(
         ResourceLocation questPoolId,
         Map<UUID, ActiveQuestData> activeQuests,
         Map<UUID, Set<ResourceLocation>> completedQuests,
-        Map<UUID, Map<ResourceLocation, Long>> questCompletionTimes,  // player -> quest -> in-game day-time last completed, for Quest.repeatAfterDays
-        Map<UUID, String> chosenQuestGroups,  // player -> quest_group chosen for this pool, via SetQuestGroupReward
-        Map<UUID, Long> questCooldowns,  // Player UUID -> cooldown end time (System.currentTimeMillis)
-        Optional<ResourceLocation> acceptQuestSoundOverride,  // from the EntityQuestAssignment that created this entity's quests, if any
+        Map<UUID, Map<ResourceLocation, Long>> questCompletionTimes,
+        Map<UUID, String> chosenQuestGroups,
+        Map<UUID, Long> questCooldowns,
+        Optional<ResourceLocation> acceptQuestSoundOverride,
         Optional<ResourceLocation> finishQuestSoundOverride,
-        Optional<Boolean> overworldMessageRenderOverride,  // from the assignment's overworld_message.render_message, if any
+        Optional<Boolean> overworldMessageRenderOverride,
         Optional<Component> overworldAvailableTextOverride,
         Optional<Component> overworldFinishedTextOverride,
         Optional<MarkerTextureOverrides> markerTextureOverride,
-        PoolBehavior poolBehavior  // tier_gating/selection from the assignment, DEFAULT without one
+        PoolBehavior poolBehavior
 ) {
     public static final Codec<EntityQuestComponent> CODEC = RecordCodecBuilder.create(instance ->
             instance.group(
@@ -75,21 +76,18 @@ public record EntityQuestComponent(
     public static final StreamCodec<RegistryFriendlyByteBuf, EntityQuestComponent> STREAM_CODEC =
             ByteBufCodecs.fromCodecWithRegistries(CODEC);
 
-    // Marks an entity as checked-but-no-quest, so we don't retry the quest_chance roll on every interaction.
     private static final ResourceLocation NO_QUEST_MARKER = ResourceLocation.fromNamespaceAndPath("quest_api", "no_quest");
 
     public static EntityQuestComponent create(ResourceLocation tagId) {
         return create(tagId, Optional.empty(), Optional.empty());
     }
 
-    // sound overrides come from the EntityQuestAssignment that resolved this entity's quest pool, if any
     public static EntityQuestComponent create(ResourceLocation tagId, Optional<ResourceLocation> acceptQuestSoundOverride,
                                                Optional<ResourceLocation> finishQuestSoundOverride) {
         return create(tagId, acceptQuestSoundOverride, finishQuestSoundOverride,
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
     }
 
-    // overworldMessage* come from the EntityQuestAssignment.OverworldMessage that resolved this entity's quest pool, if any
     public static EntityQuestComponent create(ResourceLocation tagId, Optional<ResourceLocation> acceptQuestSoundOverride,
                                                Optional<ResourceLocation> finishQuestSoundOverride,
                                                Optional<Boolean> overworldMessageRenderOverride,
@@ -99,7 +97,6 @@ public record EntityQuestComponent(
                 overworldAvailableTextOverride, overworldFinishedTextOverride, Optional.empty());
     }
 
-    // markerTextureOverride comes from the assignment's quest_marker_texture_override, if any
     public static EntityQuestComponent create(ResourceLocation tagId, Optional<ResourceLocation> acceptQuestSoundOverride,
                                                Optional<ResourceLocation> finishQuestSoundOverride,
                                                Optional<Boolean> overworldMessageRenderOverride,
@@ -140,7 +137,6 @@ public record EntityQuestComponent(
         return hasInteraction;
     }
 
-    // Resolves questPoolId's tag to its (single, synthetic) pool.
     public List<QuestPool> getAllQuestPools() {
         if (isNoQuestMarker()) {
             QuestAPI.LOGGER.debug("[EntityQuestComponent] getAllQuestPools called on NO_QUEST marker, returning empty");
@@ -178,7 +174,6 @@ public record EntityQuestComponent(
         return completed != null && completed.contains(questId);
     }
 
-    // in-game day-time this quest was last completed, or -1 if never recorded - only meaningful for a quest with Quest.repeatAfterDays set
     public long getCompletionDayTime(UUID playerId, ResourceLocation questId) {
         Map<ResourceLocation, Long> times = questCompletionTimes.get(playerId);
         if (times == null) {
@@ -187,7 +182,6 @@ public record EntityQuestComponent(
         return times.getOrDefault(questId, -1L);
     }
 
-    // The quest_group this player chose for this pool (see SetQuestGroupReward), if any.
     public Optional<String> getChosenQuestGroup(UUID playerId) {
         return Optional.ofNullable(chosenQuestGroups.get(playerId));
     }
@@ -238,7 +232,6 @@ public record EntityQuestComponent(
                 overworldMessageRenderOverride, overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride, poolBehavior);
     }
 
-    // completionDayTime is recorded regardless of whether the quest is repeatable - only consulted for one that is
     public EntityQuestComponent withCompletedQuest(UUID playerId, ResourceLocation questId, long completionDayTime) {
         Map<UUID, Set<ResourceLocation>> newCompletedQuests = new HashMap<>();
         completedQuests.forEach((k, v) -> newCompletedQuests.put(k, new HashSet<>(v)));
@@ -249,7 +242,6 @@ public record EntityQuestComponent(
         questCompletionTimes.forEach((k, v) -> newCompletionTimes.put(k, new HashMap<>(v)));
         newCompletionTimes.computeIfAbsent(playerId, k -> new HashMap<>()).put(questId, completionDayTime);
 
-        // completing a quest also clears its active-quest entry
         Map<UUID, ActiveQuestData> newActiveQuests = new HashMap<>(activeQuests);
         newActiveQuests.remove(playerId);
 
@@ -257,7 +249,6 @@ public record EntityQuestComponent(
                 overworldMessageRenderOverride, overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride, poolBehavior);
     }
 
-    // lets every completed quest be re-offered and re-completed, e.g. for testing; doesn't touch activeQuests or questCooldowns
     public EntityQuestComponent withoutCompletedQuests(UUID playerId) {
         Map<UUID, Set<ResourceLocation>> newCompletedQuests = new HashMap<>();
         completedQuests.forEach((k, v) -> newCompletedQuests.put(k, new HashSet<>(v)));
@@ -283,6 +274,11 @@ public record EntityQuestComponent(
                 overworldMessageRenderOverride, overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride, poolBehavior);
     }
 
+    public EntityQuestComponent withoutPlayer(UUID playerId) {
+        return withoutActiveQuest(playerId).withoutCompletedQuests(playerId)
+                .withoutChosenQuestGroup(playerId).withoutCooldown(playerId);
+    }
+
     public boolean isOnCooldown(UUID playerId) {
         Long cooldownEnd = questCooldowns.get(playerId);
         if (cooldownEnd == null) {
@@ -301,14 +297,17 @@ public record EntityQuestComponent(
     }
 
     public EntityQuestComponent withCooldown(UUID playerId, long durationMs) {
+        return withCooldown(playerId, durationMs, false);
+    }
+
+    public EntityQuestComponent withCooldown(UUID playerId, long durationMs, boolean keepActiveQuest) {
         long now = System.currentTimeMillis();
         Map<UUID, Long> newCooldowns = new HashMap<>(questCooldowns);
         newCooldowns.values().removeIf(end -> end < now);
         newCooldowns.put(playerId, now + durationMs);
 
-        // cooldown replaces active quest
         Map<UUID, ActiveQuestData> newActiveQuests = new HashMap<>(activeQuests);
-        newActiveQuests.remove(playerId);
+        if (!keepActiveQuest) newActiveQuests.remove(playerId);
 
         return new EntityQuestComponent(questPoolId, newActiveQuests, completedQuests, questCompletionTimes, chosenQuestGroups, newCooldowns, acceptQuestSoundOverride, finishQuestSoundOverride,
                 overworldMessageRenderOverride, overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride, poolBehavior);

@@ -26,7 +26,7 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.Optional;
 
-// no crop_id/crop_tag falls back to the vanilla #minecraft:crops tag; only a fully-grown break counts, layered on the same destroyBlock hook mine_block uses
+// No crop_id/crop_tag falls back to #minecraft:crops, only a fully-grown break counts.
 public record HarvestCropsTask(
         Optional<ResourceLocation> cropId,
         Optional<TagKey<Block>> cropTag,
@@ -124,7 +124,6 @@ public record HarvestCropsTask(
         return true;
     }
 
-    // non-CropBlock age plants (nether wart, stems) fall back to their raw "age" property max instead of hardcoding each block
     private static boolean isFullyGrown(BlockState state) {
         if (state.getBlock() instanceof CropBlock cropBlock) {
             return cropBlock.isMaxAge(state);

@@ -6,7 +6,6 @@ import java.util.Collections;
 import java.util.Set;
 import java.util.WeakHashMap;
 
-// Flags a firework spawned purely for the claim-effect visual as damage-exempt, see FireworkRocketEntityMixin.
 public final class NoDamageFireworks {
 
     private static final Set<FireworkRocketEntity> MARKED = Collections.newSetFromMap(new WeakHashMap<>());

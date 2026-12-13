@@ -9,15 +9,12 @@ import net.minecraft.world.item.ItemStack;
 
 import java.util.List;
 
-// Shared by FabricNetworking/NeoForgeNetworking's handleClaimRewards, so the slot-aware
-// disambiguation (see ClaimRewardsPacket.bringItemSlots) only needs implementing once.
 public final class ClaimRewardsHelper {
 
     private ClaimRewardsHelper() {}
 
-    // Prefers the player's GUI-picked slots when still valid, else falls back to a greedy scan.
-    // Tasks only satisfied as an unused taskChoiceGroup alternative (see Quest.isTaskConsumable) are skipped,
-    // so an "iron or gold" quest doesn't consume both just because both are held.
+    // Prefers the GUI-picked slots when still valid, else a greedy scan.
+    // Tasks only satisfied as an unused taskChoiceGroup alternative are skipped, so "iron or gold" doesn't consume both.
     public static void consumeBringItemTasks(ServerPlayer player, Quest quest, QuestProgress progress,
                                               List<List<Integer>> bringItemSlots) {
         List<QuestTask> tasks = quest.tasks();

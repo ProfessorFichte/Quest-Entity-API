@@ -20,8 +20,7 @@ import net.minecraft.world.item.ItemStack;
 import java.util.Map;
 import java.util.Optional;
 
-// exactly one of itemId/questItem/itemTag is set - itemId for any registered item, questItem for an inline quest-only item
-// (see QuestItemDefinition), itemTag for any item of a tag (e.g. any wool)
+// Exactly one of itemId, questItem (inline quest-only item) or itemTag is set.
 public record BringItemTask(
         Optional<ResourceLocation> itemId,
         Optional<QuestItemDefinition> questItem,
@@ -75,7 +74,6 @@ public record BringItemTask(
         return questItem.map(def -> def.name().getString()).orElse("item");
     }
 
-    // "minecraft:wool" -> "Wool", "c:dyes/red" -> "Red Dyes" style title case of the tag path
     private static String tagDisplayName(TagKey<Item> tag) {
         String[] parts = tag.location().getPath().split("/");
         StringBuilder name = new StringBuilder();
@@ -94,7 +92,6 @@ public record BringItemTask(
             return questItem.get().createStack(1);
         }
         if (itemTag.isPresent()) {
-            // cycles through the tag's items once a second
             var members = BuiltInRegistries.ITEM.getTag(itemTag.get()).map(set -> set.stream().toList()).orElse(java.util.List.of());
             if (members.isEmpty()) return ItemStack.EMPTY;
             int index = (int) ((System.currentTimeMillis() / 1000L) % members.size());
@@ -108,7 +105,7 @@ public record BringItemTask(
         return "task.quest_api.bring_item";
     }
 
-    // unlike other tasks, progress is computed from inventory contents at claim time (see NeoForgeNetworking/FabricNetworking), not tracked incrementally
+    // Progress is computed from the inventory at claim time, not tracked incrementally.
     @Override
     public int getTargetAmount() {
         return amount;

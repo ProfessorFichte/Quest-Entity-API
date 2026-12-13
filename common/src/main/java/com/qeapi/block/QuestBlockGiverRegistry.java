@@ -3,17 +3,13 @@ package com.qeapi.block;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.server.MinecraftServer;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
-// Maps a synthetic negative "entity id" to a block giver's position, so QuestBlock interactions can
-// reuse the existing entityId-keyed packet/GUI plumbing (OpenQuestMenuPacket, AcceptQuestPacket, ...)
-// without widening every packet to carry a BlockPos. Real entity ids are always >= 0, so any negative
-// id unambiguously means "look this up here instead of Level.getEntity". Ids are session-scoped
-// (assigned lazily, never persisted) - a packet referencing one is only ever in flight while its
-// QuestBlockEntity is loaded, since the player had to right-click the block to get the id at all.
+// Negative ids stand for block givers (real entity ids are >= 0), so block quests reuse the entityId packets.
 public final class QuestBlockGiverRegistry {
 
     private QuestBlockGiverRegistry() {}
@@ -29,6 +25,10 @@ public final class QuestBlockGiverRegistry {
 
     public static void release(int id) {
         ID_TO_POS.remove(id);
+    }
+
+    public static List<QuestBlockEntity> loadedGivers(MinecraftServer server) {
+        return ID_TO_POS.keySet().stream().flatMap(id -> resolve(id, server).stream()).toList();
     }
 
     public static boolean isBlockGiverId(int id) {

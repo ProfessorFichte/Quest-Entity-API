@@ -5,8 +5,6 @@ import com.qeapi.network.ClientPacketSender;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 
-// The KeyMapping itself is shared here; actual registration with the key-binding settings screen
-// is platform-specific (Fabric's KeyBindingHelper vs NeoForge's RegisterKeyMappingsEvent).
 public final class QuestKeybinds {
 
     public static final String CATEGORY = "key.categories.quest_api";
@@ -20,9 +18,7 @@ public final class QuestKeybinds {
 
     private QuestKeybinds() {}
 
-    // Called once per client tick from platform code. Only fires while no screen is open - vanilla
-    // routes key input to the open Screen instead once one exists, so closing the journal with the
-    // same key is handled by QuestJournalScreen's own keyPressed override, not here.
+    // Only fires while no screen is open, so closing the journal with the same key is handled in QuestJournalScreen.
     public static void tick() {
         Minecraft minecraft = Minecraft.getInstance();
         while (OPEN_ACTIVE_QUESTS.consumeClick()) {

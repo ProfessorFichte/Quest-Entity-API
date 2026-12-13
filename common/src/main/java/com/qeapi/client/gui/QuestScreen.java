@@ -98,7 +98,6 @@ public class QuestScreen extends Screen {
     private static final ResourceLocation TEXTURE = ResourceLocation.fromNamespaceAndPath(
             QuestAPI.MOD_ID, "textures/gui/quests.png");
 
-    // width is configurable, rest is fixed to the texture
     private static final int DEFAULT_GUI_WIDTH = 240;
     private static final int GUI_HEIGHT = 222;
     private static final int TEXTURE_SIZE = 256;
@@ -112,21 +111,16 @@ public class QuestScreen extends Screen {
     private static final int QUEST_BOX_HEIGHT = 19;
     private static final int VISIBLE_QUESTS = 3;
 
-    // quests.png bakes 3 box styles at these rows (accepted/finished-or-locked/open), picked per quest
-    // state below, not by which of the 3 visible slots it's in. Checkbox and titlebox are one
-    // contiguous strip in the source art - drawn as a single blit so there's no seam between them.
     private static final int STATE_BOX_U = 8;
     private static final int STATE_BOX_ACCEPTED_V = 15;
     private static final int STATE_BOX_FINISHED_OR_LOCKED_V = 34;
     private static final int STATE_BOX_OPEN_V = 53;
 
-    // quest list scrollbar, position relative to right edge - track sits at (219, 14), 14x59 on the 240x222 texture
-    private static final int SCROLLBAR_RIGHT_OFFSET = 21; // GUI_WIDTH - QUEST_SCROLLBAR_X
+    private static final int SCROLLBAR_RIGHT_OFFSET = 21;
     private static final int QUEST_SCROLLBAR_Y = 14;
     private static final int QUEST_SCROLLBAR_WIDTH = 14;
     private static final int QUEST_SCROLLBAR_HEIGHT = 59;
 
-    // standalone 16x16 checkmarks, centered in the 19x19 checkbox slot instead of stretched, so the pixel art stays crisp
     private static final ResourceLocation WHITE_CHECKMARK_TEXTURE = ResourceLocation.fromNamespaceAndPath(
             QuestAPI.MOD_ID, "textures/gui/marker/white_checkmark.png");
     private static final ResourceLocation GREEN_CHECKMARK_TEXTURE = ResourceLocation.fromNamespaceAndPath(
@@ -139,34 +133,23 @@ public class QuestScreen extends Screen {
     private static final int CHECKMARK_SOURCE_SIZE = 16;
     private static final int CHECKMARK_INSET = (CHECK_SIZE - CHECKMARK_SOURCE_SIZE) / 2;
 
-    // size of the green checkmark when overlaid as a "completed" badge (see renderCompletionBadge)
     private static final int COMPLETION_BADGE_SIZE = 8;
 
-    // Dungeon Difficulty's power-level symbol
     private static final ResourceLocation POWER_LEVEL_ICON = ResourceLocation.fromNamespaceAndPath(
             "dungeon_difficulty", "textures/symbol/power_level.png");
-    // Dungeon Difficulty's location-scaling symbol, used for find_structure/visit_biome instead of power_level.png
     private static final ResourceLocation LOCATION_DIFFICULTY_ICON = ResourceLocation.fromNamespaceAndPath(
             "dungeon_difficulty", "textures/symbol/skull_1.png");
 
-    // 22x22 border with a transparent 16x16 center, offset -3,-3 so it lines up over a 16x16 icon.
-    // Used for reward-choice-pool selection and the item-picker overlay's chosen/hovered slot.
     private static final ResourceLocation SELECTION_TEXTURE = ResourceLocation.fromNamespaceAndPath(
             QuestAPI.MOD_ID, "textures/gui/selection.png");
     private static final int SELECTION_SIZE = 22;
     private static final int SELECTION_INSET = (SELECTION_SIZE - 16) / 2;
 
-    // selection.png's border is wider than the 16x16 icon it wraps, so a BringItemTask/TargetItemReward icon
-    // shifts right by this much to clear the info box's left edge. Text shifts further to clear the
-    // border's own overhang - calculateInfoContentHeight has the matching wrap-width math.
     private static final int SELECTION_ICON_X_OFFSET = 5;
     private static final int SELECTION_TEXT_X_OFFSET = 10;
 
-    // shown in a TargetItemReward's slot before an item is picked - same as vanilla's empty loom/slot convention
     private static final ItemStack PICKER_PLACEHOLDER_STACK = new ItemStack(Items.BARRIER);
 
-    // item-picker overlay background, 210x109, drawn over the info box at INFO_BOX_X/Y. Back arrow and
-    // grid frame are baked into the art; only the strings and item icons/borders get drawn on top.
     private static final ResourceLocation ITEM_SELECTION_TEXTURE = ResourceLocation.fromNamespaceAndPath(
             QuestAPI.MOD_ID, "textures/gui/item_selection.png");
     private static final int ITEM_SELECTION_WIDTH = 210;
@@ -190,31 +173,25 @@ public class QuestScreen extends Screen {
     private static final int PICKER_GRID_CELL_SIZE = 18;
     private static final int PICKER_GRID_COLUMNS = 10;
 
-    // widths below get recalculated dynamically from the actual GUI width
     private static final int INFO_BOX_X = 8;
     private static final int INFO_BOX_Y = 82;
     private static final int DEFAULT_INFO_BOX_WIDTH = 210;
     private static final int INFO_BOX_HEIGHT = 109;
 
-    // info scrollbar, position relative to right edge - track at (219, 81), 14x110
-    private static final int INFO_SCROLLBAR_RIGHT_OFFSET = 20; // GUI_WIDTH - INFO_SCROLLBAR_X
+    private static final int INFO_SCROLLBAR_RIGHT_OFFSET = 20;
     private static final int INFO_SCROLLBAR_Y = 81;
     private static final int INFO_SCROLLBAR_WIDTH = 14;
     private static final int INFO_SCROLLBAR_HEIGHT = 110;
 
-    // claim button - (43, 196), 154x19 on the texture
     private static final int CLAIM_BUTTON_X = 43;
     private static final int CLAIM_BUTTON_Y = 196;
     private static final int CLAIM_BUTTON_WIDTH = 154;
     private static final int CLAIM_BUTTON_HEIGHT = 19;
 
-    // trade button, shown when opened from a merchant - top right corner, relative to right edge
-    private static final int TRADE_BUTTON_RIGHT_OFFSET = 19; // GUI_WIDTH - TRADE_BUTTON_X
+    private static final int TRADE_BUTTON_RIGHT_OFFSET = 19;
     private static final int TRADE_BUTTON_Y = 2;
     private static final int TRADE_BUTTON_SIZE = 12;
 
-    // Shown before a dismiss checkbox click actually fires. Same bundled-but-unsupplied-texture
-    // convention as every other DEFAULT_TEXTURE in this mod (see FishingTask.DEFAULT_TEXTURE) - the PNG itself isn't included, only the reference to it.
     private static final ResourceLocation CONFIRM_DIALOG_TEXTURE = ResourceLocation.fromNamespaceAndPath(
             QuestAPI.MOD_ID, "textures/gui/confirm_dialog.png");
     private static final int CONFIRM_DIALOG_ATLAS_SIZE = 256;
@@ -232,7 +209,6 @@ public class QuestScreen extends Screen {
     private static final int CONFIRM_DIALOG_HOVER_U = 0;
     private static final int CONFIRM_DIALOG_HOVER_V = 60;
 
-    // Quest-name marquee timing (see computeMarqueeOffset) - wait, scroll to the end, pause, scroll back, repeat.
     private static final long SCROLL_DELAY_MS = 0;
     private static final long SCROLL_STEP_MS = 150;
     private static final long SCROLL_PAUSE_MS = 2000;
@@ -244,10 +220,6 @@ public class QuestScreen extends Screen {
     private final Set<String> metRequirements;
     private final EntityQuestComponent questComponent;
     private final UUID playerId;
-    // Giver-scoped LineSelectionState fields (see PlayerQuestData) for whichever quest_line_choice root(s)
-    // are in availableQuests: acceptedRoots gates the picker row, resolvedLines/claimedRoots gate the
-    // Claim button. Deliberately not questComponent.hasCompletedQuest - that only flips once the reward
-    // is claimed, so a sibling root's follow_quest_order gate isn't unlocked early.
     private final Optional<String> activeLine;
     private final Set<String> resolvedLines;
     private final Set<ResourceLocation> claimedRoots;
@@ -265,8 +237,6 @@ public class QuestScreen extends Screen {
     private int questScrollOffset = 0;
     private boolean isDraggingQuestScrollbar = false;
 
-    // infoScrollOffset is reused for the item-picker grid too (see renderItemPicker), since the two are
-    // never shown at once. descriptionScrollOffset stashes the description's position across a picker visit.
     private int infoScrollOffset = 0;
     private int descriptionScrollOffset = 0;
     private int maxInfoScroll = 0;
@@ -278,16 +248,12 @@ public class QuestScreen extends Screen {
     private Quest selectedQuest = null;
     private QuestProgress currentProgress;
 
-    // session-lifetime (survives screen close/reopen, not client restart) - a quest's description
-    // only ever animates the first time its detail pane is opened per client session. Both maps are
-    // static rather than instance fields so an in-progress reveal survives the screen being
-    // recreated mid-typewriter (e.g. accepting the quest refreshes the screen).
+    // Static so an in-progress reveal survives the screen being recreated.
     private static final Set<ResourceLocation> shownDescriptions = new HashSet<>();
     private static final Map<ResourceLocation, Long> typewriterStartTimes = new HashMap<>();
 
     private int lastSelectedIndex = -1;
 
-    // which name box the mouse is hovering, and when - same elapsed-time style as typewriterStartMs
     private int hoveredNameBoxIndex = -1;
     private long nameBoxHoverStartMs = 0;
 
@@ -297,90 +263,62 @@ public class QuestScreen extends Screen {
     private final List<ChoiceArea> choiceAreas = new ArrayList<>();
     private final List<LineOptionArea> lineOptionAreas = new ArrayList<>();
 
-    // Which TargetItemReward (index into rewards()) or ambiguous BringItemTask (index into tasks()) the
-    // player is picking an inventory item for. Only one of the two is ever non-null.
     private Integer activePickerRewardIndex = null;
     private Integer activePickerTaskIndex = null;
-    // groupId -> chosen task index; unlike activePickerTaskIndex this persists after the picker closes
     private final Map<String, Integer> selectedChoiceGroupTask = new HashMap<>();
-    private final Map<Integer, Integer> selectedTargetSlots = new HashMap<>(); // reward key (see poolOptionKey) -> chosen inventory slot
-    private final Map<Integer, List<Integer>> selectedBringItemSlots = new HashMap<>(); // taskIndex -> chosen slots
+    private final Map<Integer, Integer> selectedTargetSlots = new HashMap<>();
+    private final Map<Integer, List<Integer>> selectedBringItemSlots = new HashMap<>();
     private final List<PickerCandidateArea> pickerCandidateAreas = new ArrayList<>();
     private final List<PickerOpenArea> pickerOpenAreas = new ArrayList<>();
     private int[] pickerBackButtonBounds = null;
-    // cached each renderItemPicker() call so mouseClicked's drag-start can find the right track without redoing the layout math
     private int pickerGridY;
     private int pickerGridVisibleHeight;
-    // whichever scrollbar was actually clicked - reused by mouseDragged for the rest of that drag
     private int dragTrackY;
     private int dragTrackHeight;
 
     private boolean claimButtonHovered = false;
 
-    // True while the confirm-dismiss overlay is showing, intercepting the dismiss checkbox click it
-    // was opened from until the player picks Confirm or Cancel. Covers both a normal quest and a
-    // quest-line step, since both dismiss through the same DismissQuestPacket path.
     private boolean confirmDismissOpen = false;
     private boolean confirmDismissConfirmHovered = false;
     private boolean confirmDismissCancelHovered = false;
-    // What Yes actually does - set alongside confirmDismissOpen at each trigger site, since the
-    // same dialog is shared by both a normal quest dismiss and a quest-line cancel.
     private Runnable confirmDismissAction;
 
-    private static final int ENTITY_ROTATION_TICKS = 60; // 3 seconds at 20 ticks/second
+    private static final int ENTITY_ROTATION_TICKS = 60;
     private int entityRotationTicks = 0;
     private final Map<Integer, Integer> taskEntityIndices = new HashMap<>();
     private final Map<Integer, List<EntityType<?>>> taskEntityLists = new HashMap<>();
 
-    // same 3-second cadence as entity rotation, but pauses while the mouse hovers the icon so a
-    // player reading a spell's tooltip doesn't have it swap to a different spell mid-read
     private final Map<Integer, Integer> taskSpellIndices = new HashMap<>();
     private final Map<Integer, List<ResourceLocation>> taskSpellLists = new HashMap<>();
-    private final Map<Integer, int[]> taskSpellIconBounds = new HashMap<>(); // last-rendered 16x16 icon bounds
+    private final Map<Integer, int[]> taskSpellIconBounds = new HashMap<>();
     private int lastMouseX = -1;
     private int lastMouseY = -1;
 
-    // apply_status_effect's effect_ids rotation - same pause-while-hovering mechanism as
-    // taskSpellIndices above, just keyed to a list of mob effect ids instead of spells
     private final Map<Integer, Integer> taskEffectIndices = new HashMap<>();
     private final Map<Integer, List<ResourceLocation>> taskEffectLists = new HashMap<>();
     private final Map<Integer, int[]> taskEffectIconBounds = new HashMap<>();
 
-    // Some reward functions (Dungeon Difficulty's SetPowerLevelFunction) roll randomized attribute
-    // values on every call, so this caches the display stack per quest selection instead of re-rolling (and flickering) every frame.
+    // Randomized reward functions roll on every call, so the display stack is cached per selection to avoid flicker.
     private final Map<QuestReward, ItemStack> rewardDisplayItemCache = new HashMap<>();
 
     private int lootTableRotationTicks = 0;
     private final Map<Integer, Integer> rewardItemIndices = new HashMap<>();
     private final Map<Integer, List<ItemStack>> rewardItemLists = new HashMap<>();
 
-    // enhance_item cycles through each of its bundled operations' own icon - same 3-second/pause-
-    // while-hovering cadence as taskSpellIndices above, keyed by reward index instead of task index
     private final Map<Integer, Integer> enhanceOperationIndices = new HashMap<>();
     private final Map<Integer, int[]> enhanceIconBounds = new HashMap<>();
 
     private boolean tradeButtonHovered = false;
     private final boolean openedFromMerchant;
 
-    // carries the task index alongside the task itself so renderEntityKillTooltip can reuse the same
-    // rotation-aware getDisplayEntityForTask/getDisplaySpellForPool the row icon's own text already
-    // used, instead of re-deriving a possibly-different "first candidate"
     private record RichEntityKillTooltip(EntityKillTask killTask, int taskIndex) {}
 
-    // bookPoolId, when present, renders a spell book icon before the spell icons themselves - the pool's
-    // themed book if the content mod ships a model, otherwise the plain spell_engine book
     private record SpellPoolPreview(Optional<ResourceLocation> bookPoolId, List<ResourceLocation> spellIds) {
         SpellPoolPreview(List<ResourceLocation> spellIds) {
             this(Optional.empty(), spellIds);
         }
     }
 
-    // richEntityKill, when present, means this area's tooltip is drawn by renderEntityKillTooltip
-    // instead of the plain text tooltip - vanilla's tooltip pipeline can't render a live entity/spell
-    // icon inline without a mixin into its component dispatch, so this bypasses it entirely for that
-    // one case (see renderTooltips). richIcon is the same idea but for a single static icon (used by
-    // find_structure/visit_biome's location-scaling icon); richSpellPool for a whole row of spell icons
-    // (spell_pool_complete - completing it needs every spell in the pool, not just one).
     private record HoverArea(int x, int y, int width, int height, List<Component> tooltip,
                               Optional<RichEntityKillTooltip> richEntityKill, Optional<ResourceLocation> richIcon,
                               Optional<SpellPoolPreview> richSpellPool) {
@@ -430,7 +368,6 @@ public class QuestScreen extends Screen {
         }
     }
 
-    // isReward: true if index is a reward key (see poolOptionKey), false if it's into selectedQuest.tasks() (BringItemTask)
     private record PickerOpenArea(boolean isReward, int index, int x, int y, int width, int height) {
         boolean contains(int mouseX, int mouseY) {
             return mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height;
@@ -464,17 +401,21 @@ public class QuestScreen extends Screen {
                     .map(EntityQuestComponent.ActiveQuestData::progress)
                     .orElse(null);
         }
-        // scroll position is restored in init(), after the old screen's removed() runs
+    }
+
+    public static void closeFor(int giverId) {
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+        if (mc.screen instanceof QuestScreen open && open.entityId == giverId) mc.setScreen(null);
     }
 
     @Override
     public void removed() {
         super.removed();
         ClientQuestCache.saveScrollPositions(entityId, questScrollOffset, infoScrollOffset, selectedQuestIndex);
-        // checked after setScreen finished: a refresh replaces this screen with one for the same giver
+        // Queued so it runs after setScreen finished.
         net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
         int closedEntityId = entityId;
-        mc.execute(() -> {
+        mc.tell(() -> {
             if (mc.getConnection() == null) return;
             if (!(mc.screen instanceof QuestScreen next) || next.entityId != closedEntityId) {
                 ClientPacketSender.sendCloseQuestMenu(closedEntityId);
@@ -487,8 +428,8 @@ public class QuestScreen extends Screen {
         super.init();
         guiLeft = (width - guiWidth) / 2;
         int minTop = 5;
-        int maxTop = height - GUI_HEIGHT - 45; // leaves room for the hotbar
-        int centeredTop = (height - GUI_HEIGHT) / 2 - 10; // sits a bit above dead center
+        int maxTop = height - GUI_HEIGHT - 45;
+        int centeredTop = (height - GUI_HEIGHT) / 2 - 10;
         guiTop = Math.max(minTop, Math.min(centeredTop, maxTop));
 
         int widthDiff = guiWidth - DEFAULT_GUI_WIDTH;
@@ -498,7 +439,7 @@ public class QuestScreen extends Screen {
         infoScrollbarX = guiWidth - INFO_SCROLLBAR_RIGHT_OFFSET;
         tradeButtonX = guiWidth - TRADE_BUTTON_RIGHT_OFFSET;
 
-        // has to happen here, after the old screen's removed() saved them
+        // Has to happen here, after the old screen's removed() saved them.
         ClientQuestCache.ScrollPositions savedPositions = ClientQuestCache.getScrollPositions(entityId);
         if (savedPositions != null) {
             this.questScrollOffset = savedPositions.questScrollOffset();
@@ -509,14 +450,12 @@ public class QuestScreen extends Screen {
             }
         }
 
-        // active quest wins over a restored saved selection
         if (questComponent.hasActiveQuest(playerId)) {
             questComponent.getActiveQuest(playerId).ifPresent(activeData -> {
                 for (int i = 0; i < availableQuests.size(); i++) {
                     if (availableQuests.get(i).id().equals(activeData.questId())) {
                         this.selectedQuestIndex = i;
                         this.selectedQuest = availableQuests.get(i);
-                        // only auto-scroll if we didn't restore a saved position - the player may have scrolled manually
                         if (savedPositions == null && i >= VISIBLE_QUESTS) {
                             this.questScrollOffset = Math.min(i, availableQuests.size() - VISIBLE_QUESTS);
                         }
@@ -531,7 +470,6 @@ public class QuestScreen extends Screen {
     public void tick() {
         super.tick();
 
-        // selection changed - reset per-quest caches (marquee is hover-driven, resets separately)
         if (selectedQuestIndex != lastSelectedIndex) {
             lastSelectedIndex = selectedQuestIndex;
             taskEntityIndices.clear();
@@ -567,7 +505,6 @@ public class QuestScreen extends Screen {
                 }
             }
 
-            // skip rotating while the player's hovering the icon, so the tooltip doesn't change mid-read
             for (Map.Entry<Integer, List<ResourceLocation>> entry : taskSpellLists.entrySet()) {
                 int taskIndex = entry.getKey();
                 List<ResourceLocation> spells = entry.getValue();
@@ -583,7 +520,6 @@ public class QuestScreen extends Screen {
                 taskSpellIndices.put(taskIndex, (currentIndex + 1) % spells.size());
             }
 
-            // same pause-while-hovering rule, applied to apply_status_effect's rotating effect_ids icon
             for (Map.Entry<Integer, List<ResourceLocation>> entry : taskEffectLists.entrySet()) {
                 int taskIndex = entry.getKey();
                 List<ResourceLocation> effects = entry.getValue();
@@ -599,7 +535,6 @@ public class QuestScreen extends Screen {
                 taskEffectIndices.put(taskIndex, (currentIndex + 1) % effects.size());
             }
 
-            // same pause-while-hovering rule, applied to enhance_item's rotating operation icon
             if (selectedQuest != null) {
                 List<QuestReward> rewards = selectedQuest.rewards();
                 for (int i = 0; i < rewards.size(); i++) {
@@ -635,11 +570,9 @@ public class QuestScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        // this screen fully overrides render() instead of delegating to Screen's background dispatch,
-        // so we have to dim the world manually to match vanilla inventory/container screens
         this.renderTransparentBackground(graphics);
 
-        this.lastMouseX = mouseX; // for tick()'s spell-rotation pause-on-hover check
+        this.lastMouseX = mouseX;
 
         this.lastMouseY = mouseY;
 
@@ -674,13 +607,10 @@ public class QuestScreen extends Screen {
         }
     }
 
-    // Locks come from the server (giver's tier_gating). Only shows up with show_all_quests on,
-    // otherwise locked quests aren't sent at all.
     private boolean isQuestLocked(Quest quest) {
         return lockedQuests.contains(quest.id());
     }
 
-    // Listed for OPs but the giver isn't offering it right now.
     private boolean isQuestNotOffered(Quest quest) {
         return notOfferedQuests.contains(quest.id());
     }
@@ -713,8 +643,6 @@ public class QuestScreen extends Screen {
 
             if (questIndex < availableQuests.size()) {
                 Quest quest = availableQuests.get(questIndex);
-                // a line-root never enters questComponent's active-quest map (see isLineRootQuest's
-                // javadoc), so its checkbox state is driven by acceptedRoots/claimedRoots instead
                 boolean isActive = isLineRootQuest(quest)
                         ? acceptedRoots.contains(quest.id()) && !claimedRoots.contains(quest.id())
                         : questComponent.getActiveQuest(playerId)
@@ -724,8 +652,6 @@ public class QuestScreen extends Screen {
                 boolean isLocked = !isCompleted && isQuestLocked(quest);
                 boolean isNotOffered = !isCompleted && !isLocked && isQuestNotOffered(quest);
 
-                // isActive wins over isCompleted here and below - a repeatable quest being re-run is
-                // technically both, but should read as active, not "already done"
                 int stateBoxV = isActive ? STATE_BOX_ACCEPTED_V
                         : (isCompleted || isLocked || isNotOffered) ?STATE_BOX_FINISHED_OR_LOCKED_V
                         : STATE_BOX_OPEN_V;
@@ -752,7 +678,7 @@ public class QuestScreen extends Screen {
                 graphics.enableScissor(nameBoxX + 2, slotY + 1, nameBoxX + questBoxWidth - 2, slotY + QUEST_BOX_HEIGHT - 1);
 
                 if (hoveredNameBoxIndex == questIndex && font.width(questName) > maxTextWidth) {
-                    int maxScrollOffset = font.width(questName) - maxTextWidth + 10; // extra padding
+                    int maxScrollOffset = font.width(questName) - maxTextWidth + 10;
                     long elapsedMs = System.currentTimeMillis() - nameBoxHoverStartMs;
                     int scrollOffset = computeMarqueeOffset(elapsedMs, maxScrollOffset);
                     graphics.drawString(font, questName, nameBoxX + 3 - scrollOffset, slotY + 6, textColor, false);
@@ -766,8 +692,6 @@ public class QuestScreen extends Screen {
 
                 graphics.disableScissor();
             } else {
-                // no quest in this slot - default to the Finished/Locked box style rather than
-                // whatever was baked into that row's spot in the background texture
                 graphics.blit(TEXTURE, checkboxX, slotY, STATE_BOX_U, STATE_BOX_FINISHED_OR_LOCKED_V,
                         (nameBoxX - checkboxX) + questBoxWidth, QUEST_BOX_HEIGHT, TEXTURE_SIZE, TEXTURE_SIZE);
             }
@@ -796,8 +720,6 @@ public class QuestScreen extends Screen {
         return 0;
     }
 
-    // Completed and not due again. A repeatable quest whose timer ran out counts as open,
-    // so it can be accepted again.
     private boolean isFinished(Quest quest) {
         if (!questComponent.hasCompletedQuest(playerId, quest.id())) return false;
         if (quest.repeatAfterDays().isEmpty() || minecraft == null || minecraft.level == null) return true;
@@ -805,8 +727,6 @@ public class QuestScreen extends Screen {
         return !quest.isDueForRepeat(completedAt, minecraft.level.getDayTime());
     }
 
-    // null unless selectedQuest is a completed, still-cooling-down repeatable quest. Minutes assume
-    // normal tick speed, same as Quest.remainingRepeatTicks/isDueForRepeat.
     private String getRefreshTimerText() {
         if (selectedQuest == null || selectedQuest.repeatAfterDays().isEmpty()) return null;
         if (!questComponent.hasCompletedQuest(playerId, selectedQuest.id())) return null;
@@ -903,7 +823,6 @@ public class QuestScreen extends Screen {
                         iconRendered = true;
                     }
                 } else if (requirement.getDisplayTexture().isPresent()) {
-                    // always show the actual icon, with a green checkmark badge overlaid when met, rather than swapping it out
                     if (!renderTextureOverride(graphics, requirement.textureOverrideId(), iconX, currentY - 2, isMet)) {
                         ResourceLocation texture = requirement.getDisplayTexture().get();
                         graphics.blit(texture, iconX, currentY - 2, 0, 0, 16, 16, 16, 16);
@@ -921,9 +840,8 @@ public class QuestScreen extends Screen {
                         graphics.drawString(font, line, textX, currentY, textColor, false);
                         currentY += 10;
                     }
-                    currentY = Math.max(currentY, rowStartY + 18); // reserve the icon's height so short requirements don't overlap the next one
+                    currentY = Math.max(currentY, rowStartY + 18);
                 } else {
-                    // nothing to badge, so just color the bullet text green when met
                     List<FormattedCharSequence> reqLines = font.split(
                             Component.literal("\u2022 ").append(reqText), infoWidth);
                     for (var line : reqLines) {
@@ -941,7 +859,7 @@ public class QuestScreen extends Screen {
                         fullTaskChoice.get().requiredCount(), fullTaskChoice.get().totalMembers())
                 : Component.translatable("gui.quest_api.tasks");
         graphics.drawString(font, tasksHeader.copy().withStyle(ChatFormatting.UNDERLINE), infoX, currentY, 0x000000, false);
-        currentY += 14; // extra spacing so icons don't overlap the header
+        currentY += 14;
 
         QuestProgress progress = getProgressForQuest(selectedQuest);
         if (selectedQuest.stageCount() > 1) {
@@ -954,15 +872,11 @@ public class QuestScreen extends Screen {
             if (task instanceof com.qeapi.quest.task.SkippedTask) continue;
             boolean complete = task.isComplete(progress, i);
             boolean taskLocked = !selectedQuest.isTaskUnlocked(progress, i);
-            // "(OR)" hint on every choice_group member except the group's own last one in list order (see
-            // QuestTask.choiceGroup/Quest.isComplete). Suppressed when the whole quest is one group, since
-            // the header already says "Choose Tasks: (X/Y)".
             boolean showOrHint = fullTaskChoice.isEmpty() && task.choiceGroup().isPresent() && selectedQuest.tasks().stream()
                     .skip(i + 1)
                     .anyMatch(other -> other.choiceGroup().equals(task.choiceGroup()));
-            // BringItemTask completion is recomputed live off current inventory count, so unlike every
-            // other task it isn't a permanent "done" signal - the text color stays neutral even when
-            // complete, since it can flip back to false the moment the item's spent elsewhere.
+            // BringItemTask completion is live and can flip back to false,
+            // so the text color stays neutral even when complete.
             int color = taskLocked ? 0x808080 : 0x404040;
 
             int iconX = infoX;
@@ -980,7 +894,6 @@ public class QuestScreen extends Screen {
                 }
             } else if (task instanceof SpellCastTask spellCastTask && SpellEngineClientCompat.isLoaded()
                     && minecraft.player != null) {
-                // resolve to the actual translated spell/school name instead of the raw id/tag
                 Optional<String> resolvedName = Optional.empty();
                 if (!spellCastTask.spellIds().isEmpty()) {
                     resolvedName = Optional.of(SpellEngineClientCompat.spellName(spellCastTask.spellIds().get(0), minecraft.player));
@@ -990,7 +903,6 @@ public class QuestScreen extends Screen {
                         resolvedName = Optional.of(SpellEngineClientCompat.spellName(currentSpell, minecraft.player));
                     }
                 } else if (!spellCastTask.spellSchools().isEmpty()) {
-                    // "spell of school Arcane" reads awkwardly as a task name - "Arcane Spell" instead
                     resolvedName = Optional.of(SpellEngineClientCompat.schoolDisplayName(spellCastTask.spellSchools().get(0)).getString() + " Spell");
                 }
 
@@ -1016,7 +928,6 @@ public class QuestScreen extends Screen {
                 }
             } else if (task instanceof SpellPoolCompleteTask poolCompleteTask && poolCompleteTask.spellPool().isPresent()
                     && SpellEngineClientCompat.isLoaded()) {
-                // named after the pool as a whole, not one representative spell like spell_bind/spell_cast
                 String resolvedName = SpellEngineClientCompat.poolDisplayName(poolCompleteTask.spellPool().get());
                 int current = Math.min(progress.getTaskProgress(i), poolCompleteTask.amount());
                 taskText = Component.translatable("task.quest_api.spell_pool_complete_dynamic",
@@ -1034,9 +945,6 @@ public class QuestScreen extends Screen {
                 }
                 textX = iconX + SELECTION_ICON_X_OFFSET + 16;
 
-                // the entity/entity-list, its spell/power-level/biome/etc. filters, and the current
-                // rotation index all used to be split across the live-rendered entity icon and a
-                // separate adjacent spell icon - now it's one static icon with everything in its tooltip
                 if (currentY >= guiTop + INFO_BOX_Y && currentY + 16 <= guiTop + INFO_BOX_Y + INFO_BOX_HEIGHT) {
                     List<Component> entityTooltip = new ArrayList<>();
                     entityTooltip.add(taskText.copy().withStyle(ChatFormatting.WHITE));
@@ -1061,14 +969,12 @@ public class QuestScreen extends Screen {
                 }
             } else if (task instanceof BringItemTask bringTask) {
                 ItemStack itemStack = bringTask.getDisplayStack();
-                // ungrouped tasks are always "chosen"; a choice_group alternative only counts once
-                // actually clicked (see the PickerOpenArea handler), so holding both doesn't light up both
                 int taskIndex = i;
                 boolean isChosenAlternative = task.choiceGroup()
                         .map(groupId -> selectedChoiceGroupTask.getOrDefault(groupId, -1) == taskIndex)
                         .orElse(true);
                 if (!itemStack.isEmpty()) {
-                    int pickerIconX = iconX + SELECTION_ICON_X_OFFSET; // clears the info box's left edge, same as TargetItemReward's picker icon
+                    int pickerIconX = iconX + SELECTION_ICON_X_OFFSET;
                     if (!renderTextureOverride(graphics, bringTask.textureOverrideId(), pickerIconX - 2, currentY, complete)) {
                         graphics.renderItem(itemStack, pickerIconX - 2, currentY);
                         if (complete && isChosenAlternative) {
@@ -1082,11 +988,8 @@ public class QuestScreen extends Screen {
                     }
                     textX = iconX + 18 + SELECTION_TEXT_X_OFFSET;
 
-                    // Always offer the picker, even with only one matching stack - otherwise the server just
-                    // consumes whichever it hits first in slot order (see ClaimRewardsHelper's greedy fallback).
-                    // Gated on !taskLocked since a locked task's progress reads 0 regardless of what's held.
-                    // A choice_group member skips the "has matching items" check too, so switching to an
-                    // alternative you're not currently holding stays possible.
+                    // Always offer the picker, even with one matching stack, otherwise the server consumes whichever it hits first.
+                    // A locked task or a choice_group member skips the "has matching items" check.
                     if (minecraft.player != null && isSelectedQuestActive() && !taskLocked
                             && (task.choiceGroup().isPresent() || bringTask.countMatchingItems(minecraft.player.getInventory().items) > 0)
                             && currentY >= guiTop + INFO_BOX_Y && currentY + 16 <= guiTop + INFO_BOX_Y + INFO_BOX_HEIGHT) {
@@ -1131,7 +1034,6 @@ public class QuestScreen extends Screen {
                 }
             } else if (task instanceof MineBlockTask mineBlockTask) {
                 if (!renderTextureOverride(graphics, mineBlockTask.textureOverrideId(), iconX + SELECTION_ICON_X_OFFSET - 2, currentY, complete)) {
-                    // generic icon, not the specific block being mined - same idea as the other action-counting tasks
                     graphics.renderItem(new ItemStack(Items.IRON_PICKAXE), iconX + SELECTION_ICON_X_OFFSET - 2, currentY);
                     if (complete) {
                         renderCompletionBadge(graphics, iconX + SELECTION_ICON_X_OFFSET - 2, currentY);
@@ -1170,8 +1072,6 @@ public class QuestScreen extends Screen {
                 textX = iconX + SELECTION_ICON_X_OFFSET + 16;
             } else if (task instanceof EnchantingTask enchantingTask) {
                 if (!renderTextureOverride(graphics, enchantingTask.textureOverrideId(), iconX + SELECTION_ICON_X_OFFSET - 2, currentY, complete)) {
-                    // no bundled default texture for this one (unlike anvil/smithing/crafting) - the
-                    // vanilla enchanting table item reads clearly enough on its own
                     graphics.renderItem(new ItemStack(Items.ENCHANTING_TABLE), iconX + SELECTION_ICON_X_OFFSET - 2, currentY);
                     if (complete) {
                         renderCompletionBadge(graphics, iconX + SELECTION_ICON_X_OFFSET - 2, currentY);
@@ -1404,7 +1304,6 @@ public class QuestScreen extends Screen {
                 }
                 textX = iconX + SELECTION_ICON_X_OFFSET + 16;
             }
-            // no special icon - textX stays at its default (iconX + 2), rendered as a colored bullet below
             String prefix = (textX == iconX + 2) ? "\u2022 " : "";
             String taskStr = prefix + taskText.getString()
                     + (taskLocked ? " " + Component.translatable("gui.quest_api.task_locked").getString() : "")
@@ -1418,10 +1317,6 @@ public class QuestScreen extends Screen {
                     currentY += 10;
                 }
             }
-            // BringItemTask's border is 22px tall and needs its own +3 breathing room below it (same as
-            // between two bordered rewards); every other task reserves at least 16 + SELECTION_INSET + 3
-            // regardless of its own icon, since the next task could be a BringItemTask whose border
-            // overhangs upward by SELECTION_INSET past its own row start
             currentY += (task instanceof BringItemTask) ? SELECTION_SIZE + 3 : Math.max(18, 16 + SELECTION_INSET + 3);
 
             if (task instanceof QuestLineChoiceTask lineChoiceTask) {
@@ -1448,14 +1343,9 @@ public class QuestScreen extends Screen {
         for (int i = 0; i < rewards.size(); i++) {
             int rowStartY = currentY;
             currentY = renderReward(graphics, rewards.get(i), i, infoX, currentY, infoWidth, mouseX, mouseY);
-            // any reward can be followed by a bordered TargetItemReward, whose border overhangs
-            // upward by SELECTION_INSET past its own y - reserve that clearance (plus the same +3
-            // breathing room used between two bordered rows) regardless of what this row actually was,
-            // or a short row lets the next border crowd right up against its icon
             currentY = Math.max(currentY, rowStartY + 16 + SELECTION_INSET + 3);
         }
 
-        // Reward choice pools - player must pick exactly `pick` options per pool before claiming
         if (!selectedQuest.rewardChoicePools().isEmpty()) {
             currentY = renderRewardChoicePools(graphics, infoX, currentY, infoWidth, mouseX, mouseY);
         }
@@ -1476,13 +1366,9 @@ public class QuestScreen extends Screen {
     private static final int LINE_OPTION_SPACING = 4;
     private static final int LINE_OPTION_STEP = LINE_OPTION_ICON_SIZE + LINE_OPTION_SPACING;
 
-    // Wraps every available LineOption's icon into a row within maxWidth, bordering whichever matches
-    // activeLine or badging it if already in resolvedLines (and skipping its click area). Mirrors
-    // lineOptionsRowHeight's wrap math exactly, since that one predicts this method's total height
-    // without actually rendering. See mouseClicked's lineOptionAreas handling for what a click does.
     private int renderLineOptionsRow(GuiGraphics graphics, QuestLineChoiceTask task, int x, int startY, int maxWidth, int mouseX, int mouseY) {
         List<QuestLineChoiceTask.LineOption> options = task.availableLineOptions();
-        int startX = x + SELECTION_ICON_X_OFFSET - 2; // lines up with the task/reward icon column above
+        int startX = x + SELECTION_ICON_X_OFFSET - 2;
         int usableWidth = maxWidth - (SELECTION_ICON_X_OFFSET - 2);
         int offset = 0;
         int rowY = startY;
@@ -1520,7 +1406,6 @@ public class QuestScreen extends Screen {
         return rowY + LINE_OPTION_STEP;
     }
 
-    // non-rendering counterpart of renderLineOptionsRow, for calculateInfoContentHeight
     private static int lineOptionsRowHeight(List<QuestLineChoiceTask.LineOption> options, int maxWidth) {
         if (options.isEmpty()) return 0;
 
@@ -1590,7 +1475,7 @@ public class QuestScreen extends Screen {
         }
 
         if (!selectedQuest.requirements().isEmpty()) {
-            height += 11; // requirements header
+            height += 11;
             for (QuestRequirement requirement : selectedQuest.requirements()) {
                 boolean hasIcon = requirement instanceof HasItemRequirement || requirement.getDisplayTexture().isPresent();
                 List<FormattedCharSequence> reqLines = hasIcon
@@ -1601,7 +1486,7 @@ public class QuestScreen extends Screen {
             height += 6;
         }
 
-        height += 14; // tasks header, with extra spacing
+        height += 14;
 
         QuestProgress progress = getProgressForQuest(selectedQuest);
         if (selectedQuest.stageCount() > 1) height += 10;
@@ -1613,11 +1498,8 @@ public class QuestScreen extends Screen {
 
             int textX = 2;
             if (task instanceof BringItemTask) {
-                // selection.png-bordered icon, shifted right - always the case for this task once it
-                // renders an icon at all, whether that's the live item or a texture_override_id
                 textX = 18 + SELECTION_TEXT_X_OFFSET;
             } else if (task.textureOverrideId().isPresent()) {
-                // an override always wins and always renders as a single 16x16 icon
                 textX = SELECTION_ICON_X_OFFSET + 16;
             } else if (task instanceof EntityKillTask || task instanceof ItemUsedTask
                     || task instanceof BrewPotionTask || task instanceof MineBlockTask
@@ -1649,17 +1531,14 @@ public class QuestScreen extends Screen {
         }
 
         height += 6;
-        height += 14; // rewards header, with extra spacing
+        height += 14;
 
-        // has to match the width/prefix conventions renderReward actually uses per reward type
         for (QuestReward reward : selectedQuest.rewards()) {
-            // every row reserves this minimum regardless of its own type, since the next reward could
-            // be a bordered TargetItemReward whose border overhangs upward by SELECTION_INSET past y
             height += Math.max(rewardRowHeight(reward, false), 16 + SELECTION_INSET + 3);
         }
 
         for (RewardChoicePool pool : selectedQuest.rewardChoicePools()) {
-            height += 12; // "Choose X/Y of Z:" header
+            height += 12;
             for (RewardChoicePool.Option option : pool.options()) {
                 if (option.isAvailable()) {
                     height += rewardRowHeight(option.reward(), true);
@@ -1671,16 +1550,10 @@ public class QuestScreen extends Screen {
         return height;
     }
 
-    // has to match the width/prefix conventions renderReward actually uses per reward type
     private int rewardRowHeight(QuestReward reward, boolean inPool) {
         boolean hasIcon = rewardHasIcon(reward);
         int textWidth = hasIcon ? (infoBoxWidth - 8 - 20 - SELECTION_TEXT_X_OFFSET) : (infoBoxWidth - 8);
-        String displayText;
-        if (reward instanceof SpellBindReward spellBind && SpellEngineClientCompat.isLoaded() && minecraft.player != null) {
-            displayText = SpellEngineClientCompat.spellBindText(spellBind, minecraft.player).getString();
-        } else {
-            displayText = reward.getDisplayText().getString();
-        }
+        String displayText = RewardTexts.text(reward).getString();
         String rewardStr = hasIcon ? displayText : "• " + displayText;
         List<FormattedCharSequence> rewardLines = font.split(Component.literal(rewardStr), textWidth);
         int lineHeight = 4 + rewardLines.size() * 10 + 4;
@@ -1688,26 +1561,20 @@ public class QuestScreen extends Screen {
         return targeted != null ? Math.max(lineHeight, SELECTION_SIZE + 3) : lineHeight;
     }
 
-    // rewardIndex is a reward key: the index into selectedQuest.rewards(), or poolOptionKey(...) for a pool option
     private int renderReward(GuiGraphics graphics, QuestReward reward, int rewardIndex, int x, int y, int maxWidth, int mouseX, int mouseY) {
         if (reward instanceof LootTableReward lootReward) {
             return renderLootTableReward(graphics, lootReward, x, y, maxWidth, mouseX, mouseY);
         }
 
-        // handled first (before the texture-override shortcut below) since its own render method
-        // applies the override internally while still preserving the item-picker interaction
         TargetItemReward targeted = TargetItemReward.picker(reward);
         if (targeted != null && rewardIndex >= 0) {
             return renderTargetItemReward(graphics, reward, targeted, rewardIndex, x, y, maxWidth);
         }
 
-        // every icon below aligns to this exact x/text/wrap math so a plain icon lines up with a
-        // TargetItemReward's bordered one (see renderTargetItemReward) instead of sitting ~5px left of it
         int iconX = x + SELECTION_ICON_X_OFFSET - 2;
         int textX = x + 18 + SELECTION_TEXT_X_OFFSET;
         int wrapWidth = maxWidth - 20 - SELECTION_TEXT_X_OFFSET;
 
-        // bundle rewards without a picker (enhance_equipment) rotate through their operations' icons
         if (reward instanceof OperationBundleReward bundle && reward.textureOverrideId().isEmpty()) {
             EnhanceOperation current = getCurrentEnhanceOperation(Math.max(rewardIndex, 0), bundle);
             if (rewardIndex >= 0) {
@@ -1717,7 +1584,7 @@ public class QuestScreen extends Screen {
                 graphics.blit(RepairItemReward.DEFAULT_TEXTURE, iconX, y, 0, 0, 16, 16, 16, 16);
             }
 
-            List<FormattedCharSequence> bundleLines = font.split(Component.literal(reward.getDisplayText().getString()), wrapWidth);
+            List<FormattedCharSequence> bundleLines = font.split(Component.literal(RewardTexts.text(reward).getString()), wrapWidth);
             for (int lineIdx = 0; lineIdx < bundleLines.size(); lineIdx++) {
                 graphics.drawString(font, bundleLines.get(lineIdx), textX, y + 4 + (lineIdx * 10), 0x404040, false);
             }
@@ -1727,9 +1594,6 @@ public class QuestScreen extends Screen {
         if (reward.textureOverrideId().isPresent()) {
             graphics.blit(reward.textureOverrideId().get(), iconX, y, 0, 0, 16, 16, 16, 16);
 
-            // Pufferfish's Skills rewards keep skill_tree_id out of the always-visible text (see
-            // SkillExperienceReward/SkillLevelReward's getDisplayText) - this shortcut bypasses
-            // renderSkillTreeReward's own tooltip, so it needs to add it independently here too
             Optional<ResourceLocation> skillTreeId = reward instanceof SkillExperienceReward skillExp
                     ? Optional.of(skillExp.skillTreeId())
                     : reward instanceof SkillLevelReward skillLevel ? Optional.of(skillLevel.skillTreeId()) : Optional.empty();
@@ -1738,7 +1602,7 @@ public class QuestScreen extends Screen {
                         List.of(Component.literal(skillTreeId.get().toString()).withStyle(ChatFormatting.GRAY))));
             }
 
-            String rewardStr = reward.getDisplayText().getString();
+            String rewardStr = RewardTexts.text(reward).getString();
             List<FormattedCharSequence> rewardLines = font.split(Component.literal(rewardStr), wrapWidth);
             for (int lineIdx = 0; lineIdx < rewardLines.size(); lineIdx++) {
                 graphics.drawString(font, rewardLines.get(lineIdx), textX, y + 4 + (lineIdx * 10), 0x404040, false);
@@ -1754,13 +1618,12 @@ public class QuestScreen extends Screen {
             ItemStack stack = cachedDisplayItem;
             graphics.renderItem(stack, iconX, y);
 
-            // no tooltip for experience rewards (bottle of enchanting)
             if (!isExperienceReward && y >= guiTop + INFO_BOX_Y && y + 16 <= guiTop + INFO_BOX_Y + INFO_BOX_HEIGHT) {
                 hoverAreas.add(new HoverArea(iconX, y, 16, 16,
                         Screen.getTooltipFromItem(minecraft, stack)));
             }
 
-            String rewardStr = reward.getDisplayText().getString();
+            String rewardStr = RewardTexts.text(reward).getString();
             List<FormattedCharSequence> rewardLines = font.split(Component.literal(rewardStr), wrapWidth);
 
             for (int lineIdx = 0; lineIdx < rewardLines.size(); lineIdx++) {
@@ -1795,7 +1658,7 @@ public class QuestScreen extends Screen {
                     hoverAreas.add(new HoverArea(iconX, y, 16, 16, effectTooltip));
                 }
 
-                String rewardStr = reward.getDisplayText().getString();
+                String rewardStr = RewardTexts.text(reward).getString();
                 List<FormattedCharSequence> rewardLines = font.split(Component.literal(rewardStr), wrapWidth);
 
                 for (int lineIdx = 0; lineIdx < rewardLines.size(); lineIdx++) {
@@ -1803,7 +1666,7 @@ public class QuestScreen extends Screen {
                 }
                 return y + 4 + rewardLines.size() * 10 + 4;
             } else {
-                String rewardStr = "\u2022 " + reward.getDisplayText().getString();
+                String rewardStr = "\u2022 " + RewardTexts.text(reward).getString();
                 List<FormattedCharSequence> rewardLines = font.split(Component.literal(rewardStr), maxWidth);
 
                 for (int lineIdx = 0; lineIdx < rewardLines.size(); lineIdx++) {
@@ -1813,20 +1676,18 @@ public class QuestScreen extends Screen {
             }
         } else if (reward instanceof SkillExperienceReward || reward instanceof SkillLevelReward
                 || reward instanceof SetQuestGroupReward) {
-            // texture_override_id (this type's only icon concept) is handled by the top-of-method
-            // shortcut - reaching here means it was absent, so this is always the generic fallback.
             Optional<ResourceLocation> skillTreeId = reward instanceof SkillExperienceReward skillExp
                     ? Optional.of(skillExp.skillTreeId())
                     : reward instanceof SkillLevelReward skillLevel ? Optional.of(skillLevel.skillTreeId()) : Optional.empty();
-            return renderSkillTreeReward(graphics, Optional.empty(), reward.getDisplayText().getString(), x, y, maxWidth, skillTreeId);
+            return renderSkillTreeReward(graphics, Optional.empty(), RewardTexts.text(reward).getString(), x, y, maxWidth, skillTreeId);
         } else if (reward instanceof LevelZSkillLevelReward levelZSkillLevel) {
             Optional<ResourceLocation> icon = LevelZCompat.isLoaded()
                     ? Optional.of(LevelZCompat.skillIcon(levelZSkillLevel.skillId())) : Optional.empty();
-            return renderSkillTreeReward(graphics, icon, reward.getDisplayText().getString(), x, y, maxWidth, Optional.empty());
+            return renderSkillTreeReward(graphics, icon, RewardTexts.text(reward).getString(), x, y, maxWidth, Optional.empty());
         } else if (reward instanceof SpellScrollReward spellScrollReward && SpellEngineClientCompat.isLoaded()) {
             return renderSpellScrollReward(graphics, spellScrollReward, x, y, maxWidth);
         } else {
-            String rewardStr = "\u2022 " + reward.getDisplayText().getString();
+            String rewardStr = "\u2022 " + RewardTexts.text(reward).getString();
             List<FormattedCharSequence> rewardLines = font.split(Component.literal(rewardStr), maxWidth);
 
             for (int lineIdx = 0; lineIdx < rewardLines.size(); lineIdx++) {
@@ -1837,10 +1698,6 @@ public class QuestScreen extends Screen {
         }
     }
 
-    // Generic icon+text row: the quest author's own icon if given, else a generic experience-bottle icon -
-    // shared by Pufferfish's Skills rewards (category icon isn't queryable via its stable API) and SetQuestGroupReward.
-    // tooltipId, when present, is shown as an extra hover-only line - used by Pufferfish's Skills rewards
-    // to surface the raw skill_tree_id without cluttering the always-visible reward text with it.
     private int renderSkillTreeReward(GuiGraphics graphics, Optional<ResourceLocation> icon, String rewardStr,
                                        int x, int y, int maxWidth, Optional<ResourceLocation> tooltipId) {
         int iconX = x + SELECTION_ICON_X_OFFSET - 2;
@@ -1866,27 +1723,26 @@ public class QuestScreen extends Screen {
         return y + 4 + rewardLines.size() * 10 + 4;
     }
 
-    // generic scroll icon - the actual spell is only rolled server-side at claim time, nothing specific to preview
     private int renderSpellScrollReward(GuiGraphics graphics, SpellScrollReward reward, int x, int y, int maxWidth) {
         int iconX = x + SELECTION_ICON_X_OFFSET - 2;
         int textX = x + 18 + SELECTION_TEXT_X_OFFSET;
         int wrapWidth = maxWidth - 20 - SELECTION_TEXT_X_OFFSET;
 
-        graphics.renderItem(SpellEngineClientCompat.genericScrollItemStack(reward.pool()), iconX, y);
+        graphics.renderItem(reward.picksFromBook() ? SpellEngineClientCompat.bookScrollItemStack(reward) : SpellEngineClientCompat.genericScrollItemStack(reward.pool()), iconX, y);
 
-        if (minecraft.level != null && y >= guiTop + INFO_BOX_Y && y + 16 <= guiTop + INFO_BOX_Y + INFO_BOX_HEIGHT) {
+        if (!reward.picksFromBook() && minecraft.level != null && y >= guiTop + INFO_BOX_Y && y + 16 <= guiTop + INFO_BOX_Y + INFO_BOX_HEIGHT) {
             List<ResourceLocation> spells = reward.spellId().map(List::of).orElseGet(() ->
                     reward.pool().map(pool -> SpellEngineClientCompat.spellsInPool(minecraft.level, pool,
                             reward.tierMin(), reward.tierMax(), reward.excludedSpells())).orElse(List.of()));
             if (!spells.isEmpty()) {
-                List<Component> tooltip = List.of(reward.getDisplayText().copy().withStyle(ChatFormatting.WHITE));
+                List<Component> tooltip = List.of(RewardTexts.text(reward).copy().withStyle(ChatFormatting.WHITE));
                 hoverAreas.add(reward.pool().isPresent()
                         ? HoverArea.withSpellPool(iconX, y, 16, 16, tooltip, reward.pool().get(), spells)
                         : HoverArea.withSpellPool(iconX, y, 16, 16, tooltip, spells));
             }
         }
 
-        String rewardStr = reward.getDisplayText().getString();
+        String rewardStr = RewardTexts.text(reward).getString();
         List<FormattedCharSequence> rewardLines = font.split(Component.literal(rewardStr), wrapWidth);
         for (int lineIdx = 0; lineIdx < rewardLines.size(); lineIdx++) {
             graphics.drawString(font, rewardLines.get(lineIdx), textX, y + 4 + (lineIdx * 10), 0x404040, false);
@@ -1895,7 +1751,6 @@ public class QuestScreen extends Screen {
         return y + 4 + rewardLines.size() * 10 + 4;
     }
 
-    // renders each pool as a header + its options, tracking clickable regions in choiceAreas
     private int renderRewardChoicePools(GuiGraphics graphics, int x, int y, int maxWidth, int mouseX, int mouseY) {
         List<RewardChoicePool> pools = selectedQuest.rewardChoicePools();
         int currentY = y;
@@ -1916,15 +1771,13 @@ public class QuestScreen extends Screen {
             currentY += 12;
 
             for (int optionIndex = 0; optionIndex < pool.options().size(); optionIndex++) {
-                if (!pool.options().get(optionIndex).isAvailable()) continue; // required_mod not loaded
+                if (!pool.options().get(optionIndex).isAvailable()) continue;
                 QuestReward option = pool.options().get(optionIndex).reward();
                 boolean isSelected = selected.contains(optionIndex);
                 int optionStartY = currentY;
 
                 currentY = renderReward(graphics, option, poolOptionKey(poolIndex, optionIndex), x, currentY, maxWidth, mouseX, mouseY);
 
-                // border goes around the option's own icon (which renderReward placed at
-                // x + SELECTION_ICON_X_OFFSET - 2), not the whole row; picker options draw their own
                 boolean picker = TargetItemReward.picker(option) != null;
                 if (isSelected && rewardHasIcon(option) && !picker) {
                     renderSelectionBorder(graphics, x + SELECTION_ICON_X_OFFSET - 2, optionStartY);
@@ -1990,10 +1843,6 @@ public class QuestScreen extends Screen {
         return operations.get(index % operations.size());
     }
 
-    // "nothing picked yet" placeholder icon for a TargetItemReward, dispatched by concrete type - works
-    // the same whether it's a standalone reward or one of enhance_item's own operations, since every
-    // permitted EnhanceOperation type is also one of these records. Returns false for a type with no
-    // special icon, so the caller falls back to PICKER_PLACEHOLDER_STACK (BARRIER).
     private boolean renderTargetItemPlaceholderIcon(GuiGraphics graphics, TargetItemReward targetItemReward, int x, int y) {
         if (targetItemReward instanceof EnchantRandomlyReward || targetItemReward instanceof EnchantSpecificReward) {
             graphics.renderItem(new ItemStack(Items.ENCHANTED_BOOK), x, y);
@@ -2036,8 +1885,6 @@ public class QuestScreen extends Screen {
         return HoverArea.withSpellPool(x, y, 16, 16, tooltip, pool, SpellEngineClientCompat.spellsInPool(minecraft.level, pool));
     }
 
-    // renders a TargetItemReward's row: the chosen item's icon once picked, or a placeholder before
-    // that, always bordered, plus a click area that opens the item-picker overlay for this reward
     private int renderTargetItemReward(GuiGraphics graphics, QuestReward reward, TargetItemReward targeted,
                                         int rewardIndex, int x, int y, int maxWidth) {
         Integer slot = rewardIndex >= 0 ? selectedTargetSlots.get(rewardIndex) : null;
@@ -2046,10 +1893,8 @@ public class QuestScreen extends Screen {
             chosen = TargetItemReward.stackAt(minecraft.player, slot);
         }
 
-        int pickerIconX = x + SELECTION_ICON_X_OFFSET; // shifted right so the wider border clears the info box's left edge
+        int pickerIconX = x + SELECTION_ICON_X_OFFSET;
 
-        // an override always wins over both the picked-item and placeholder states - the item-picker
-        // interaction below is unaffected either way, only the icon shown changes
         if (!renderTextureOverride(graphics, reward.textureOverrideId(), pickerIconX - 2, y, false)) {
             boolean showSpellIcon = chosen.isEmpty() && reward instanceof SpellBindReward spellBind
                     && SpellEngineClientCompat.isLoaded() && minecraft.player != null;
@@ -2072,19 +1917,16 @@ public class QuestScreen extends Screen {
                 }
 
                 if (placeholderSource == null || !renderTargetItemPlaceholderIcon(graphics, placeholderSource, pickerIconX - 2, y)) {
-                    graphics.renderItem(PICKER_PLACEHOLDER_STACK, pickerIconX - 2, y); // signals "click to pick an item"
+                    graphics.renderItem(PICKER_PLACEHOLDER_STACK, pickerIconX - 2, y);
                 }
             }
         }
 
-        // a pool option only gets its border and picker once it's the chosen one
         boolean active = !isPoolOptionKey(rewardIndex) || isPoolOptionSelected(rewardIndex);
         if (active) {
             renderSelectionBorder(graphics, pickerIconX - 2, y);
         }
 
-        // only interactive once the quest is accepted (see isSelectedQuestActive) and at least one
-        // valid target exists - no point opening an overlay just to say "nothing valid here"
         boolean hasValidTarget = hasAnyValidCandidate(reward);
         if (active && isSelectedQuestActive() && hasValidTarget
                 && y >= guiTop + INFO_BOX_Y && y + 16 <= guiTop + INFO_BOX_Y + INFO_BOX_HEIGHT) {
@@ -2092,24 +1934,14 @@ public class QuestScreen extends Screen {
                     pickerIconX - 2 - SELECTION_INSET, y - SELECTION_INSET, SELECTION_SIZE, SELECTION_SIZE));
         }
 
-        String rewardStr;
-        if (reward instanceof SpellBindReward spellBind && SpellEngineClientCompat.isLoaded() && minecraft.player != null) {
-            rewardStr = SpellEngineClientCompat.spellBindText(spellBind, minecraft.player).getString();
-        } else {
-            rewardStr = reward.getDisplayText().getString();
-        }
+        String rewardStr = RewardTexts.text(reward).getString();
         List<FormattedCharSequence> rewardLines = font.split(Component.literal(rewardStr), maxWidth - 20 - SELECTION_TEXT_X_OFFSET);
         for (int lineIdx = 0; lineIdx < rewardLines.size(); lineIdx++) {
             graphics.drawString(font, rewardLines.get(lineIdx), x + 18 + SELECTION_TEXT_X_OFFSET, y + 4 + (lineIdx * 10), 0x404040, false);
         }
-        // border is 22px tall (SELECTION_SIZE) starting SELECTION_INSET above y, so the next row's own
-        // border (which overhangs upward by SELECTION_INSET too) would otherwise touch this one exactly
-        // at y + SELECTION_SIZE - SELECTION_INSET with zero gap - the +3 pushes past that to a real gap.
         return Math.max(y + 4 + rewardLines.size() * 10 + 4, y + SELECTION_SIZE + 3);
     }
 
-    // whether renderReward draws an icon for this reward vs. bullet+text only - shared source of
-    // truth for calculateInfoContentHeight's layout math and the reward-choice-pool border check
     private static boolean rewardHasIcon(QuestReward reward) {
         return reward.textureOverrideId().isPresent()
                 || reward.getDisplayItem().isPresent()
@@ -2123,8 +1955,6 @@ public class QuestScreen extends Screen {
                 || reward instanceof OperationBundleReward;
     }
 
-    // lines up over a 16x16 icon at (iconX, iconY); pushes Z like the power-level badge does since
-    // it's drawn after graphics.renderItem's own depth-tested geometry
     private void renderSelectionBorder(GuiGraphics graphics, int iconX, int iconY) {
         graphics.pose().pushPose();
         graphics.pose().translate(0, 0, 200);
@@ -2150,8 +1980,6 @@ public class QuestScreen extends Screen {
         return false;
     }
 
-    // full-panel overlay that replaces the quest info box while the player picks an inventory item
-    // for a TargetItemReward or ambiguous BringItemTask (see activePickerRewardIndex/TaskIndex)
     private void renderItemPicker(GuiGraphics graphics, int mouseX, int mouseY) {
         pickerCandidateAreas.clear();
         pickerBackButtonBounds = null;
@@ -2205,8 +2033,6 @@ public class QuestScreen extends Screen {
         pickerGridY = gridY;
         pickerGridVisibleHeight = PICKER_GRID_FRAME_HEIGHT;
 
-        // candidateSlots is never empty here - opening the picker already requires at least one
-        // valid item, see hasAnyValidCandidate in mouseClicked's PickerOpenArea handling
         int rows = (candidateSlots.size() + PICKER_GRID_COLUMNS - 1) / PICKER_GRID_COLUMNS;
         int contentHeight = rows * PICKER_GRID_CELL_SIZE;
         maxInfoScroll = Math.max(0, contentHeight - PICKER_GRID_FRAME_HEIGHT);
@@ -2263,7 +2089,6 @@ public class QuestScreen extends Screen {
         }
     }
 
-    // e.g. "minecraft:chests/simple_dungeon" -> "Simple Dungeon Loot Table"
     private String formatLootTableName(ResourceLocation lootTableId) {
         String path = lootTableId.getPath();
         if (path.contains("/")) {
@@ -2332,7 +2157,6 @@ public class QuestScreen extends Screen {
         tradeButtonHovered = mouseX >= buttonX && mouseX < buttonX + TRADE_BUTTON_SIZE
                 && mouseY >= buttonY && mouseY < buttonY + TRADE_BUTTON_SIZE;
 
-        // matches vanilla button styling
         graphics.fill(buttonX, buttonY, buttonX + TRADE_BUTTON_SIZE, buttonY + TRADE_BUTTON_SIZE, 0xFF8B8B8B);
         graphics.fill(buttonX + 1, buttonY + 1, buttonX + TRADE_BUTTON_SIZE - 1, buttonY + TRADE_BUTTON_SIZE - 1, 0xFFC6C6C6);
 
@@ -2348,12 +2172,8 @@ public class QuestScreen extends Screen {
         graphics.drawString(font, buttonText, textX, textY, 0x404040, false);
     }
 
-    // Button UV coordinates in the atlas double as their draw offset from the dialog's top-left,
-    // since the art is laid out 1:1 with where each piece renders.
     private void renderConfirmDismissDialog(GuiGraphics graphics, int mouseX, int mouseY) {
-        // drawString buffers glyphs and only flushes at the very end of the screen's render() -
-        // without this, text drawn earlier (e.g. the tasks header's underline) would still render
-        // on top of this dialog's blit/fill calls despite being drawn first in code
+        // drawString only flushes at the end of render(), so earlier text would draw on top of this dialog.
         graphics.flush();
 
         graphics.fill(0, 0, width, height, 0x80000000);
@@ -2407,8 +2227,6 @@ public class QuestScreen extends Screen {
                 buttonY + (CONFIRM_DIALOG_BUTTON_HEIGHT - 8) / 2, 0x404040, false);
     }
 
-    // left-aligned wrap for a single task-list status line - returns the y to continue at, mirrored
-    // by wrappedLineHeight for calculateInfoContentHeight
     private int drawWrappedLine(GuiGraphics graphics, Component text, int x, int y, int maxWidth, int color) {
         List<FormattedCharSequence> lines = font.split(text, maxWidth);
         for (FormattedCharSequence line : lines) {
@@ -2422,8 +2240,6 @@ public class QuestScreen extends Screen {
         return font.split(text, maxWidth).size() * 10;
     }
 
-    // wraps text to boxWidth and centers the resulting block both ways within the box, so
-    // translations longer or shorter than English still land centered instead of overflowing.
     private void drawWrappedCenteredText(GuiGraphics graphics, Component text, int boxX, int boxY,
                                           int boxWidth, int boxHeight, int color) {
         List<FormattedCharSequence> lines = font.split(text, boxWidth);
@@ -2436,8 +2252,6 @@ public class QuestScreen extends Screen {
         }
     }
 
-    // whether the player has actually accepted the selected quest - needed both to claim rewards and
-    // to use the item-picker overlay, since picking a target item before accepting doesn't mean anything
     private boolean isSelectedQuestActive() {
         if (selectedQuest == null) return false;
         return questComponent.getActiveQuest(playerId)
@@ -2445,18 +2259,12 @@ public class QuestScreen extends Screen {
                 .orElse(false);
     }
 
-    // true for a quest whose sole task is quest_line_choice - the root of a quest line, which never
-    // goes through the normal accept/entityProgress pipeline (see QuestLineChoiceTask's javadoc)
     private static boolean isLineRootQuest(Quest quest) {
         return quest.tasks().size() == 1 && quest.tasks().get(0) instanceof QuestLineChoiceTask;
     }
 
-    // the three states a quest_line_choice root's task row can be in - drives both
-    // renderQuestInfo/calculateInfoContentHeight's branching for that row
     private enum LineRowState { NOT_ACCEPTED, PICKABLE, RESOLVED }
 
-    // always called with a task belonging to selectedQuest, so selectedQuest.id() is the right root
-    // to check acceptedRoots against
     private LineRowState lineRowState(QuestLineChoiceTask task) {
         if (!acceptedRoots.contains(selectedQuest.id())) return LineRowState.NOT_ACCEPTED;
         if (task.isResolved(resolvedLines)) return LineRowState.RESOLVED;
@@ -2483,9 +2291,6 @@ public class QuestScreen extends Screen {
             }
         }
 
-        // every TargetItemReward has to resolve to exactly one valid item, picked manually or the only
-        // candidate available (see resolveTargetSlot). BringItemTask doesn't need this - unresolved just
-        // falls back to greedy slot-order consumption.
         List<QuestReward> rewards = selectedQuest.rewards();
         for (int i = 0; i < rewards.size(); i++) {
             if (!isTargetResolved(i, rewards.get(i))) return false;
@@ -2505,7 +2310,6 @@ public class QuestScreen extends Screen {
                 || (targeted.targetOptional() && !hasAnyValidCandidate(reward));
     }
 
-    // Pool options share the reward-key space with flat rewards, offset so they never collide.
     private static final int POOL_KEY_BASE = 1 << 20;
 
     private static int poolOptionKey(int poolIndex, int optionIndex) {
@@ -2534,14 +2338,11 @@ public class QuestScreen extends Screen {
         return offset / 256 < pools.size() && offset % 256 < pools.get(offset / 256).options().size();
     }
 
-    // a picker option with nothing valid in the inventory can't be chosen, the claim would never go through
     private boolean isPickerOptionLocked(QuestReward option) {
         TargetItemReward targeted = TargetItemReward.picker(option);
         return targeted != null && !targeted.targetOptional() && !hasAnyValidCandidate(option);
     }
 
-    // the slot a TargetItemReward gets claimed against: the manual pick if there is one, else the
-    // sole valid candidate if exactly one exists, else -1 (ambiguous or none - player has to pick)
     private int resolveTargetSlot(int rewardIndex, TargetItemReward targeted) {
         Integer manual = selectedTargetSlots.get(rewardIndex);
         if (manual != null) return manual;
@@ -2550,15 +2351,13 @@ public class QuestScreen extends Screen {
         int found = -1;
         for (int slot = 0; slot < TargetItemReward.slotCount(minecraft.player); slot++) {
             if (TargetItemReward.isCandidate(targeted, minecraft.player, slot)) {
-                if (found != -1) return -1; // more than one candidate - must pick manually
+                if (found != -1) return -1;
                 found = slot;
             }
         }
         return found;
     }
 
-    // pick == 1 behaves like radio buttons (replaces selection); otherwise clicks beyond the
-    // pick count are ignored until a slot is freed
     private void toggleRewardChoice(int poolIndex, int optionIndex) {
         if (selectedQuest == null || poolIndex >= selectedQuest.rewardChoicePools().size()) return;
 
@@ -2580,12 +2379,10 @@ public class QuestScreen extends Screen {
             added = true;
         }
 
-        // switching options drops the item picked for the ones no longer chosen
         for (int i = 0; i < pool.options().size(); i++) {
             if (!selected.contains(i)) selectedTargetSlots.remove(poolOptionKey(poolIndex, i));
         }
 
-        // more than one candidate means the player has to pick, so open the picker right away
         TargetItemReward targeted = TargetItemReward.picker(option);
         if (added && targeted != null && isSelectedQuestActive()
                 && resolveTargetSlot(poolOptionKey(poolIndex, optionIndex), targeted) < 0 && hasAnyValidCandidate(option)) {
@@ -2595,10 +2392,8 @@ public class QuestScreen extends Screen {
         }
     }
 
-    // manually pre-wrapped rather than handed to renderTooltip directly - NeoForge's tooltip gathering
-    // only wraps a long unsplit line when it's too wide to fit on either side of the cursor, so a
-    // merely-long line (several detailed-info entries, say) can render as one oversized line that
-    // runs off-screen instead of wrapping, silently losing the rest
+    // Pre-wrapped because NeoForge only wraps a long unsplit line when it fits on neither side of the cursor,
+    // so a long paragraph would run off-screen.
     private void renderTooltips(GuiGraphics graphics, int mouseX, int mouseY) {
         for (HoverArea area : hoverAreas) {
             if (area.contains(mouseX, mouseY)) {
@@ -2622,10 +2417,7 @@ public class QuestScreen extends Screen {
         }
     }
 
-    // Custom-drawn instead of going through vanilla's tooltip pipeline, since rendering a live entity
-    // (or a spell icon) inline requires a custom ClientTooltipComponent, and wiring one in means
-    // mixing into ClientTooltipComponent.create's hardcoded dispatch - this sidesteps that entirely by
-    // drawing its own small box, styled like vanilla's own tooltip but not pixel-identical to it.
+    // Custom-drawn, an inline live entity icon would need a mixin into ClientTooltipComponent.create.
     private void renderEntityKillTooltip(GuiGraphics graphics, EntityKillTask killTask, int taskIndex,
                                           List<Component> textLines, int mouseX, int mouseY) {
         int wrapWidth = Math.max(width / 2, 200);
@@ -2718,7 +2510,6 @@ public class QuestScreen extends Screen {
         graphics.pose().popPose();
     }
 
-    // same styled box as renderEntityKillTooltip, but with one static icon instead of a live entity/spell
     private void renderIconTooltip(GuiGraphics graphics, ResourceLocation icon, List<Component> textLines, int mouseX, int mouseY) {
         int wrapWidth = Math.max(width / 2, 200);
         List<FormattedCharSequence> lines = new ArrayList<>();
@@ -2761,8 +2552,6 @@ public class QuestScreen extends Screen {
         graphics.pose().popPose();
     }
 
-    // same styled box as renderIconTooltip, but with a row of every spell icon in the pool -
-    // spell_pool_complete needs all of them bound, not just one, unlike spell_bind/spell_cast
     private void renderSpellPoolTooltip(GuiGraphics graphics, SpellPoolPreview preview, List<Component> textLines,
                                          int mouseX, int mouseY) {
         int wrapWidth = Math.max(width / 2, 200);
@@ -2821,7 +2610,6 @@ public class QuestScreen extends Screen {
         graphics.pose().popPose();
     }
 
-    // rotates through every matching entity type for a tag/multi-id EntityKillTask
     private EntityType<?> getDisplayEntityForTask(int taskIndex, EntityKillTask killTask) {
         if (!taskEntityLists.containsKey(taskIndex)) {
             List<EntityType<?>> entities = new ArrayList<>();
@@ -2860,7 +2648,6 @@ public class QuestScreen extends Screen {
         return entities.get(currentIndex % entities.size());
     }
 
-    // same rotation idea as getDisplayEntityForTask, but for a spell_pool filter's spells
     private ResourceLocation getDisplaySpellForPool(int taskIndex, ResourceLocation poolId) {
         if (!taskSpellLists.containsKey(taskIndex)) {
             List<ResourceLocation> spells = new ArrayList<>();
@@ -2880,8 +2667,6 @@ public class QuestScreen extends Screen {
         return spells.get(currentIndex % spells.size());
     }
 
-    // spell_bind/spell_pool_complete's task text - same rotating representative-spell idea as
-    // getDisplaySpellForPool, just already turned into a display name; null if unresolvable
     private String spellNames(java.util.List<ResourceLocation> spellIds) {
         return spellIds.stream()
                 .map(id -> SpellEngineClientCompat.spellName(id, minecraft.player))
@@ -2893,9 +2678,6 @@ public class QuestScreen extends Screen {
         return currentSpell != null ? SpellEngineClientCompat.spellName(currentSpell, minecraft.player) : null;
     }
 
-    // spell id/pool/school filter lines shared by entity_kill/deal_damage_amount/do_healing_amount -
-    // keyPrefix picks the task-appropriate wording ("killed with"/"damage must be dealt"/"healed with"),
-    // resolved to actual spell/school names via SpellEngineClientCompat when it's loaded, else the raw id/tag
     private List<Component> spellFilterTooltipLines(String keyPrefix, List<ResourceLocation> spellIds,
                                                       List<ResourceLocation> spellPools, List<ResourceLocation> spellSchools) {
         List<Component> lines = new ArrayList<>();
@@ -2916,9 +2698,6 @@ public class QuestScreen extends Screen {
         return lines;
     }
 
-    // builds a hoverArea previewing whatever a spell filter selects: the pool's full spell list plus
-    // its book icon if it names a pool, every named spell's own icon if it names ids, or the generic
-    // school icon as a last resort - falls back to a plain (icon-less) hoverArea if unresolvable
     private HoverArea spellPoolPreviewHoverArea(int x, int y, List<Component> tooltip, List<ResourceLocation> spellIds,
                                                  List<ResourceLocation> spellPools, List<ResourceLocation> spellSchools) {
         if (SpellEngineClientCompat.isLoaded() && minecraft.level != null) {
@@ -2937,8 +2716,6 @@ public class QuestScreen extends Screen {
         return new HoverArea(x, y, 16, 16, tooltip);
     }
 
-    // same rotation idea as getDisplaySpellForPool, but for apply_status_effect's effect_ids list -
-    // effect_id (or a single-entry effect_ids) is just that one effect, no rotation needed
     private ResourceLocation getDisplayEffectForTask(int taskIndex, ApplyStatusEffectTask effectTask) {
         if (!taskEffectLists.containsKey(taskIndex)) {
             List<ResourceLocation> effects = new ArrayList<>();
@@ -2960,8 +2737,6 @@ public class QuestScreen extends Screen {
         return effects.get(currentIndex % effects.size());
     }
 
-    // returns false without rendering when no override is set, so callers fall through to that
-    // type's own icon logic - see QuestTask.textureOverrideId for the override-priority contract
     private boolean renderTextureOverride(GuiGraphics graphics, Optional<ResourceLocation> override, int x, int y, boolean complete) {
         if (override.isEmpty()) return false;
         graphics.blit(override.get(), x, y, 0, 0, 16, 16, 16, 16);
@@ -2969,7 +2744,7 @@ public class QuestScreen extends Screen {
         return true;
     }
 
-    // Z-translated to 200 like the power-level badge, since GUI icons depth-test and a plain blit() would render behind it
+    // Z-translated since GUI icons depth-test and a plain blit() would render behind it.
     private void renderCompletionBadge(GuiGraphics graphics, int iconX, int iconY) {
         graphics.pose().pushPose();
         graphics.pose().translate(iconX + 16 - COMPLETION_BADGE_SIZE, iconY, 200);
@@ -2988,8 +2763,6 @@ public class QuestScreen extends Screen {
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (button == 0) {
-            // Modal while the confirm-dismiss overlay is open - takes priority over the item-picker modal
-            // below too, since the checkbox that opened it is only reachable when the picker isn't open.
             if (confirmDismissOpen) {
                 int dialogX = guiLeft + (guiWidth - CONFIRM_DIALOG_WIDTH) / 2;
                 int dialogY = guiTop + (GUI_HEIGHT - CONFIRM_DIALOG_HEIGHT) / 2;
@@ -3010,11 +2783,9 @@ public class QuestScreen extends Screen {
                     confirmDismissOpen = false;
                     return true;
                 }
-                return true; // swallow clicks elsewhere while the dialog is open
+                return true;
             }
 
-            // Modal while the item-picker overlay is open - only picker clicks are handled, so a
-            // stale reward-choice/quest-switch/claim click can't slip through mid-pick.
             if (activePickerRewardIndex != null || activePickerTaskIndex != null) {
                 if (pickerBackButtonBounds != null) {
                     int[] b = pickerBackButtonBounds;
@@ -3028,13 +2799,10 @@ public class QuestScreen extends Screen {
                 for (PickerCandidateArea area : pickerCandidateAreas) {
                     if (area.contains((int) mouseX, (int) mouseY)) {
                         if (activePickerRewardIndex != null) {
-                            // single-select - picking a target item closes the overlay
                             selectedTargetSlots.put(activePickerRewardIndex, area.inventorySlot());
                             activePickerRewardIndex = null;
                             infoScrollOffset = descriptionScrollOffset;
                         } else {
-                            // multi-select (a BringItemTask can need more than one stack) - stays
-                            // open until the player hits Back
                             List<Integer> slots = selectedBringItemSlots.computeIfAbsent(activePickerTaskIndex, k -> new ArrayList<>());
                             if (slots.contains(area.inventorySlot())) {
                                 slots.remove(Integer.valueOf(area.inventorySlot()));
@@ -3046,8 +2814,6 @@ public class QuestScreen extends Screen {
                     }
                 }
 
-                // Picker grid scrollbar - reuses infoScrollOffset/maxInfoScroll/isDraggingInfoScrollbar,
-                // since the picker and the normal info content are never shown at the same time.
                 if (maxInfoScroll > 0) {
                     int scrollX = guiLeft + infoScrollbarX;
                     if (mouseX >= scrollX && mouseX < scrollX + INFO_SCROLLBAR_WIDTH
@@ -3060,7 +2826,7 @@ public class QuestScreen extends Screen {
                     }
                 }
 
-                return true; // swallow clicks elsewhere in the overlay
+                return true;
             }
 
             for (int i = 0; i < VISIBLE_QUESTS; i++) {
@@ -3073,8 +2839,6 @@ public class QuestScreen extends Screen {
                 if (mouseX >= checkboxX && mouseX < checkboxX + CHECKBOX_SIZE
                         && mouseY >= slotY && mouseY < slotY + CHECKBOX_SIZE) {
 
-                    // require the quest to already be open (selected) before its checkbox can
-                    // accept/dismiss it - first click just opens it, same as clicking the title box
                     if (questIndex != selectedQuestIndex) {
                         selectedQuestIndex = questIndex;
                         selectedQuest = availableQuests.get(questIndex);
@@ -3090,10 +2854,6 @@ public class QuestScreen extends Screen {
 
                     if (!isCompleted) {
                         if (isLineRootQuest(quest)) {
-                            // Requires the same accept step as any other quest before its line picker
-                            // becomes usable. Once accepted-and-not-yet-claimed, re-clicking opens the
-                            // same confirm-dismiss dialog a line's own icon uses, un-accepting the whole
-                            // root. Once claimed, there's nothing left to dismiss.
                             if (!acceptedRoots.contains(quest.id())) {
                                 sendAcceptPacket(quest.id());
                             } else if (!claimedRoots.contains(quest.id())) {
@@ -3127,7 +2887,6 @@ public class QuestScreen extends Screen {
                 }
             }
 
-            // checked before choiceAreas: a chosen picker option's icon sits inside its choice row
             if (handlePickerOpenClick(mouseX, mouseY)) return true;
 
             for (ChoiceArea area : choiceAreas) {
@@ -3237,8 +2996,6 @@ public class QuestScreen extends Screen {
         questScrollOffset = Math.round(percent * maxScroll);
     }
 
-    // trackY/trackHeight: either INFO_SCROLLBAR_Y/HEIGHT for the normal info content, or the picker
-    // grid's own bounds when reused for the item-picker overlay - safe to share since the two never show at once
     private void updateInfoScrollFromMouse(double mouseY, int trackY, int trackHeight) {
         if (maxInfoScroll <= 0) return;
 
@@ -3254,7 +3011,7 @@ public class QuestScreen extends Screen {
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         if (confirmDismissOpen) {
-            return true; // modal - swallow scrolling over whatever's behind the dialog
+            return true;
         }
 
         if (mouseX >= guiLeft + QUEST_LIST_X && mouseX < guiLeft + QUEST_LIST_X + questBoxWidth + CHECKBOX_SIZE + 20
@@ -3331,8 +3088,6 @@ public class QuestScreen extends Screen {
             if (!area.contains((int) mouseX, (int) mouseY)) continue;
             if (selectedQuest == null) return true;
 
-            // nothing to pick from inventory - don't open the picker or mark this a chosen
-            // choice_group alternative, since there'd be no valid slot to choose there anyway
             if (area.isReward()) {
                 if (!isValidRewardKey(area.index()) || !hasAnyValidCandidate(rewardForKey(area.index()))) {
                     return true;
@@ -3348,7 +3103,7 @@ public class QuestScreen extends Screen {
                         .ifPresent(groupId -> selectedChoiceGroupTask.put(groupId, area.index()));
             }
             descriptionScrollOffset = infoScrollOffset;
-            infoScrollOffset = 0; // fresh picker context - don't inherit a stale scroll position
+            infoScrollOffset = 0;
             return true;
         }
         return false;

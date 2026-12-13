@@ -11,8 +11,7 @@ import net.minecraft.world.entity.player.Player;
 
 import java.util.Optional;
 
-// e.g. "melee", "mining" - see LevelZ's data/levelz/skill/default.json for the full list. Never
-// met if LevelZ isn't loaded, so a quest gated on this becomes permanently unavailable without it.
+// Never met if LevelZ isn't loaded, so the quest becomes unavailable without it.
 public record HasLevelZSkillRequirement(
         String skillId,
         int level,

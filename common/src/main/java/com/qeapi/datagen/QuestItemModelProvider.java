@@ -19,7 +19,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 
-// re-runs collectQuests() itself, same as LangProvider, so this doesn't depend on unspecified ordering between separately registered DataProviders
+// Re-runs collectQuests() itself, so it doesn't depend on DataProvider ordering.
 public class QuestItemModelProvider implements DataProvider {
 
     private final PackOutput output;
@@ -73,8 +73,6 @@ public class QuestItemModelProvider implements DataProvider {
             overrides.add(override);
         }
 
-        // the base item model belongs to Quest API; other mods only ship their quest_item/<n> models,
-        // which QuestItemModels picks up at runtime
         if (!modId.equals(com.qeapi.QuestAPI.MOD_ID)) {
             return CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new));
         }
@@ -94,7 +92,35 @@ public class QuestItemModelProvider implements DataProvider {
                 .resolve(QuestItems.QUEST_ITEM_ID.getPath() + ".json");
         futures.add(DataProvider.saveStable(cache, baseModel, baseModelPath));
 
+
+        futures.addAll(testBlockAssets(cache));
         return CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new));
+    }
+
+    private List<CompletableFuture<?>> testBlockAssets(CachedOutput cache) {
+        String name = com.qeapi.testing.TestQuestBlock.ID.getPath();
+        Path assets = output.getOutputFolder().resolve("assets").resolve(modId);
+
+        JsonObject variant = new JsonObject();
+        variant.addProperty("model", modId + ":block/" + name);
+        JsonObject variants = new JsonObject();
+        variants.add("", variant);
+        JsonObject blockState = new JsonObject();
+        blockState.add("variants", variants);
+
+        JsonObject blockModel = new JsonObject();
+        blockModel.addProperty("parent", "minecraft:block/cube_all");
+        JsonObject textures = new JsonObject();
+        textures.addProperty("all", "minecraft:block/lodestone_top");
+        blockModel.add("textures", textures);
+
+        JsonObject itemModel = new JsonObject();
+        itemModel.addProperty("parent", modId + ":block/" + name);
+
+        return List.of(
+                DataProvider.saveStable(cache, blockState, assets.resolve("blockstates").resolve(name + ".json")),
+                DataProvider.saveStable(cache, blockModel, assets.resolve("models/block").resolve(name + ".json")),
+                DataProvider.saveStable(cache, itemModel, assets.resolve("models/item").resolve(name + ".json")));
     }
 
     private void collect(QuestTask task, Map<Integer, QuestItemDefinition> definitions) {
@@ -106,7 +132,6 @@ public class QuestItemModelProvider implements DataProvider {
         }
         if (def == null) return;
 
-        // two different quest items sharing a custom_model_data is a real collision, since the predicate can't tell them apart - fail loudly instead of silently dropping one
         QuestItemDefinition existing = definitions.get(def.customModelData());
         if (existing != null && !existing.texture().equals(def.texture())) {
             throw new IllegalStateException("Two different quest items share custom_model_data "

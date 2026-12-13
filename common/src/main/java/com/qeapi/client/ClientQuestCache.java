@@ -12,7 +12,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-// Client-side cache for quest entity data; used for rendering quest markers and tracking local state.
 public final class ClientQuestCache {
 
     private static final Set<UUID> ENTITIES_WITH_QUESTS = ConcurrentHashMap.newKeySet();
@@ -21,17 +20,14 @@ public final class ClientQuestCache {
 
     private static final Set<UUID> ENTITIES_WITH_COMPLETE_QUEST = ConcurrentHashMap.newKeySet();
 
-    // Nothing left to accept - distinct from ENTITIES_WITH_COMPLETE_QUEST, which is per active quest.
     private static final Set<UUID> ENTITIES_ALL_QUESTS_COMPLETE = ConcurrentHashMap.newKeySet();
 
-    // On hit cooldown, not actually hostile
     private static final Set<UUID> ENTITIES_ENRAGED = ConcurrentHashMap.newKeySet();
 
     private static final Map<Integer, EntityQuestComponent> ENTITY_COMPONENTS = new ConcurrentHashMap<>();
 
     private static final Map<UUID, Integer> UUID_TO_ID = new ConcurrentHashMap<>();
 
-    // QuestEntity givers whose marker the server says to hide right now (shouldShowQuestMarker false)
     private static final Set<UUID> MARKER_HIDDEN = ConcurrentHashMap.newKeySet();
 
     private ClientQuestCache() {}
@@ -49,7 +45,6 @@ public final class ClientQuestCache {
         }
     }
 
-    // used by sync packets that only carry basic quest state, not the full component
     public static void markEntityHasQuestsSimple(UUID entityUuid, int entityId, boolean hasActiveQuest, boolean isQuestComplete,
                                                   boolean allQuestsCompleted, boolean enraged) {
         ENTITIES_WITH_QUESTS.add(entityUuid);
@@ -134,14 +129,14 @@ public final class ClientQuestCache {
         ENTITY_COMPONENTS.clear();
         UUID_TO_ID.clear();
         DELIVERY_TARGET_ITEMS.clear();
+        killTargets = Set.of();
         OVERWORLD_AVAILABLE_TEXT.clear();
         OVERWORLD_FINISHED_TEXT.clear();
         OVERWORLD_AVAILABLE_PROGRESS.clear();
         OVERWORLD_FINISHED_PROGRESS.clear();
     }
 
-    // deliberately leaves the overworld message progress maps alone - an entity going out of and
-    // back into render/sync range shouldn't re-trigger the typewriter, only a fresh client session does
+    // Deliberately leaves the overworld message progress maps alone, so re-entering range doesn't replay the typewriter.
     public static void removeEntity(UUID entityUuid, int entityId) {
         ENTITIES_WITH_QUESTS.remove(entityUuid);
         ENTITIES_WITH_ACTIVE_QUEST.remove(entityUuid);
@@ -156,9 +151,16 @@ public final class ClientQuestCache {
         OVERWORLD_FINISHED_TEXT.remove(entityUuid);
     }
 
-    // ==================== Delivery Target Marker (deliver_item) ====================
+    private static volatile Set<UUID> killTargets = Set.of();
 
-    // For the floating item marker - see QuestMarkerRenderer.renderDeliveryItem and SyncDeliveryTargetPacket.
+    public static void setKillTargets(java.util.Collection<UUID> targets) {
+        killTargets = Set.copyOf(targets);
+    }
+
+    public static boolean isKillTarget(UUID entityUuid) {
+        return killTargets.contains(entityUuid);
+    }
+
     private static final Map<UUID, ItemStack> DELIVERY_TARGET_ITEMS = new ConcurrentHashMap<>();
 
     public static void setDeliveryTarget(UUID entityUuid, ItemStack item) {
@@ -169,14 +171,10 @@ public final class ClientQuestCache {
         DELIVERY_TARGET_ITEMS.remove(entityUuid);
     }
 
-    // null if this entity isn't (currently known to be) a delivery target
     public static ItemStack getDeliveryTargetItem(UUID entityUuid) {
         return DELIVERY_TARGET_ITEMS.get(entityUuid);
     }
 
-    // ==================== Scroll Position Caching ====================
-
-    // Preserved when the screen is refreshed
     private static final Map<Integer, ScrollPositions> SCROLL_POSITIONS = new ConcurrentHashMap<>();
 
     public record ScrollPositions(int questScrollOffset, int infoScrollOffset, int selectedQuestIndex) {}
@@ -193,11 +191,8 @@ public final class ClientQuestCache {
         SCROLL_POSITIONS.remove(entityId);
     }
 
-    // ==================== Merchant Tracking ====================
-
     private static int lastMerchantEntityId = -1;
     private static UUID lastMerchantEntityUuid = null;
-    // Needed so the quest screen's back button can reopen the trading menu
     private static boolean openedFromMerchant = false;
 
     public static void setLastMerchantEntity(int entityId, UUID entityUuid) {
@@ -227,14 +222,9 @@ public final class ClientQuestCache {
         return openedFromMerchant;
     }
 
-    // ==================== Overworld Text ====================
-
-    // fully resolved by the server (see OverworldMessageResolver) - absent means don't render for that kind
     private static final Map<UUID, Component> OVERWORLD_AVAILABLE_TEXT = new ConcurrentHashMap<>();
     private static final Map<UUID, Component> OVERWORLD_FINISHED_TEXT = new ConcurrentHashMap<>();
 
-    // startMs: when this entity+kind's typewriter reveal began; fullyShownAtMs: -1 until the reveal
-    // finishes, then the ms timestamp the 15s post-reveal visible window started from
     public record OverworldMessageProgress(long startMs, long fullyShownAtMs) {}
 
     private static final Map<UUID, OverworldMessageProgress> OVERWORLD_AVAILABLE_PROGRESS = new ConcurrentHashMap<>();

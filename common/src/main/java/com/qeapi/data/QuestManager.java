@@ -7,7 +7,6 @@ import net.minecraft.resources.ResourceLocation;
 
 import java.util.*;
 
-// Central manager for all loaded quest data; quests are loaded from datapacks via QuestLoader.
 public final class QuestManager {
 
     private static final Map<ResourceLocation, Quest> QUESTS = new HashMap<>();
@@ -19,7 +18,6 @@ public final class QuestManager {
     public static void clear() {
         QUESTS.clear();
         TAG_POOL_CACHE.clear();
-        // tags are cleared separately via clearTags()
         QuestAPI.LOGGER.debug("Cleared quest data");
     }
 
@@ -48,8 +46,6 @@ public final class QuestManager {
                 QUESTS.size(), ENTITY_QUEST_TAGS.size());
     }
 
-    // ==================== Tag Management ====================
-
     public static void registerEntityQuestTag(EntityQuestTag tag) {
         ENTITY_QUEST_TAGS.put(tag.getId(), tag);
         TAG_POOL_CACHE.clear();
@@ -68,12 +64,33 @@ public final class QuestManager {
         return Collections.unmodifiableCollection(ENTITY_QUEST_TAGS.values());
     }
 
-    // builds a synthetic QuestPool from every quest the tag references, directly or through nested tags
     public static Optional<QuestPool> getQuestPoolFromTag(ResourceLocation tagId) {
         return TAG_POOL_CACHE.computeIfAbsent(tagId, QuestManager::buildQuestPoolFromTag);
     }
 
+    private static final String SINGLE_QUEST_PREFIX = "single_quest/";
+
+    /**
+     * Pool id that resolves to just this one quest, without its requirements, group or line.
+     * Works like any other pool id, so a giver can keep it across saves and reloads.
+     */
+    public static ResourceLocation singleQuestPoolId(ResourceLocation questId) {
+        return QuestAPI.id(SINGLE_QUEST_PREFIX + questId.getNamespace() + "/" + questId.getPath());
+    }
+
+    public static boolean isSingleQuestPool(ResourceLocation poolId) {
+        return poolId.getNamespace().equals(QuestAPI.MOD_ID) && poolId.getPath().startsWith(SINGLE_QUEST_PREFIX);
+    }
+
+    private static Optional<QuestPool> buildSingleQuestPool(ResourceLocation poolId) {
+        String[] parts = poolId.getPath().substring(SINGLE_QUEST_PREFIX.length()).split("/", 2);
+        if (parts.length < 2) return Optional.empty();
+        return getQuest(ResourceLocation.fromNamespaceAndPath(parts[0], parts[1]))
+                .map(quest -> QuestPool.fromQuests(poolId, List.of(quest.withoutGates())));
+    }
+
     private static Optional<QuestPool> buildQuestPoolFromTag(ResourceLocation tagId) {
+        if (isSingleQuestPool(tagId)) return buildSingleQuestPool(tagId);
         List<Quest> quests = resolveTagToQuests(tagId, new HashSet<>());
         if (quests.isEmpty()) {
             QuestAPI.LOGGER.warn("[QuestManager] Tag {} resolved to no quests!", tagId);

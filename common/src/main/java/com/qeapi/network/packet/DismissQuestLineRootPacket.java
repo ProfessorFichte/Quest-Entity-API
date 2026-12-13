@@ -7,8 +7,6 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 
-// Dismisses an already-accepted, not-yet-claimed quest_line_choice root, sent when clicking
-// that root's own checkbox a second time.
 public record DismissQuestLineRootPacket(
         int entityId,
         ResourceLocation rootQuestId

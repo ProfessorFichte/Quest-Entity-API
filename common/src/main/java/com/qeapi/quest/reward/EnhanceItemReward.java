@@ -17,7 +17,6 @@ import net.minecraft.world.level.Level;
 import java.util.List;
 import java.util.Optional;
 
-// Bundles several enhance operations onto one target item so the player only picks once instead of per-operation.
 public record EnhanceItemReward(List<EnhanceOperation> operations, Optional<TagKey<Item>> restrictionItemTag,
                                  Optional<ResourceLocation> textureOverrideId) implements QuestReward, TargetItemReward, OperationBundleReward {
 

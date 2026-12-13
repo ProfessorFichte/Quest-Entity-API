@@ -12,10 +12,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.List;
 
-// Tracks crafting completions for CraftingTask off ServerPlayer.triggerRecipeCrafted, the one call
-// site vanilla's own "recipe crafted" criterion uses for the crafting table, 2x2 grid, and Crafter
-// block alike. The list param is the ingredients used, not the output, so the crafted item has to
-// be resolved from the recipe itself.
+// The one call site vanilla's "recipe crafted" criterion uses for table, 2x2 grid and Crafter.
+// The list param is the ingredients, so the output has to be resolved from the recipe.
 @Mixin(ServerPlayer.class)
 public abstract class ServerPlayerRecipeCraftedMixin {
 

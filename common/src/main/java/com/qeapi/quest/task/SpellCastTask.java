@@ -89,7 +89,6 @@ public record SpellCastTask(
         return amount;
     }
 
-    // requires Spell Engine loaded (spell_pool/spell_school resolution needs its registry)
     public boolean matches(ServerLevel level, ResourceLocation castSpellId) {
         if (!SpellEngineCompat.isLoaded()) return false;
         return SpellEngineCompat.matchesSelector(level, castSpellId, spellIds, spellPools, spellSchools);

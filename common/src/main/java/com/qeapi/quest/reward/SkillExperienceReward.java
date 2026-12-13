@@ -12,8 +12,7 @@ import net.minecraft.world.item.ItemStack;
 
 import java.util.Optional;
 
-// Pufferfish's Skills doesn't expose a category's icon through its API (synced lazily per-category, per-player) -
-// texture_override_id lets a quest author point directly at that skill tree's own icon.
+// Pufferfish's Skills doesn't expose a category icon, so texture_override_id can point at the skill tree's icon.
 public record SkillExperienceReward(
         ResourceLocation skillTreeId,
         int amount,

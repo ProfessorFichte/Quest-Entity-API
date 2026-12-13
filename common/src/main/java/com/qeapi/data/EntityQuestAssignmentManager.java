@@ -6,7 +6,6 @@ import net.minecraft.util.RandomSource;
 
 import java.util.*;
 
-// Manages entity quest assignments loaded from data files, indexed by entity type.
 public final class EntityQuestAssignmentManager {
 
     private static final List<EntityQuestAssignment> ASSIGNMENTS = new ArrayList<>();
@@ -31,7 +30,6 @@ public final class EntityQuestAssignmentManager {
         return BY_ENTITY_TYPE.getOrDefault(entityTypeId, List.of());
     }
 
-    // if multiple assignments match, randomly selects one of the most specific, then applies its quest chance
     public static Optional<EntityQuestAssignment> findVillagerAssignment(
             String biomeType, String profession, RandomSource random) {
 
@@ -63,7 +61,7 @@ public final class EntityQuestAssignmentManager {
                 QuestAPI.LOGGER.debug("[AssignmentManager]   Matcher: biomeType={}, profession={}",
                         matcher.biomeType(), matcher.profession());
             } else {
-                matches = true; // no villager_data specified, matches all villagers
+                matches = true;
                 QuestAPI.LOGGER.debug("[AssignmentManager] Assignment {} has no villager_data, matches all", a.questPools());
             }
             if (matches) {
@@ -78,7 +76,6 @@ public final class EntityQuestAssignmentManager {
             return Optional.empty();
         }
 
-        // sort by specificity, most specific first
         List<EntityQuestAssignment> sorted = new ArrayList<>(matching);
         sorted.sort((a, b) -> {
             int aSpecificity = getSpecificity(a);
@@ -101,11 +98,8 @@ public final class EntityQuestAssignmentManager {
         return rollDecisionPool(mostSpecific, random);
     }
 
-    // Each candidate gets its own independent quest_chance roll for inclusion in the decision pool
-    // (a 100% one always gets in, a 25% one gets in 25% of the time), then one assignment is picked
-    // uniformly at random from whatever ended up in the pool - so e.g. three mods' assignments on the
-    // same entity all get a fair, independent shot instead of one candidate being picked first and the
-    // rest silently discarded if its own roll happens to fail.
+    // Each candidate rolls its own quest_chance into a decision pool, then one is picked uniformly,
+    // so several mods' assignments on one entity all get a fair shot.
     private static Optional<EntityQuestAssignment> rollDecisionPool(List<EntityQuestAssignment> candidates, RandomSource random) {
         List<EntityQuestAssignment> pool = new ArrayList<>();
         for (EntityQuestAssignment a : candidates) {
@@ -128,8 +122,6 @@ public final class EntityQuestAssignmentManager {
         return Optional.of(selected);
     }
 
-    // If multiple assignments match, each gets an independent quest_chance roll into a decision pool,
-    // then one is picked uniformly at random from the pool (see rollDecisionPool).
     public static Optional<EntityQuestAssignment> findEntityAssignment(
             ResourceLocation entityTypeId, RandomSource random) {
 

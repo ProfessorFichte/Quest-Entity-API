@@ -8,19 +8,12 @@ import net.minecraft.world.level.material.FluidState;
 
 import java.util.Optional;
 
-// Finds a spot near an already-resolved entity to land a player on - unlike StructureTeleportUtil
-// (which snaps to the world surface heightmap for a possibly-far-away, possibly-unloaded structure),
-// this checks actual positions right around the entity's own location, since it's already loaded and
-// nearby. Used by the Quest Journal's Teleport button.
 public final class EntityTeleportUtil {
 
     private EntityTeleportUtil() {}
 
     public record TeleportSpot(BlockPos pos, float yaw) {}
 
-    // 2 blocks in front of the entity's facing first (so the player doesn't land inside it), then
-    // behind/either side at the same distance, then the same ring 1 block out, then finally the
-    // entity's own square as a last resort - each checked for suffocation/lava before being accepted
     public static Optional<TeleportSpot> findSafeSpotNearEntity(ServerLevel level, Entity entity) {
         float entityYaw = entity.getYRot();
         float facingBack = entityYaw + 180f;

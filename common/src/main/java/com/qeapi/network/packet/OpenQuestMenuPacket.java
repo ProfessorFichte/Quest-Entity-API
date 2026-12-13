@@ -11,12 +11,6 @@ import net.minecraft.resources.ResourceLocation;
 
 import java.util.List;
 
-// activeLine/resolvedLines/claimedRoots/acceptedRoots are the viewed entity's
-// PlayerQuestData.LineSelectionState, giver-scoped rather than per-quest (see that record's
-// javadoc). The client needs all four to classify a quest_line_choice root in availableQuests as
-// unaccepted, pickable, mid-line (activeLine present), or claimable (QuestLineChoiceTask.isResolved
-// and not in claimedRoots). activeLine is a 0-or-1-element list rather than an Optional stream
-// codec, matching the other three fields' list encoding here.
 public record OpenQuestMenuPacket(
         int entityId,
         EntityQuestComponent questComponent,
@@ -25,9 +19,9 @@ public record OpenQuestMenuPacket(
         List<String> resolvedLines,
         List<ResourceLocation> claimedRoots,
         List<ResourceLocation> acceptedRoots,
-        List<ResourceLocation> lockedQuests,  // tier-locked for this player, computed server-side from the giver's tier_gating
-        List<ResourceLocation> notOfferedQuests,  // listed (e.g. for OPs) but not currently offered to this player
-        List<String> metRequirements  // requirementKey of every met requirement the client can't check itself
+        List<ResourceLocation> lockedQuests,
+        List<ResourceLocation> notOfferedQuests,
+        List<String> metRequirements
 ) implements CustomPacketPayload {
 
     public static final Type<OpenQuestMenuPacket> TYPE = new Type<>(QENetworking.OPEN_QUEST_MENU);

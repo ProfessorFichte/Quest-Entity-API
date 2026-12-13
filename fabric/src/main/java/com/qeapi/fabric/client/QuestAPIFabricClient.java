@@ -27,6 +27,8 @@ public final class QuestAPIFabricClient implements ClientModInitializer {
     public static void init() {
         QuestAPI.LOGGER.debug("Initializing Fabric client for Quest API");
 
+        com.qeapi.config.QuestAPIVisualConfig.register();
+
         registerRenderLayers();
         registerPacketHandlers();
         registerClientEvents();

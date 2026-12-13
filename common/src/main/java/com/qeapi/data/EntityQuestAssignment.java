@@ -13,7 +13,6 @@ import net.minecraft.util.RandomSource;
 import java.util.List;
 import java.util.Optional;
 
-// Assigns a quest pool to an entity type (e.g. vanilla villagers) via data files.
 //
 // Example JSON:
 // {
@@ -70,7 +69,6 @@ public record EntityQuestAssignment(
             ).apply(instance, EntityQuestAssignment::new)
     );
 
-    // Uniform random when there are several.
     public String pickQuestPool(RandomSource random) {
         if (questPools.size() == 1) {
             return questPools.get(0);
@@ -78,7 +76,6 @@ public record EntityQuestAssignment(
         return questPools.get(random.nextInt(questPools.size()));
     }
 
-    // Stable key for chunk-restriction tracking, derived from content rather than an authored id.
     public String restrictionKey() {
         return entityId + "|" + questPools + "|" + villagerData;
     }
@@ -114,7 +111,6 @@ public record EntityQuestAssignment(
                 }
             }
 
-            // support both short and full resource location format
             if (profession.isPresent()) {
                 String requiredProfession = profession.get();
                 String actualProfession = villagerProfession;
@@ -140,8 +136,8 @@ public record EntityQuestAssignment(
         }
     }
 
-    // renderMessage lets an assignment force the overworld text on/off for its entities regardless
-    // of the global overworld_text_enabled config; the override text fields are translation keys,
+    // renderMessage lets an assignment force the overworld text on/off for its entities regardless of the global
+    // overworld_text_enabled config; the override text fields are translation keys,
     // resolved the same translation-key-vs-literal-component way as Quest.questName/questDescription.
     public record OverworldMessage(
             Optional<Boolean> renderMessage,

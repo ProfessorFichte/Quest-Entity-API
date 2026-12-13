@@ -7,7 +7,6 @@ import net.minecraft.resources.ResourceLocation;
 import java.util.Optional;
 
 // Overwrites the world marker texture for one or more of the 5 states in QuestMarkerRenderer.MarkerState.
-// Not nested in that class since it's client-only and this also needs to load on a dedicated server.
 public record MarkerTextureOverrides(
         Optional<ResourceLocation> available,
         Optional<ResourceLocation> active,

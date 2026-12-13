@@ -12,13 +12,11 @@ final class EntityIconRenderer {
     private static final int SIZE = 14;
     private static final int HALF_WIDTH = 9;
 
-    // The ghast model is far bigger than its 4x4 hitbox, its tentacles hang about 4 blocks below the feet.
     private static final float GHAST_MODEL_HEIGHT = 8.2f;
     private static final float GHAST_MODEL_BELOW_FEET = 4.1f;
 
     private EntityIconRenderer() {}
 
-    // x is the horizontal center, y the line the entity stands on
     static void render(GuiGraphics graphics, int x, int y, Entity entity) {
         int left = x - HALF_WIDTH;
         int top = y - SIZE - 2;

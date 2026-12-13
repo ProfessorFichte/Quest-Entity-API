@@ -3,8 +3,7 @@ package com.qeapi.compat;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-// Reflection so the common module needs no loader dependency.
-// The result is cached because some callers run very often, like on every heal.
+// Reflection so common needs no loader dependency. Cached, since some callers run on every heal.
 public final class ModCompatUtil {
 
     private static final Map<String, Boolean> LOADED = new ConcurrentHashMap<>();
@@ -16,7 +15,6 @@ public final class ModCompatUtil {
         return loaded != null && loaded;
     }
 
-    // null means the loader can't answer yet, so nothing gets cached
     private static Boolean lookup(String modId) {
         try {
             Class<?> fabricLoader = Class.forName("net.fabricmc.loader.api.FabricLoader");
@@ -33,8 +31,6 @@ public final class ModCompatUtil {
         }
     }
 
-    // used to force-enable dev-only debug/testing affordances (e.g. the Quest Journal's Teleport
-    // button) regardless of their normal config gate, in both a Fabric and a NeoForge dev workspace
     public static boolean isDevelopmentEnvironment() {
         try {
             Class<?> fabricLoader = Class.forName("net.fabricmc.loader.api.FabricLoader");

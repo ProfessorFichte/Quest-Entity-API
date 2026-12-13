@@ -59,7 +59,12 @@ public final class QuestAPIFabric implements ModInitializer {
 
         net.minecraft.core.Registry.register(BuiltInRegistries.ITEM, QuestItems.QUEST_ITEM_ID, QuestItems.createQuestItem());
         QuestBlockEntities.QUEST_BLOCK_ENTITY = new net.minecraft.world.level.block.entity.BlockEntityType<>(
-                com.qeapi.block.QuestBlockEntity::new, QuestBlockEntities.VALID_BLOCKS, null);
+                com.qeapi.block.QuestBlockEntity::new, QuestBlockEntities.VALID_BLOCKS, null) {
+            @Override
+            public boolean isValid(net.minecraft.world.level.block.state.BlockState state) {
+                return QuestBlockEntities.isValid(state);
+            }
+        };
         net.minecraft.core.Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE,
                 QuestAPI.id("quest_block_entity"), QuestBlockEntities.QUEST_BLOCK_ENTITY);
         net.minecraft.core.Registry.register(BuiltInRegistries.DATA_COMPONENT_TYPE,
@@ -72,6 +77,10 @@ public final class QuestAPIFabric implements ModInitializer {
                     com.qeapi.testing.TestQuestGiver.createType());
             net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry.register(
                     com.qeapi.testing.TestQuestGiver.TYPE, net.minecraft.world.entity.npc.Villager.createAttributes());
+            net.minecraft.core.Registry.register(BuiltInRegistries.BLOCK, com.qeapi.testing.TestQuestBlock.ID,
+                    com.qeapi.testing.TestQuestBlock.createBlock());
+            net.minecraft.core.Registry.register(BuiltInRegistries.ITEM, com.qeapi.testing.TestQuestBlock.ID,
+                    com.qeapi.testing.TestQuestBlock.createItem());
         }
         QuestAPI.LOGGER.debug("Registered advancement trigger: {}", QuestCompleteTrigger.ID);
 
@@ -115,7 +124,6 @@ public final class QuestAPIFabric implements ModInitializer {
         ServerTickEvents.END_SERVER_TICK.register(QuestServerEvents::onServerTick);
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> QuestServerEvents.onServerStopping());
 
-        // a no-op for tables no ConditionalDropTask targets - see ConditionalDropLootSupport for why matching happens at roll time, not here
         LootTableEvents.MODIFY.register((key, tableBuilder, source) ->
                 tableBuilder.withPool(ConditionalDropLootSupport.buildPoolBuilder(key.location())));
 
@@ -136,11 +144,12 @@ public final class QuestAPIFabric implements ModInitializer {
             return InteractionResult.PASS;
         });
 
-        UseEntityCallback.EVENT.register((player, world, hand, entity, hitResult) ->
-                QuestServerEvents.onEntityInteract(player, hand, entity));
-
+        // deliveries first, a villager waiting for one can have quests of its own
         UseEntityCallback.EVENT.register((player, world, hand, entity, hitResult) ->
                 QuestServerEvents.onDeliverItemInteract(player, hand, entity));
+
+        UseEntityCallback.EVENT.register((player, world, hand, entity, hitResult) ->
+                QuestServerEvents.onEntityInteract(player, hand, entity));
 
         UseBlockCallback.EVENT.register((player, world, hand, hitResult) ->
                 QuestServerEvents.onUseBlock(player, hand, world, hitResult.getBlockPos()));

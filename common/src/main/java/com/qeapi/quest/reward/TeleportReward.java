@@ -91,7 +91,6 @@ public record TeleportReward(
         return Optional.of(new ItemStack(Items.ENDER_PEARL));
     }
 
-    // dispatches on teleport_type over a fixed set of destination kinds
     public sealed interface TeleportTarget permits ToStructure, ToCoordinates, ToBiome {
         Codec<TeleportTarget> CODEC = Codec.lazyInitialized(() ->
                 Codec.STRING.dispatch(
@@ -113,8 +112,6 @@ public record TeleportReward(
         Component displayText();
     }
 
-    // Falls back to the player's own position without entity context, same as MapToStructureReward.
-    // "safe" means outside the structure's interior, not suffocating, not in lava - see StructureTeleportUtil.
     public record ToStructure(ResourceLocation structureId, int maxDistanceRange) implements TeleportTarget {
         public static final MapCodec<ToStructure> CODEC = RecordCodecBuilder.mapCodec(instance ->
                 instance.group(
@@ -183,8 +180,6 @@ public record TeleportReward(
             return "coordinates";
         }
 
-        // level/origin are unused - fixed coordinates are resolved from the player's own dimension
-        // (or the explicit override below), never from entity/quest-giver context.
         @Override
         public void grantFrom(ServerPlayer player, ServerLevel level, BlockPos origin) {
             ServerLevel resolvedLevel = player.serverLevel();
@@ -205,7 +200,6 @@ public record TeleportReward(
         }
     }
 
-    // Same range-gated shape as ToStructure; no-op with a warning if no instance of the biome is found in range.
     public record ToBiome(ResourceLocation biomeId, int maxDistanceRange) implements TeleportTarget {
         public static final MapCodec<ToBiome> CODEC = RecordCodecBuilder.mapCodec(instance ->
                 instance.group(

@@ -15,9 +15,7 @@ import net.minecraft.world.item.ItemStack;
 
 import java.util.Optional;
 
-// Records which quest_group the player picked (see Quest.questGroup) - usually one RewardChoicePool option, so a "pick your path" quest locks the player into a branch.
-// No-op without entity context (only happens via the direct-completion API).
-// textureOverrideId is the path's own icon, shown bordered with selection.png; falls back to a generic XP-bottle icon if omitted.
+// Records the quest_group the player picked, usually from a RewardChoicePool option. No-op without entity context.
 public record SetQuestGroupReward(String group, Optional<ResourceLocation> textureOverrideId) implements QuestReward, EntityAwareReward {
 
     public SetQuestGroupReward(String group, ResourceLocation textureOverrideId) {

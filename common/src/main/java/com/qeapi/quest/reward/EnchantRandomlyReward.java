@@ -45,8 +45,6 @@ public record EnchantRandomlyReward(int levelCap, Optional<ResourceLocation> tex
         return !stack.isEmpty() && !candidates(level, stack).isEmpty();
     }
 
-    // what an enchanting table could offer for this item (no curses or treasure like Mending, primary items only,
-    // Spell Power's school rule), minus what it has and what clashes with it (Sharpness vs Smite)
     private static List<Holder.Reference<Enchantment>> candidates(Level level, ItemStack stack) {
         Registry<Enchantment> registry = level.registryAccess().registryOrThrow(Registries.ENCHANTMENT);
         ItemEnchantments existing = stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);

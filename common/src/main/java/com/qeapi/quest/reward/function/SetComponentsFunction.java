@@ -8,7 +8,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 
-// equivalent to minecraft:set_components loot function
 public record SetComponentsFunction(DataComponentPatch components) implements ItemFunction {
 
     public static final MapCodec<SetComponentsFunction> CODEC = RecordCodecBuilder.mapCodec(instance ->

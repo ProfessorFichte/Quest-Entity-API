@@ -7,15 +7,22 @@ import com.qeapi.QuestAPI;
 import com.qeapi.quest.reward.function.ItemFunction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponentPatch;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.alchemy.PotionContents;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 public record ItemReward(
         ResourceLocation itemId,
@@ -61,6 +68,44 @@ public record ItemReward(
     }
 
     @Override
+    public Component getDisplayText(HolderLookup.Provider registries) {
+        ItemStack stack = createItemStack(null, registries);
+        ItemEnchantments stored = stack.getOrDefault(DataComponents.STORED_ENCHANTMENTS, ItemEnchantments.EMPTY);
+        if (!stored.isEmpty()) {
+            String enchantments = stored.entrySet().stream()
+                    .map(entry -> Enchantment.getFullname(entry.getKey(), entry.getIntValue()).getString())
+                    .collect(Collectors.joining(", "));
+            return Component.translatable("reward.quest_api.item", stack.getCount(),
+                    stack.getHoverName().getString() + " (" + enchantments + ")");
+        }
+        PotionContents potion = stack.get(DataComponents.POTION_CONTENTS);
+        if (potion != null && potion.hasEffects()) {
+            return Component.translatable("reward.quest_api.item", stack.getCount(), describePotion(stack, potion));
+        }
+        if (!stack.isEmpty() && !BuiltInRegistries.ITEM.getKey(stack.getItem()).equals(itemId)) {
+            return Component.translatable("reward.quest_api.item", stack.getCount(), stack.getHoverName().getString());
+        }
+        return getDisplayText();
+    }
+
+    private static Component describePotion(ItemStack stack, PotionContents potion) {
+        List<MobEffectInstance> effects = new ArrayList<>();
+        potion.getAllEffects().forEach(effects::add);
+        if (potion.potion().isEmpty() && !stack.has(DataComponents.CUSTOM_NAME)) {
+            String names = effects.stream()
+                    .map(effect -> withPotency(effect.getEffect().value().getDisplayName(), effect).getString())
+                    .collect(Collectors.joining(", "));
+            return Component.literal(stack.getItem().getDescription().getString() + " (" + names + ")");
+        }
+        return effects.size() == 1 ? withPotency(stack.getHoverName(), effects.get(0)) : stack.getHoverName();
+    }
+
+    private static Component withPotency(Component name, MobEffectInstance effect) {
+        if (effect.getAmplifier() <= 0) return name;
+        return Component.translatable("potion.withAmplifier", name, Component.translatable("potion.potency." + effect.getAmplifier()));
+    }
+
+    @Override
     public Optional<ItemStack> getDisplayItem() {
         return Optional.of(createItemStack(null, null));
     }
@@ -70,7 +115,6 @@ public record ItemReward(
         return Optional.of(createItemStack(null, registries));
     }
 
-    // player may be null for display purposes.
     public ItemStack createItemStack(ServerPlayer player) {
         return createItemStack(player, player != null ? player.level().registryAccess() : null);
     }

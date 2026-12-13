@@ -8,6 +8,7 @@ import com.qeapi.api.QuestEntity;
 import com.qeapi.client.ClientQuestCache;
 import com.qeapi.config.QuestAPIVisualConfig;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -26,18 +27,22 @@ import java.util.UUID;
 
 public class QuestMarkerRenderer {
 
+    private static final float FLAME_GAP = 0.05f;
+    private static final int KILL_MARKER_MIN_BLOCK_LIGHT = 10;
+
     public static final ResourceLocation MARKER_RED = QuestAPI.id("textures/gui/marker/quest_red.png");
     public static final ResourceLocation MARKER_GREY = QuestAPI.id("textures/gui/marker/quest_grey.png");
     public static final ResourceLocation MARKER_GREEN = QuestAPI.id("textures/gui/marker/quest_green.png");
     public static final ResourceLocation MARKER_DONE_CHECKMARK = QuestAPI.id("textures/gui/marker/green_checkmark.png");
     public static final ResourceLocation MARKER_ENRAGED = QuestAPI.id("textures/gui/marker/quest_entity_enraged.png");
 
+    public static final ResourceLocation MARKER_KILL = QuestAPI.id("textures/gui/marker/kill.png");
+
     private static final float BOB_AMPLITUDE = 0.1f;
     private static final float BOB_SPEED = 0.12f;
-    private static final float DELIVERY_ITEM_SPIN_SPEED = 1.5f; // degrees per tick
+    private static final float DELIVERY_ITEM_SPIN_SPEED = 1.5f;
 
-    // shadow and marker quad sit at the same depth, which was z-fighting (the flicker) - this just
-    // pushes the shadow back a bit so it always loses
+    // Shadow and marker quad sit at the same depth and z-fight, so the shadow is pushed back.
     private static final float SHADOW_DEPTH_BIAS = 0.02f;
 
     public static void render(Entity entity, PoseStack poseStack, MultiBufferSource buffer,
@@ -45,7 +50,6 @@ public class QuestMarkerRenderer {
         render(entity, poseStack, buffer, partialTick, packedLight, 0f, false);
     }
 
-    // extraHeightLift lets QuestOverworldTextRenderer push the marker up when the text below it needs more room
     public static void render(Entity entity, PoseStack poseStack, MultiBufferSource buffer,
                                float partialTick, int packedLight, float extraHeightLift, boolean nameVisible) {
         MarkerState state = getMarkerState(entity);
@@ -60,9 +64,6 @@ public class QuestMarkerRenderer {
         renderAtHeight(state, height, entity.level().getGameTime(), poseStack, buffer, partialTick, packedLight, textureOverride);
     }
 
-    // Block-position equivalent of render(Entity, ...) - a QuestBlockEntityRenderer computes its own
-    // state/height (blocks have no bob-tied-to-ticking entity and no ClientQuestCache UUID baked in
-    // the same way) and hands them in directly, sharing everything below with the entity path.
     public static void renderAtHeight(MarkerState state, float height, long gameTime, PoseStack poseStack,
                                        MultiBufferSource buffer, float partialTick, int packedLight,
                                        Optional<ResourceLocation> textureOverride) {
@@ -81,9 +82,7 @@ public class QuestMarkerRenderer {
             poseStack.translate(0, bob, 0);
         }
 
-        // No extra 180-degree flip here: the quad renders with RenderType.entityCutoutNoCull
-        // (backface culling off), so that rotation never served a visibility purpose - it only
-        // mirrored the texture horizontally.
+        // No extra 180-degree flip: backface culling is off, it would only mirror the texture.
         poseStack.mulPose(mc.getEntityRenderDispatcher().cameraOrientation());
 
         poseStack.scale(config.quest_marker_scale, config.quest_marker_scale, config.quest_marker_scale);
@@ -110,8 +109,7 @@ public class QuestMarkerRenderer {
         poseStack.popPose();
     }
 
-    // entityCutoutNoCull is alpha-tested, not blended, so a reduced alpha there still draws fully
-    // opaque - the shadow pass needs entityTranslucent instead to actually show through.
+    // entityCutoutNoCull is alpha-tested, so the shadow pass needs entityTranslucent for reduced alpha to show.
     private static void renderMarkerQuad(PoseStack poseStack, MultiBufferSource buffer,
                                           ResourceLocation texture, int packedLight,
                                           float red, float green, float blue, float alpha,
@@ -152,7 +150,6 @@ public class QuestMarkerRenderer {
     }
 
     public static MarkerState getMarkerState(Entity entity) {
-        // shouldShowQuestMarker is evaluated on the server and arrives with the sync packet
         if (entity instanceof QuestEntity && ClientQuestCache.isMarkerHidden(entity.getUUID())) {
             return MarkerState.NONE;
         }
@@ -160,9 +157,6 @@ public class QuestMarkerRenderer {
         return getMarkerState(entity.getUUID());
     }
 
-    // Shared by the entity path above and QuestBlockEntityRenderer - ClientQuestCache is keyed by
-    // giver UUID regardless of whether the giver is a real entity or a QuestBlockEntity's
-    // deterministic UUID (see QuestBlockEntity.getGiverUuid), so this half needs no block-specific version.
     public static MarkerState getMarkerState(UUID giverUuid) {
         if (ClientQuestCache.isEnraged(giverUuid)) {
             return MarkerState.ENRAGED;
@@ -171,14 +165,14 @@ public class QuestMarkerRenderer {
         if (ClientQuestCache.hasQuests(giverUuid)) {
             if (ClientQuestCache.hasActiveQuest(giverUuid)) {
                 if (ClientQuestCache.isQuestReadyToClaim(giverUuid)) {
-                    return MarkerState.READY; // Green - ready to claim
+                    return MarkerState.READY;
                 }
-                return MarkerState.ACTIVE; // Grey - quest in progress
+                return MarkerState.ACTIVE;
             }
             if (ClientQuestCache.allQuestsCompleted(giverUuid)) {
-                return MarkerState.DONE; // Green checkmark, static - nothing left to accept
+                return MarkerState.DONE;
             }
-            return MarkerState.AVAILABLE; // Red - quests available
+            return MarkerState.AVAILABLE;
         }
 
         return MarkerState.NONE;
@@ -188,17 +182,40 @@ public class QuestMarkerRenderer {
         return getMarkerState(entity) != MarkerState.NONE;
     }
 
-    // Entirely independent of the exclamation-mark state above - the item this entity wants, not
-    // "does it have quests".
     public static boolean shouldRenderDeliveryItem(Entity entity) {
         ItemStack item = ClientQuestCache.getDeliveryTargetItem(entity.getUUID());
         return item != null && !item.isEmpty();
     }
 
-    // Same bob-animation math as render() above, plus a slow spin so the icon reads from every
-    // angle as the camera orbits. The enchantment-glint override forces the shimmering foil
-    // overlay regardless of whether the item is actually enchanted - cheapest reliable "glowing"
-    // look available through the normal item render path, applied only to this display copy.
+    public static boolean shouldRenderKillTarget(Entity entity) {
+        return QuestAPIVisualConfig.get().kill_marker_enabled
+                && ClientQuestCache.isKillTarget(entity.getUUID())
+                && !entity.isInvisible()
+                && !shouldRender(entity) && !shouldRenderDeliveryItem(entity);
+    }
+
+    public static void renderKillTarget(Entity entity, PoseStack poseStack, MultiBufferSource buffer,
+                                        float partialTick, int packedLight, boolean nameVisible) {
+        float height = entity.getBbHeight() + QuestAPIVisualConfig.get().quest_marker_height_offset;
+        if (nameVisible) {
+            height = Math.max(height, aboveNameTag(entity, partialTick));
+        }
+        if (entity.displayFireAnimation()) {
+            float halfIcon = 0.5f * QuestAPIVisualConfig.get().quest_marker_scale;
+            height = Math.max(height, flameTop(entity) + FLAME_GAP + halfIcon);
+        }
+        int light = LightTexture.pack(Math.max(LightTexture.block(packedLight), KILL_MARKER_MIN_BLOCK_LIGHT),
+                LightTexture.sky(packedLight));
+        renderAtHeight(MarkerState.ACTIVE, height, entity.level().getGameTime(), poseStack, buffer, partialTick, light,
+                Optional.of(MARKER_KILL));
+    }
+
+    private static float flameTop(Entity entity) {
+        float scale = entity.getBbWidth() * 1.4f;
+        int layers = Math.max(1, (int) Math.ceil(entity.getBbHeight() / scale / 0.45f));
+        return scale * (1.0f + 0.45f * (layers - 1));
+    }
+
     public static void renderDeliveryItem(Entity entity, PoseStack poseStack, MultiBufferSource buffer,
                                            float partialTick, int packedLight, boolean nameVisible) {
         ItemStack item = ClientQuestCache.getDeliveryTargetItem(entity.getUUID());
@@ -235,7 +252,6 @@ public class QuestMarkerRenderer {
         poseStack.popPose();
     }
 
-    // lowest height that keeps a floating icon clear of the vanilla name tag
     private static float aboveNameTag(Entity entity, float partialTick) {
         Vec3 tag = entity.getAttachments().getNullable(EntityAttachment.NAME_TAG, 0, entity.getViewYRot(partialTick));
         if (tag == null) return 0f;
@@ -243,11 +259,11 @@ public class QuestMarkerRenderer {
     }
 
     public enum MarkerState {
-        NONE,       // No marker
-        AVAILABLE,  // Red animated marker - quests available, none active
-        ACTIVE,     // Grey static marker - quest in progress
-        READY,      // Green animated marker - quest complete, ready to claim
-        DONE,       // Green checkmark, static marker - every quest already completed
-        ENRAGED     // Static marker - entity refuses to interact (hit cooldown)
+        NONE,
+        AVAILABLE,
+        ACTIVE,
+        READY,
+        DONE,
+        ENRAGED
     }
 }

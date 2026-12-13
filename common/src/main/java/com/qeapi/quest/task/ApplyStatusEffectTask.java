@@ -22,7 +22,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-// self/others determination happens in LivingEntityAddEffectMixin/QuestEventHandler.onEffectApplied
 public record ApplyStatusEffectTask(
         List<ResourceLocation> effectIds,
         int amount,
@@ -83,7 +82,6 @@ public record ApplyStatusEffectTask(
         return QuestAPI.id("apply_status_effect");
     }
 
-    // no bundled default texture - QuestScreen renders the real mob-effect icon(s) instead, same as StatusEffectReward
     @Override
     public Component getDisplayText(QuestProgress progress, int taskIndex) {
         int current = Math.min(progress.getTaskProgress(taskIndex), amount);

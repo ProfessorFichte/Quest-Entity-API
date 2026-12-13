@@ -49,19 +49,20 @@ import net.neoforged.neoforge.registries.NeoForgeRegistries;
 import java.util.ArrayList;
 import java.util.List;
 
-// NeoForge entrypoint. Entity quest checks use getExistingData(...).orElse(null);
-// the player attachment has a default, so it is read via plain getData(...).
+// Entity quest checks use getExistingData(...).orElse(null), the player attachment has a default and uses getData(...).
 @Mod(QuestAPI.MOD_ID)
 public final class QuestAPINeoForge {
 
     public static final DeferredRegister<AttachmentType<?>> ATTACHMENT_TYPES =
             DeferredRegister.create(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, QuestAPI.MOD_ID);
 
-    // only filled in a dev environment, for the QuestEntity test entity
     private static final DeferredRegister<net.minecraft.world.entity.EntityType<?>> ENTITY_TYPES =
             DeferredRegister.create(Registries.ENTITY_TYPE, QuestAPI.MOD_ID);
 
     public static final DeferredRegister<Item> ITEMS = DeferredRegister.create(Registries.ITEM, QuestAPI.MOD_ID);
+
+    private static final DeferredRegister<net.minecraft.world.level.block.Block> BLOCKS =
+            DeferredRegister.create(Registries.BLOCK, QuestAPI.MOD_ID);
 
     public static final DeferredHolder<Item, Item> QUEST_ITEM =
             ITEMS.register(QuestItems.QUEST_ITEM_ID.getPath(), QuestItems::createQuestItem);
@@ -72,7 +73,12 @@ public final class QuestAPINeoForge {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<QuestBlockEntity>> QUEST_BLOCK_ENTITY =
             BLOCK_ENTITY_TYPES.register("quest_block_entity", () -> {
                 QuestBlockEntities.QUEST_BLOCK_ENTITY = new BlockEntityType<>(
-                        QuestBlockEntity::new, QuestBlockEntities.VALID_BLOCKS, null);
+                        QuestBlockEntity::new, QuestBlockEntities.VALID_BLOCKS, null) {
+                    @Override
+                    public boolean isValid(net.minecraft.world.level.block.state.BlockState state) {
+                        return QuestBlockEntities.isValid(state);
+                    }
+                };
                 return QuestBlockEntities.QUEST_BLOCK_ENTITY;
             });
 
@@ -118,6 +124,9 @@ public final class QuestAPINeoForge {
         if (!net.neoforged.fml.loading.FMLEnvironment.production) {
             ENTITY_TYPES.register(com.qeapi.testing.TestQuestGiver.ID.getPath(), com.qeapi.testing.TestQuestGiver::createType);
             ENTITY_TYPES.register(modEventBus);
+            BLOCKS.register(com.qeapi.testing.TestQuestBlock.ID.getPath(), com.qeapi.testing.TestQuestBlock::createBlock);
+            BLOCKS.register(modEventBus);
+            ITEMS.register(com.qeapi.testing.TestQuestBlock.ID.getPath(), com.qeapi.testing.TestQuestBlock::createItem);
             modEventBus.addListener((net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent event) ->
                     event.put(com.qeapi.testing.TestQuestGiver.TYPE, net.minecraft.world.entity.npc.Villager.createAttributes().build()));
         }
@@ -127,7 +136,7 @@ public final class QuestAPINeoForge {
         initQuestEntityAccess();
 
         modEventBus.addListener(NeoForgeNetworking::registerPayloadHandlers);
-        modEventBus.addListener(QuestAPINeoForge::onGatherData); // regenerates data/quest_api/quest and tags/quests
+        modEventBus.addListener(QuestAPINeoForge::onGatherData);
 
         NeoForge.EVENT_BUS.addListener(QuestAPINeoForge::onAddReloadListeners);
         NeoForge.EVENT_BUS.addListener(QuestAPINeoForge::onRegisterCommands);
@@ -135,8 +144,9 @@ public final class QuestAPINeoForge {
         NeoForge.EVENT_BUS.addListener(QuestAPINeoForge::onLivingDeath);
         NeoForge.EVENT_BUS.addListener(QuestAPINeoForge::onEntityJoinLevel);
         NeoForge.EVENT_BUS.addListener(QuestAPINeoForge::onAttackEntity);
-        NeoForge.EVENT_BUS.addListener(QuestAPINeoForge::onPlayerInteract);
+        // deliveries first, a villager waiting for one can have quests of its own
         NeoForge.EVENT_BUS.addListener(QuestAPINeoForge::onDeliverItemInteract);
+        NeoForge.EVENT_BUS.addListener(QuestAPINeoForge::onPlayerInteract);
         NeoForge.EVENT_BUS.addListener(QuestAPINeoForge::onGrindstoneInteract);
         NeoForge.EVENT_BUS.addListener(QuestAPINeoForge::onPlayerLoggedOut);
         NeoForge.EVENT_BUS.addListener(QuestAPINeoForge::onPlayerLoggedIn);
@@ -171,9 +181,6 @@ public final class QuestAPINeoForge {
     private static void onGatherData(GatherDataEvent event) {
         event.getGenerator().addProvider(event.includeServer(),
                 (net.minecraft.data.DataProvider.Factory<com.qeapi.datagen.ExampleQuestProvider>) com.qeapi.datagen.ExampleQuestProvider::new);
-        event.getGenerator().addProvider(event.includeServer(),
-                (net.minecraft.data.DataProvider.Factory<com.qeapi.datagen.ExampleAssignmentProvider>) com.qeapi.datagen.ExampleAssignmentProvider::new);
-        // lang and item models are client-side assets, unlike the server-side quest JSON above
         event.getGenerator().addProvider(event.includeClient(),
                 (net.minecraft.data.DataProvider.Factory<com.qeapi.datagen.LangProvider>) output ->
                         new com.qeapi.datagen.LangProvider(output, "quest_api", new com.qeapi.datagen.ExampleQuestProvider(output)));
@@ -186,8 +193,7 @@ public final class QuestAPINeoForge {
         QuestServerEvents.onServerStopping();
     }
 
-    // a no-op for tables no ConditionalDropTask targets - see ConditionalDropLootSupport for why matching happens at roll time, not here.
-    // LootTableLoadEvent only hands out the already-built LootTable (unlike Fabric's LootTableEvents.MODIFY), so the extra pool is spliced in via LootTableAccessor instead.
+    // LootTableLoadEvent hands out the built LootTable (Fabric's MODIFY gives a Builder), so the pool is added via LootTableAccessor.
     private static void onLootTableLoad(LootTableLoadEvent event) {
         LootPool pool = ConditionalDropLootSupport.buildPoolBuilder(event.getName()).build();
         LootTableAccessor accessor = (LootTableAccessor) (Object) event.getTable();

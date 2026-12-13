@@ -14,15 +14,12 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
-// tracks which entity "occupies" a chunk-restricted assignment within a radius, so only one entity in range can hold it at a time
 public class ChunkAssignmentTracker extends SavedData {
 
     private static final String DATA_NAME = QuestAPI.MOD_ID + "_chunk_assignments";
     private static final Codec<Map<String, String>> MAP_CODEC = Codec.unboundedMap(Codec.STRING, Codec.STRING);
 
-    // "restrictionKey|chunkX,chunkZ" -> entity UUID
     private final Map<String, UUID> assignments = new HashMap<>();
-    // entity UUID -> the composite key above, for O(1) release lookups
     private final Map<UUID, String> byEntity = new HashMap<>();
 
     public static ChunkAssignmentTracker get(ServerLevel level) {
@@ -36,7 +33,6 @@ public class ChunkAssignmentTracker extends SavedData {
         return restrictionKey + "|" + pos.x + "," + pos.z;
     }
 
-    // scans from the candidate's own position so the radius stays symmetric regardless of which chunk got marked first
     public boolean isRestricted(String restrictionKey, ChunkPos candidate, int radius) {
         for (int dx = -radius; dx <= radius; dx++) {
             for (int dz = -radius; dz <= radius; dz++) {

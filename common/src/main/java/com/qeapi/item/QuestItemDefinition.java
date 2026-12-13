@@ -12,9 +12,8 @@ import net.minecraft.world.item.component.CustomModelData;
 
 import java.util.Optional;
 
-// custom_model_data is author-chosen and doubles as this item's identity - two quest items must use different values, but that's the only uniqueness rule needed.
-// texture is optional - an author who hasn't made custom art yet can omit it, and QuestItemModelProvider
-// falls back to QuestItems.DEFAULT_TEXTURE ("quest_item_default.png") for that item's generated model.
+// custom_model_data is author-chosen and doubles as the item's identity, two quest items must differ.
+// texture is optional, QuestItemModelProvider falls back to QuestItems.DEFAULT_TEXTURE.
 public record QuestItemDefinition(
         Optional<ResourceLocation> texture,
         Component name,

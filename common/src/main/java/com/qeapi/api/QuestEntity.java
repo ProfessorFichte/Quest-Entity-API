@@ -1,5 +1,6 @@
 package com.qeapi.api;
 
+import com.qeapi.quest.PoolBehavior;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -49,5 +50,13 @@ public interface QuestEntity {
      */
     default int getQuestInteractionPriority() {
         return 0;
+    }
+
+    /**
+     * How this entity's pool is offered (tier gating, selection).
+     * Copied into the quest data when it is first created, so later changes only affect new entities.
+     */
+    default PoolBehavior getPoolBehavior() {
+        return PoolBehavior.DEFAULT;
     }
 }

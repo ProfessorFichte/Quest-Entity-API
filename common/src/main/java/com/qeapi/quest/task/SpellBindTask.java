@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-// soft dependency on Spell Engine (see SpellEngineCompat); fires once per individual spell bound, no filter matches any bind
 public record SpellBindTask(
         Optional<ResourceLocation> spellPool,
         List<ResourceLocation> spellIds,

@@ -9,7 +9,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 
-// vanilla's GrindstoneMenu only accepts damageable/enchanted items in its repair slots, so this is a standalone right-click interaction instead of a menu slot
+// GrindstoneMenu only accepts damageable/enchanted items, so this is a right-click interaction instead of a menu slot.
 public final class QuestItemRecycling {
 
     private QuestItemRecycling() {}

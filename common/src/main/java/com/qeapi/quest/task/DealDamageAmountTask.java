@@ -24,7 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-// amount is a total-damage threshold, not a hit count - progress accumulates the real per-hit amount (see QuestEventHandler.onDamageDealt), not a flat +1 per hit
+// amount is a total-damage threshold, progress accumulates the real per-hit amount.
 public record DealDamageAmountTask(
         double amount,
         Filters filters,

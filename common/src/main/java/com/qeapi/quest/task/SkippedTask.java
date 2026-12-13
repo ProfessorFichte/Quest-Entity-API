@@ -10,10 +10,6 @@ import net.minecraft.resources.ResourceLocation;
 
 import java.util.Optional;
 
-/**
- * Placeholder for a task that needs a mod which isn't loaded (see QuestModGate). Always complete,
- * never shown, and it keeps the task's index so saved progress, task_order and {amount_i} stay aligned.
- */
 public record SkippedTask(String originalType, String requiredMod) implements QuestTask {
 
     public static final ResourceLocation TYPE_ID = QuestAPI.id("skipped");

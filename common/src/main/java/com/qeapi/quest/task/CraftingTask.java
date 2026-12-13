@@ -17,7 +17,6 @@ import net.minecraft.world.item.ItemStack;
 import java.util.Map;
 import java.util.Optional;
 
-// covers crafting table, the 2x2 grid, and Crafter blocks alike, since all of them funnel through ServerPlayer.triggerRecipeCrafted
 public record CraftingTask(
         Optional<ResourceLocation> resultItemId,
         Optional<TagKey<Item>> resultItemTag,

@@ -11,9 +11,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-// ejectReward fires once a wave is defeated and rewards are being granted; isOminous() is available
-// on `this` here, so there's no need to separately distinguish an Ominous Bottle trigger from an
-// already-ominous spawner - both funnel into isOminous() == true by this point.
+// isOminous() on `this` already covers both an Ominous Bottle trigger and an ominous spawner.
 @Mixin(TrialSpawner.class)
 public abstract class TrialSpawnerEjectRewardMixin {
 

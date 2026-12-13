@@ -12,7 +12,6 @@ import net.minecraft.util.profiling.ProfilerFiller;
 
 import java.util.Map;
 
-// see EntityQuestAssignment for the JSON format
 public class EntityQuestAssignmentLoader extends SimpleJsonResourceReloadListener {
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -53,7 +52,6 @@ public class EntityQuestAssignmentLoader extends SimpleJsonResourceReloadListene
                             continue;
                         }
 
-                        // strip legacy "tag:" prefix, e.g. tag:quest_api/farm -> quest_api:farm
                         String tagIdStr = questPoolRef;
                         if (tagIdStr.startsWith("tag:")) {
                             tagIdStr = tagIdStr.substring(4);

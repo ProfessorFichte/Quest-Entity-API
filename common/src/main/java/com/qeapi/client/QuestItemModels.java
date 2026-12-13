@@ -14,9 +14,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
-// Quest items from every mod share one item, told apart by custom_model_data.
-// Each mod ships its models as <namespace>:models/item/quest_item/<custom_model_data>.json,
-// they are collected here on every resource reload and picked per stack at render time.
+// Quest items of all mods share one item, told apart by custom_model_data.
+// Models go in <namespace>:models/item/quest_item/<custom_model_data>.json.
 public final class QuestItemModels {
 
     public static final String MODEL_DIR = "item/quest_item";
@@ -26,7 +25,6 @@ public final class QuestItemModels {
 
     private QuestItemModels() {}
 
-    // returns the model ids the loader has to load in addition to the normal ones
     public static List<ResourceLocation> discover(ResourceManager resourceManager) {
         String folder = "models/" + MODEL_DIR + "/";
         Map<Integer, ResourceLocation> found = new HashMap<>();
@@ -50,7 +48,6 @@ public final class QuestItemModels {
         return List.copyOf(found.values());
     }
 
-    // set by the loader, turns a model id from discover() into the baked model
     public static void setBakedLookup(Function<ResourceLocation, BakedModel> lookup) {
         bakedLookup = lookup;
     }

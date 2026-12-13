@@ -9,11 +9,6 @@ import net.minecraft.resources.ResourceLocation;
 
 import java.util.UUID;
 
-// Journal's Teleport button - resolved by giver UUID + dimension, same as DismissJournalQuestPacket,
-// and same real-entity-only limitation (quest block givers aren't resolvable this way). The server
-// re-validates the config gate and task/requirement completion itself - never trust the client's
-// decision to show the button as the only gate (see NeoForgeNetworking/FabricNetworking's
-// computeTeleportAvailable, called again at handle time here).
 public record TeleportToJournalGiverPacket(UUID entityUuid, ResourceLocation dimension) implements CustomPacketPayload {
 
     public static final ResourceLocation ID = QuestAPI.id("teleport_to_journal_giver");

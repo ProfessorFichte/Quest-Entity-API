@@ -9,8 +9,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 // Tracks dealt damage for deal_damage_amount tasks: after armor and enchantments, before absorption.
-// No generic
-// "damage dealt" hook exists (Fabric events only cover death, not every hit).
+// Fabric has no generic "damage dealt" event, its events only cover death.
 @Mixin(LivingEntity.class)
 public abstract class LivingEntityDamageMixin {
 

@@ -38,7 +38,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-// narrowing conditions live in the nested Filters, keeping JSON's core "what to kill, how many" separate from its optional gates
 public record EntityKillTask(
         List<ResourceLocation> entityIds,
         List<TagKey<EntityType<?>>> entityTags,
@@ -93,7 +92,7 @@ public record EntityKillTask(
                 Optional.empty(), Optional.empty(), DEFAULT_ATTRIBUTE_ID, Optional.empty(), Optional.empty(),
                 EntityMatchPredicate.EMPTY, VillagerFilterData.EMPTY);
 
-        // RecordCodecBuilder's group()/apply() tops out at 16 args; nested here to fit the rest.
+        // RecordCodecBuilder tops out at 16 args, so these are nested.
         private record ExtraFilters(
                 Optional<Double> minRange,
                 Optional<Double> maxRange,
@@ -170,8 +169,6 @@ public record EntityKillTask(
         return QuestAPI.id("entity_kill");
     }
 
-    // no longer live-renders the target entity/entity-list directly as its icon - that (plus the
-    // spell/power-level filter info) now lives in getDetailedInfo()'s tooltip instead
     public static final ResourceLocation DEFAULT_TEXTURE =
             QuestAPI.id("textures/gui/quest_tasks/entity_kill_default.png");
 
@@ -239,7 +236,6 @@ public record EntityKillTask(
         return "";
     }
 
-    // tooltip-only detail lines
     public List<Component> getDetailedInfo() {
         List<Component> info = new ArrayList<>();
 
@@ -271,9 +267,6 @@ public record EntityKillTask(
         if (filters.inDimension().isPresent()) {
             info.add(Component.translatable("task.quest_api.entity_kill.in_dimension", filters.inDimension().get().toString()));
         }
-
-        // spell id/pool/school filter lines are added by the caller instead (QuestScreen/QuestJournalScreen),
-        // which resolve them to actual spell/school names via SpellEngineClientCompat when it's loaded
 
         if (!filters.damageTypes().isEmpty()) {
             info.add(Component.translatable("task.quest_api.entity_kill.damage_types"));
@@ -335,10 +328,8 @@ public record EntityKillTask(
         return amount;
     }
 
-    // player is the credited killer - the direct attacker, or a nearby player being checked for teammate/environmental crediting
     private static final java.util.Set<ResourceLocation> WARNED_ATTRIBUTES = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
-    /** Resolves an attribute id; accepts 1.21.2+ style ids without the "generic." prefix as fallback. */
     private static Holder<Attribute> resolveAttribute(ResourceLocation id) {
         Holder<Attribute> attribute = BuiltInRegistries.ATTRIBUTE.getHolder(id).orElse(null);
         if (attribute == null && !id.getPath().contains(".")) {
@@ -352,16 +343,39 @@ public record EntityKillTask(
         return attribute;
     }
 
-    public boolean matches(LivingEntity killed, DamageSource source, Level level, ServerPlayer player) {
-        ResourceLocation killedId = BuiltInRegistries.ENTITY_TYPE.getKey(killed.getType());
+    public boolean matchesTarget(LivingEntity target, Level level) {
+        ResourceLocation targetId = BuiltInRegistries.ENTITY_TYPE.getKey(target.getType());
+        if (!entityIds.isEmpty() && !entityIds.contains(targetId)) return false;
+        if (!entityTags.isEmpty() && entityTags.stream().noneMatch(tag -> target.getType().is(tag))) return false;
+        if (filters.inDimension().isPresent() && !level.dimension().location().equals(filters.inDimension().get())) return false;
 
-        if (!entityIds.isEmpty() && entityIds.stream().noneMatch(id -> killedId.equals(id))) {
-            QuestAPI.LOGGER.debug("Entity not in allowed list: {} not in {}", killedId, entityIds);
+        if (filters.minPowerLevel().isPresent() && (!DungeonDifficultyCompat.isLoaded()
+                || DungeonDifficultyCompat.getPowerLevel(target) < filters.minPowerLevel().get())) {
             return false;
         }
 
-        if (!entityTags.isEmpty() && entityTags.stream().noneMatch(tag -> killed.getType().is(tag))) {
-            QuestAPI.LOGGER.debug("Entity type {} not in any of {}", killedId, entityTags);
+        if (filters.minAttributeValue().isPresent() || filters.maxAttributeValue().isPresent()) {
+            Holder<Attribute> attribute = resolveAttribute(filters.requiredAttributeId());
+            if (attribute == null || !target.getAttributes().hasAttribute(attribute)) return false;
+            double value = target.getAttributeValue(attribute);
+            if (filters.minAttributeValue().isPresent() && value < filters.minAttributeValue().get()) return false;
+            if (filters.maxAttributeValue().isPresent() && value > filters.maxAttributeValue().get()) return false;
+        }
+
+        if (!(level instanceof ServerLevel serverLevel)) return true;
+        BlockPos pos = target.blockPosition();
+        if (filters.inBiome().isPresent() && !LocationMatchUtil.isInBiome(serverLevel, pos, filters.inBiome().get())) return false;
+        if (filters.inBiomeTag().isPresent() && !LocationMatchUtil.isInBiomeTag(serverLevel, pos, filters.inBiomeTag().get())) return false;
+        if (!filters.villagerFilter().matches(target)) return false;
+        if (filters.inStructure().isPresent() && !LocationMatchUtil.isInStructure(serverLevel, pos, filters.inStructure().get())) return false;
+        return filters.entityPredicate().matches(target);
+    }
+
+    public boolean matches(LivingEntity killed, DamageSource source, Level level, ServerPlayer player) {
+        ResourceLocation killedId = BuiltInRegistries.ENTITY_TYPE.getKey(killed.getType());
+
+        if (!matchesTarget(killed, level)) {
+            QuestAPI.LOGGER.debug("Killed {} is no target of this task", killedId);
             return false;
         }
 
@@ -382,23 +396,8 @@ public record EntityKillTask(
             QuestAPI.LOGGER.debug("Damage type matched: {} in {}", sourceTypeId, filters.damageTypes());
         }
 
-        if (filters.minPowerLevel().isPresent()) {
-            if (!DungeonDifficultyCompat.isLoaded()) {
-                QuestAPI.LOGGER.debug("Dungeon Difficulty not loaded - cannot verify entity power level");
-                return false;
-            }
-            int entityPowerLevel = DungeonDifficultyCompat.getPowerLevel(killed);
-            if (entityPowerLevel < filters.minPowerLevel().get()) {
-                QuestAPI.LOGGER.debug("Entity power level too low: {} < {}", entityPowerLevel, filters.minPowerLevel().get());
-                return false;
-            }
-            QuestAPI.LOGGER.debug("Entity power level matched: {} >= {}", entityPowerLevel, filters.minPowerLevel().get());
-        }
-
-        // spell attribution (Spell Engine integration) is best-effort - see SpellEngineCompat.
-        // "best-effort" specifically means: it credits whichever spell the player cast most
-        // recently (within RECENT_CAST_WINDOW_TICKS), not necessarily the one that produced this
-        // particular kill - casting a different spell shortly before the kill lands will misattribute it.
+        // Spell attribution is best-effort: it credits the spell cast most recently (within RECENT_CAST_WINDOW_TICKS),
+        // so casting another spell shortly before the kill misattributes it.
         if (!filters.inSpellIds().isEmpty() || !filters.inSpellPools().isEmpty() || !filters.inSpellSchools().isEmpty()) {
             QuestAPI.LOGGER.debug("[EntityKillTask] Checking spell attribution: ids={}, pools={}, schools={}",
                     filters.inSpellIds(), filters.inSpellPools(), filters.inSpellSchools());
@@ -424,15 +423,6 @@ public record EntityKillTask(
             if (!selectorMatched) {
                 return false;
             }
-        }
-
-        if (filters.inDimension().isPresent()) {
-            ResourceLocation currentDimension = level.dimension().location();
-            if (!currentDimension.equals(filters.inDimension().get())) {
-                QuestAPI.LOGGER.debug("Dimension mismatch: {} != {}", currentDimension, filters.inDimension().get());
-                return false;
-            }
-            QuestAPI.LOGGER.debug("Dimension matched: {}", currentDimension);
         }
 
         if (filters.minRange().isPresent() || filters.maxRange().isPresent()) {
@@ -474,61 +464,6 @@ public record EntityKillTask(
             Holder<MobEffect> effect = BuiltInRegistries.MOB_EFFECT.getHolder(filters.requiredEffectOnKiller().get()).orElse(null);
             if (effect == null || !player.hasEffect(effect)) {
                 QuestAPI.LOGGER.debug("Killer missing required effect: {}", filters.requiredEffectOnKiller().get());
-                return false;
-            }
-        }
-
-        if (filters.minAttributeValue().isPresent() || filters.maxAttributeValue().isPresent()) {
-            Holder<Attribute> attribute = resolveAttribute(filters.requiredAttributeId());
-            if (attribute == null || !killed.getAttributes().hasAttribute(attribute)) {
-                QuestAPI.LOGGER.debug("Killed entity has no attribute: {}", filters.requiredAttributeId());
-                return false;
-            }
-            double value = killed.getAttributeValue(attribute);
-            if (filters.minAttributeValue().isPresent() && value < filters.minAttributeValue().get()) {
-                QuestAPI.LOGGER.debug("Attribute value too low: {} < {}", value, filters.minAttributeValue().get());
-                return false;
-            }
-            if (filters.maxAttributeValue().isPresent() && value > filters.maxAttributeValue().get()) {
-                QuestAPI.LOGGER.debug("Attribute value too high: {} > {}", value, filters.maxAttributeValue().get());
-                return false;
-            }
-        }
-
-        if (level instanceof ServerLevel serverLevel) {
-            BlockPos pos = killed.blockPosition();
-
-            if (filters.inBiome().isPresent()) {
-                if (!LocationMatchUtil.isInBiome(serverLevel, pos, filters.inBiome().get())) {
-                    QuestAPI.LOGGER.debug("Biome mismatch: not in {}", filters.inBiome().get());
-                    return false;
-                }
-                QuestAPI.LOGGER.debug("Biome matched: in {}", filters.inBiome().get());
-            }
-
-            if (filters.inBiomeTag().isPresent()) {
-                if (!LocationMatchUtil.isInBiomeTag(serverLevel, pos, filters.inBiomeTag().get())) {
-                    QuestAPI.LOGGER.debug("Biome tag mismatch: not in {}", filters.inBiomeTag().get().location());
-                    return false;
-                }
-                QuestAPI.LOGGER.debug("Biome tag matched: in {}", filters.inBiomeTag().get().location());
-            }
-
-            if (filters.inStructure().isPresent()) {
-                if (!LocationMatchUtil.isInStructure(serverLevel, pos, filters.inStructure().get())) {
-                    QuestAPI.LOGGER.debug("Structure mismatch: not in {}", filters.inStructure().get());
-                    return false;
-                }
-                QuestAPI.LOGGER.debug("Structure matched: in {}", filters.inStructure().get());
-            }
-
-            if (!filters.villagerFilter().matches(killed)) {
-                QuestAPI.LOGGER.debug("Villager filter mismatch");
-                return false;
-            }
-
-            if (!filters.entityPredicate().matches(killed)) {
-                QuestAPI.LOGGER.debug("Entity predicate mismatch");
                 return false;
             }
         }
@@ -658,7 +593,6 @@ public record EntityKillTask(
             return inDimension(ResourceLocation.parse(dimension));
         }
 
-        // best-effort: matches if the killing player cast this spell shortly before the kill (see SpellEngineCompat.recentlyCastSpell)
         public Builder inSpellId(ResourceLocation spellId) {
             return inSpellIds(spellId);
         }
@@ -698,7 +632,6 @@ public record EntityKillTask(
             return this;
         }
 
-        // same power-level concept as Dungeon Difficulty's item scaling, applied to the killed entity's mob scaling
         public Builder minPowerLevel(int minPowerLevel) {
             this.minPowerLevel = Optional.of(minPowerLevel);
             return this;
@@ -772,7 +705,6 @@ public record EntityKillTask(
             return this;
         }
 
-        // only meaningful with inStructure - grants a one-time treasure map to that structure on accept
         public Builder providesMap(boolean providesMap) {
             this.providesMap = providesMap;
             return this;

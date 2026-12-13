@@ -18,13 +18,16 @@ public final class NeoForgeClientBridge {
         void syncDeliveryTarget(SyncDeliveryTargetPacket packet);
 
         void journal(JournalPacket packet);
+
+        void closeQuestScreen(com.qeapi.network.packet.CloseQuestScreenPacket packet);
+
+        void syncKillTargets(com.qeapi.network.packet.SyncKillTargetsPacket packet);
     }
 
     private static volatile Handler handler;
 
     private NeoForgeClientBridge() {}
 
-    // Set by the client entrypoint; stays null on a dedicated server.
     public static void setHandler(Handler value) {
         handler = value;
     }

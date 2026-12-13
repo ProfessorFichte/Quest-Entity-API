@@ -22,6 +22,8 @@ public final class FabricNetworking {
         PayloadTypeRegistry.playS2C().register(SyncEntityQuestsPacket.TYPE, SyncEntityQuestsPacket.STREAM_CODEC);
         PayloadTypeRegistry.playS2C().register(SyncDeliveryTargetPacket.TYPE, SyncDeliveryTargetPacket.STREAM_CODEC);
         PayloadTypeRegistry.playS2C().register(JournalPacket.TYPE, JournalPacket.STREAM_CODEC);
+        PayloadTypeRegistry.playS2C().register(com.qeapi.network.packet.CloseQuestScreenPacket.TYPE, com.qeapi.network.packet.CloseQuestScreenPacket.STREAM_CODEC);
+        PayloadTypeRegistry.playS2C().register(com.qeapi.network.packet.SyncKillTargetsPacket.TYPE, com.qeapi.network.packet.SyncKillTargetsPacket.STREAM_CODEC);
 
         PayloadTypeRegistry.playC2S().register(AcceptQuestPacket.TYPE, AcceptQuestPacket.STREAM_CODEC);
         PayloadTypeRegistry.playC2S().register(DismissQuestPacket.TYPE, DismissQuestPacket.STREAM_CODEC);
@@ -75,6 +77,7 @@ public final class FabricNetworking {
         ServerPlayNetworking.registerGlobalReceiver(com.qeapi.network.packet.CloseQuestMenuPacket.TYPE, (packet, context) -> {
             context.server().execute(() -> {
                 com.qeapi.event.QuestGiverFocus.onMenuClosed(context.player(), packet.entityId());
+                com.qeapi.event.QuestMenuTracker.onMenuClosed(context.player(), packet.entityId());
             });
         });
 

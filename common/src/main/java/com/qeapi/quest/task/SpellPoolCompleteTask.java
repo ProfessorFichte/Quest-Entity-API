@@ -11,7 +11,6 @@ import net.minecraft.resources.ResourceLocation;
 import java.util.Map;
 import java.util.Optional;
 
-// a pool can be completed by binding its last spell or by creating a pre-made book - Spell Engine fires a different trigger for each, so this listens to both (SpellBindingCriteriaMixin, SpellBookCreationCriteriaMixin)
 public record SpellPoolCompleteTask(
         Optional<ResourceLocation> spellPool,
         int amount,

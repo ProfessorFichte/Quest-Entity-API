@@ -21,9 +21,7 @@ import net.minecraft.world.level.Level;
 import java.util.List;
 import java.util.Optional;
 
-// Applies its operations straight to what the player currently wears or holds.
-// A spell_bind operation lands on one item only: the one picked in the GUI, or the first matching slot
-// when there is no pick (direct API completion, or nothing picked).
+// A spell_bind operation lands on one item only: the one picked in the GUI, or the first matching slot.
 public record EnhanceEquipmentReward(List<EnhanceOperation> operations, List<EquipmentSlot> slots,
                                       Optional<TagKey<Item>> restrictionItemTag,
                                       Optional<ResourceLocation> textureOverrideId) implements QuestReward, OperationBundleReward, TargetItemReward {
@@ -100,7 +98,6 @@ public record EnhanceEquipmentReward(List<EnhanceOperation> operations, List<Equ
         return restrictionItemTag.isEmpty() || stack.is(restrictionItemTag.get());
     }
 
-    // bindTarget: the item that gets the spell_bind operations, or null for the first matching slot
     private void apply(ServerPlayer player, ItemStack bindTarget) {
         boolean[] spellBound = new boolean[operations.size()];
         boolean anyApplied = false;
@@ -115,16 +112,9 @@ public record EnhanceEquipmentReward(List<EnhanceOperation> operations, List<Equ
             }
         }
 
-        List<ItemStack> skippedHandItems = new java.util.ArrayList<>();
         for (EquipmentSlot slot : slots) {
             ItemStack stack = player.getItemBySlot(slot);
-            if (stack.isEmpty()) continue;
-            boolean isHand = slot.getType() == EquipmentSlot.Type.HAND;
-            if (!matchesRestriction(stack)) {
-                if (isHand && stack != bindTarget) skippedHandItems.add(stack);
-                continue;
-            }
-            boolean slotApplied = false;
+            if (stack.isEmpty() || !matchesRestriction(stack)) continue;
 
             for (int i = 0; i < operations.size(); i++) {
                 EnhanceOperation op = operations.get(i);
@@ -134,20 +124,12 @@ public record EnhanceEquipmentReward(List<EnhanceOperation> operations, List<Equ
 
                 if (!applyOperation(op, player, stack)) continue;
                 anyApplied = true;
-                slotApplied = true;
                 if (isSpellBind) spellBound[i] = true;
             }
-            if (!slotApplied && isHand && stack != bindTarget) skippedHandItems.add(stack);
         }
 
         if (!anyApplied) {
             player.sendSystemMessage(Component.translatable("message.quest_api.enhance_equipment_nothing"));
-        } else {
-            // e.g. an ingot or torch in hand next to improved armor - say why the hand item stayed as it was
-            for (ItemStack skipped : skippedHandItems) {
-                player.sendSystemMessage(Component.translatable("message.quest_api.enhance_equipment_skipped",
-                        skipped.getHoverName()));
-            }
         }
     }
 

@@ -9,8 +9,6 @@ import net.minecraft.resources.ResourceLocation;
 
 import java.util.List;
 
-// Sent in response to RequestJournalPacket - every quest the player has active or has ever
-// completed, across every quest-giver. See JournalEntry.
 public record JournalPacket(List<JournalEntry> entries) implements CustomPacketPayload {
 
     public static final ResourceLocation ID = QuestAPI.id("journal");

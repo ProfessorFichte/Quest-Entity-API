@@ -64,7 +64,6 @@ public record FindStructureTask(
             ).apply(instance, FindStructureTask::new)
     );
 
-    // empty result gates whether a quest offering this task is selectable for a given quest-giver
     public Optional<BlockPos> resolveNearestStructure(ServerLevel level, BlockPos origin) {
         return StructureDistanceUtil.findNearestStructure(level, origin, structureId, filters.maxDistance());
     }
@@ -81,7 +80,6 @@ public record FindStructureTask(
         return StructureDistanceUtil.canGenerateInOtherDimension(level, structureId);
     }
 
-    // checked against the structure's actual found position, not the origin
     public boolean matchesPowerLevel(ServerLevel level, BlockPos structurePos) {
         if (filters.minPowerLevel().isEmpty()) return true;
         if (!DungeonDifficultyCompat.isLoaded()) return false;
@@ -156,7 +154,6 @@ public record FindStructureTask(
         return new FindStructureTask(structureId, Filters.DEFAULT, false, Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(textureOverrideId));
     }
 
-    // grants a one-time treasure map to this structure on quest accept - see PlayerQuestData.hasMapBeenGranted
     public static FindStructureTask ofWithMap(ResourceLocation structureId) {
         return new FindStructureTask(structureId, Filters.DEFAULT, true, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
     }

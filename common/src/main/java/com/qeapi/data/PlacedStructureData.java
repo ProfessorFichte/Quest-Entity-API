@@ -15,7 +15,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-// structures placed by find_structure's place_structure, kept per dimension so a repeatable quest or a second player reuses one instead of placing another
 public class PlacedStructureData extends SavedData {
 
     private static final String DATA_NAME = QuestAPI.MOD_ID + "_placed_structures";

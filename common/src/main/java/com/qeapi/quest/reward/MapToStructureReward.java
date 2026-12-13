@@ -26,11 +26,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
-// falls back to the player's own position when granted without entity context (e.g. via
-// QuestEntityAccess's direct-completion API), instead of failing outright.
-// Exactly one source: structure_id (one structure), structure_ids (random one of the list) or
-// structure_tag (random member of a structure tag, server side only). A random pick that isn't
-// found within range falls back to the next candidate; the map is named after the found structure.
+// Exactly one source: structure_id, structure_ids (random of the list) or structure_tag (random member, server side only).
+// Without entity context it falls back to the player's position.
 public record MapToStructureReward(
         List<ResourceLocation> structureIds,
         Optional<TagKey<Structure>> structureTag,
@@ -46,7 +43,6 @@ public record MapToStructureReward(
         this(List.of(structureId), Optional.empty(), maxDistanceRange, textureOverrideId);
     }
 
-    // the single structure, or the first of the list
     public ResourceLocation structureId() {
         return structureIds.isEmpty() ? ResourceLocation.withDefaultNamespace("empty") : structureIds.get(0);
     }
@@ -129,7 +125,6 @@ public record MapToStructureReward(
                 structureTag.map(t -> "#" + t.location()).orElse(candidates.toString()), maxDistanceRange, origin);
     }
 
-    // tags are often sorted into folders (villager_quests:minecraft/cartographer/explorer_maps), only the name is shown
     private static String lastPathSegment(String path) {
         return path.substring(path.lastIndexOf('/') + 1);
     }

@@ -77,7 +77,6 @@ public record LootTableReward(
         return Optional.of(new ItemStack(Items.CHEST));
     }
 
-    // QuestScreen calls this every 3 seconds to rotate the preview icon.
     public Optional<ItemStack> getRandomPreviewItem(Player player) {
         if (!(player.level() instanceof ServerLevel level)) {
             return Optional.empty();

@@ -9,8 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-// Tracks Enchanting Table use for EnchantingTask, off the same trigger vanilla's own "enchanter"
-// advancement uses - only EnchantmentMenu calls this, so anvil-merging enchanted books doesn't.
+// Same trigger as vanilla's "enchanter" advancement, only EnchantmentMenu calls it (not anvil merging).
 @Mixin(EnchantedItemTrigger.class)
 public abstract class EnchantedItemTriggerMixin {
 

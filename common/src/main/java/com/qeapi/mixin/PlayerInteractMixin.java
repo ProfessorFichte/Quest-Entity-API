@@ -21,7 +21,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-// Handles player interaction with quest entities - shift+right-click opens the quest GUI.
 @Mixin(Player.class)
 public abstract class PlayerInteractMixin {
 
@@ -46,13 +45,16 @@ public abstract class PlayerInteractMixin {
             return;
         }
 
-        // supports both direct pools and tags
         List<QuestPool> allPools = questComponent.getAllQuestPools();
         if (allPools.isEmpty()) {
             return;
         }
 
         if (player instanceof ServerPlayer serverPlayer) {
+            if (com.qeapi.network.QuestServerNetworking.refuseWhileOnCooldown(serverPlayer, questComponent)) {
+                cir.setReturnValue(InteractionResult.SUCCESS);
+                return;
+            }
             List<Quest> availableQuests = com.qeapi.api.QuestEntityAccess.getVisibleQuests(serverPlayer, entity, questComponent, allPools);
             if (availableQuests.isEmpty()) {
                 return;
