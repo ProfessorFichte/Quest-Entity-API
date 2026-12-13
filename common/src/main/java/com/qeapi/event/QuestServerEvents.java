@@ -658,7 +658,7 @@ public final class QuestServerEvents {
                     }
                 }
             } else if (task instanceof ConditionalDropTask dropTask) {
-                if (dropTask.matchesKill(killed, damageSource, level)) {
+                if (dropTask.matchesKill(killed, damageSource, level) && quest.isTaskUnlocked(progress, i)) {
                     int currentProgress = progress.getTaskProgress(i);
                     // self-heal against a lost item - see ConditionalDropLootSupport.tryGrant. Persisted even
                     // if the drop_chance roll below misses, so it isn't left stale.
