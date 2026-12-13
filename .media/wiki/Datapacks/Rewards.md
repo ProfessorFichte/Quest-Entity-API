@@ -16,7 +16,11 @@ Rewards are granted when the quest is claimed. Every reward takes an optional `t
 | `puffish_skills:skill_experience` | (Pufferfish's Skills) `skill_tree_id`, `amount` |
 | `puffish_skills:skill_level` | (Pufferfish's Skills) `skill_tree_id`, `levels` |
 | `levelz:levelz_skill_level` | (LevelZ) `skill_id`, `levels` |
-| `spell_engine:spell_scroll` | (Spell Engine) optional `spell_id`, `pool`, `tier_min` and `tier_max`, `excluded_spells`, `amount` |
+| `spell_engine:spell_scroll` | (Spell Engine) optional `spell_id`, `pool`, `tier_min` and `tier_max`, `excluded_spells`, `amount`, `from_equipped_book` (false) |
+
+Reward lines name what you get. A fixed book or potion shows its contents, for example "1x Enchanted Book (Mending)" or "1x Potion of Healing II". Random books stay "Enchanted Book". A spell scroll reads "1x Random Spell Scroll from your Spell Book" while your equipped book still has unbound spells, otherwise "1x Random Spell Scroll".
+
+With `from_equipped_book` set to true, the scroll holds a random spell from the spell book the player has equipped, within the tier range and without the excluded spells. Only spells the book has not bound yet are picked. If none is left, no book is equipped or none of its spells fit, a random spell is picked from `pool` (or from all spells) instead. `spell_id` still wins over everything. Random scrolls without a book only hold spells from a `spell_scroll/` spell tag, so they can be bound to a book; passives and modifiers are never picked. The reward icon shows the scroll that matches your equipped book.
 
 Target-item rewards, which change an item the player already owns, are on the [Target Item Rewards](Target-Item-Rewards) page.
 

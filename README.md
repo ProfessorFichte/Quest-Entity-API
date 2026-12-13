@@ -91,15 +91,15 @@ Quest givers can speak a short line above their marker, and every marker state c
 <table>
 <thead><tr><th>Setting</th><th>File</th></tr></thead>
 <tbody>
-<tr><td>Villager trade XP, hit cooldown, interaction range, quest sounds</td><td><code>config/quest_api/functional-server.json5</code></td></tr>
+<tr><td>Villager trade XP, hit cooldown, interaction range, quest sounds, quest mob limit (<code>max_quest_mobs_per_player</code>, default 24)</td><td><code>config/quest_api/functional-server.json5</code></td></tr>
 <tr><td>Quest coordinates and teleport button in the Journal</td><td><code>config/quest_api/functional-server.json5</code></td></tr>
-<tr><td>Typewriter text, HUD messages</td><td><code>config/quest_api/visual-client.json5</code></td></tr>
+<tr><td>Typewriter text</td><td><code>config/quest_api/visual-client.json5</code></td></tr>
 <tr><td>Quest marker, delivery icon and overworld text look</td><td><code>config/quest_api/visual-client.json5</code></td></tr>
 </tbody></table>
 
 </details>
 
-Settings can be changed in-game with Cloth Config, and Mod Menu opens the client settings. You can also edit the files directly. For the full list, see [Commands and Configuration](https://github.com/ProfessorFichte/Quest-Entity-API/wiki/Commands-and-Configuration).
+Settings can be changed in-game with Cloth Config, and Mod Menu's config button offers client or server settings. You can also edit the files directly. For the full list, see [Commands and Configuration](https://github.com/ProfessorFichte/Quest-Entity-API/wiki/Commands-and-Configuration).
 
 ---
 

@@ -28,6 +28,8 @@ A placed quest block gets its quest pool in one of two ways:
 
 If several assignments target the same `block_id`, one is picked at random for each placed instance. The assignment happens once, when the block is placed. Breaking and placing the block again rolls it again.
 
+Breaking a quest block ends an open quest from it with a message. Completed quests stay in the history. Discarding that quest in the Journal also frees the block again.
+
 ## Known limitations
 
 - The floating delivery icon isn't shown for block givers yet.

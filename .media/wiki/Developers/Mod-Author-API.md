@@ -17,6 +17,7 @@ The entity gets its quest data the first time it's loaded or a player comes clos
 ## Optional overrides
 
 - `canProvideQuests()`: return false and the entity offers nothing right now. Right-click and sneak + right-click both do nothing then. Default: true.
+- `getPoolBehavior()`: `PoolBehavior.DEFAULT` by default. It sets tier gating and selection, the same as `tier_gating` and `selection` in an assignment. It is copied when the entity's quest data is first created, so it only affects new entities.
 - `onQuestInteraction(player)`: runs on the server when a player right-clicks the entity. The default opens the quest menu, you can open your own screen or dialog instead.
 - `shouldShowQuestMarker()`: checked on the client before the marker is drawn. Default: same as `canProvideQuests()`.
 - `getQuestInteractionPriority()`: 0 or higher (default 0) means a normal right-click opens the quests and your entity's own interaction is skipped. Below 0 your entity keeps its right-click, and players open the quests with sneak + right-click.

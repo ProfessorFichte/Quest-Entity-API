@@ -41,6 +41,8 @@ Test it with `/quest_api place_structure <structure_id> [distance] [max_pieces]`
 
 `spawn_while_active` on `quest_api:entity_kill` spawns the task's own mobs while the player is in the right place. A quest like "kill 5 husks in a desert pyramid" then always has something to kill. It needs `in_structure`, `in_biome` or `in_biome_tag` in `filters`.
 
+Across all of a player's quests, at most `max_quest_mobs_per_player` of these mobs are alive at once (default 24, `0` means only the vanilla limit per mob category applies). See [Commands and Configuration](Commands-and-Configuration).
+
 ```json
 {
   "task": "quest_api:entity_kill",
@@ -100,11 +102,11 @@ Test it with `/quest_api place_structure <structure_id> [distance] [max_pieces]`
 
 `quest_api:deliver_item` is "bring this to that NPC over there". Compare `bring_item`, which is "bring it back to me".
 
-On accept, the nearest entity that matches the selector within 64 blocks of the giver is locked in as the delivery target, and it can't despawn while the quest runs. The target shows a floating item icon above its head. Right-click it while carrying enough of the item to complete the task. Nothing is consumed. Delivery is only a progress signal. Rewards are still claimed at the quest giver.
+On accept, the nearest entity that matches the selector within 64 blocks of the giver is locked in as the delivery target, and it can't despawn while the quest runs. The target shows a floating item icon above its head. Right-click it while carrying enough of the item to complete the task. Each delivery uses up `amount` items, taken from your hand first and then from your inventory, also in Creative mode. Delivery happens before the quest window opens. Rewards are still claimed at the quest giver.
 
 ### target_count
 
-How many different entities need a delivery, for example "bring a hay bale to 5 cows". The nearest matches are locked in on accept, and each one counts once. If not all of them can be found or spawned, the quest is refused. You need `amount` of the item on you for every delivery. Without `spawn_entity`, the quest is only offered when enough matching entities are around.
+How many different entities need a delivery, for example "bring a hay bale to 5 cows". The nearest matches are locked in on accept, and each one counts once. If not all of them can be found or spawned, the quest is refused. Each delivery costs `amount` items, so 3 targets with `amount` 1 need 3 items. Without `spawn_entity`, the quest is only offered when enough matching entities are around.
 
 ### spawn_entity
 
@@ -124,6 +126,8 @@ If no matching target is near the giver on accept, one is spawned. With it set, 
 - The spawned entity can't despawn while the quest runs. Once it got its delivery or the quest is over, it despawns like any other mob.
 - With `target_count` above 1, each missing target gets its own random type and its own spot.
 - An optional `entity_template` inside `spawn_entity` sets its name, gear or stats. See [Entity template](#entity-template).
+- A spawned villager gets its profession and trade level from `villager_filter_data`.
+- A chosen villager target stays valid when it changes profession or biome.
 
 ### on_target_lost
 

@@ -22,13 +22,18 @@ Each state can use a custom texture, see [Text, Icons and Overworld](Text-Icons-
 
 - Every player has their own progress with each giver.
 - A player can have one active quest per giver at a time.
-- If the quest giver dies, the active quest's progress is cleared.
+- If the quest giver dies, the active quest's progress is cleared and the quest ends.
+- If a quest block is broken, its open quest ends with a message. Completed quests stay in the history. If the player was offline, they can discard the quest in the Journal.
 - Accepting a quest flags the giver so it can't despawn. This only applies to mobs.
 
 ## Hitting a giver
 
-With `hit_cooldown_enabled` on (the default), hitting a giver cancels your active quest and puts the giver on cooldown for `hit_cooldown_minutes` (5 by default). While on cooldown, the giver refuses interaction.
+With `hit_cooldown_enabled` on (the default), hitting a giver cancels your active quest and puts the giver on cooldown for `hit_cooldown_minutes` (5 by default). While on cooldown, the giver refuses interaction. Arrows, spells and other damage from you count the same as a melee hit.
+
+A hit is also seen by witnesses. Quest villagers and wandering traders within `hit_witness_radius` (16 blocks by default) that can see the hit refuse you new quests for the same time. Quests you already accepted from them stay, and you can turn them in after the cooldown. `hit_witnesses_enabled` turns this off.
+
+While a giver is on cooldown, a message above the hotbar tells you how many minutes are left, "This quest giver is on cooldown for X more minute(s)." This also applies to Shift + right-click and the Q button.
 
 ## Overworld text
 
-If `overworld_text_enabled` is on, a giver can speak a short line above its marker when you approach it. See [Text, Icons and Overworld](Text-Icons-and-Overworld).
+If `overworld_text_enabled` is on, a giver can speak a short line below its marker when you approach it. See [Text, Icons and Overworld](Text-Icons-and-Overworld).

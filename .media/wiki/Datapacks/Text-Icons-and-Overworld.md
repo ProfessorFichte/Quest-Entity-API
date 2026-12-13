@@ -40,7 +40,7 @@ When `overworld_text_enabled` is on, a quest giver speaks a line of text below i
 
 | Field | Required | Notes |
 |---|---|---|
-| `render_message` | no | Turns overworld text on or off for entities with this assignment, regardless of the global config |
+| `render_message` | no | `false` hides the overworld text for entities with this assignment. `true` is the default and doesn't turn on text that the global config has turned off |
 | `override_quest_available_text` | no | Translation key, shown instead of the default available message |
 | `override_quest_finished_text` | no | Translation key, shown instead of the default finished message |
 
@@ -50,7 +50,7 @@ When `overworld_text_enabled` is on, a quest giver speaks a line of text below i
 2. The `overworld_message` of the assignment.
 3. The quest's own `overworld_available_text_override` and `overworld_finished_text_override`. See [Quests](Quests).
 
-`render_message` only exists on assignments. It overrides the global `overworld_text_enabled` config in either direction.
+`render_message` only exists on assignments. It can hide the text, but it can't show text while `overworld_text_enabled` is off. That client setting always wins.
 
 ## Marker texture overrides
 

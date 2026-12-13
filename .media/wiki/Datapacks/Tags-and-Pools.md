@@ -10,7 +10,7 @@ Quests are grouped into pools with standard vanilla tags. A tag is a list of que
 
 - A pool can have any number of tiers. There is no cap.
 - The tag resolves to every quest it references, grouped by each quest's `tier`.
-- By default a giver offers only one quest per tier. It is picked once, weighted-random, and seeded by that entity's UUID. The pick stays the same for that entity. An assignment can change this with `selection`, see [Entity Assignments](Entity-Assignments#pool-behavior).
+- By default a giver offers only one quest per tier. It is picked once, weighted-random, and seeded by that entity's UUID. The pick stays the same for that entity. Accepting or turning in a quest doesn't reroll the choice for the higher tiers. An assignment can change this with `selection`, see [Entity Assignments](Entity-Assignments#pool-behavior).
 
 ## Order of tiers
 
