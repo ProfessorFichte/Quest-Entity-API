@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "quest_api:block/test_quest_block"
+    }
+  }
+}
