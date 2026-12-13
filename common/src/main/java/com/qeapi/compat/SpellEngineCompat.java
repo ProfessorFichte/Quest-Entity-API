@@ -4,12 +4,15 @@ import com.qeapi.QuestAPI;
 import com.qeapi.event.QuestEventHandler;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.spell_engine.api.spell.Spell;
@@ -20,6 +23,7 @@ import net.spell_engine.api.spell.event.SpellBindingEvents;
 import net.spell_engine.api.spell.event.SpellEvents;
 import net.spell_engine.api.spell.registry.SpellRegistry;
 import net.spell_engine.internals.casting.SpellCast;
+import net.spell_engine.internals.container.SpellContainerSource;
 import net.spell_engine.item.ScrollItem;
 import net.spell_engine.item.SpellEngineItems;
 
@@ -32,16 +36,11 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-// Server/common side only: spell lookup, the cast event hook, and the recent-cast correlation
-// cache for EntityKillTask's spell-kill heuristic. Client rendering helpers live in
-// SpellEngineClientCompat instead, since a dedicated server never has Spell Engine's client
-// classes. All direct references to Spell Engine live in this file - callers must check isLoaded() first.
+// Server/common side only, client helpers live in SpellEngineClientCompat. Only reference Spell Engine after isLoaded().
 public final class SpellEngineCompat {
 
     private static final String MOD_ID = "spell_engine";
 
-    // Fallback for effects that happen after the impact, like a damage over time effect.
-    // During an impact the exact spell is known, see enterImpact.
     private static final long RECENT_CAST_WINDOW_TICKS = 40;
 
     private static final Map<UUID, RecentCast> RECENT_CASTS = new HashMap<>();
@@ -60,7 +59,6 @@ public final class SpellEngineCompat {
         return ModCompatUtil.isModLoaded(MOD_ID);
     }
 
-    // call once during platform init, guarded by isLoaded()
     public static void registerCastListener() {
         SpellEvents.SPELL_CAST.register(args -> {
             if (!(args.caster() instanceof ServerPlayer player)) {
@@ -74,8 +72,8 @@ public final class SpellEngineCompat {
             }
 
             RECENT_CASTS.put(player.getUUID(), new RecentCast(spellId.get(), player.level().getGameTime()));
-            // passive procs (on hit, on damage taken, ...) fire as TRIGGER: they still credit damage and kills
-            // through RECENT_CASTS, but only a spell the player actively casts counts for spell_cast tasks
+            // Passive procs fire as TRIGGER: they still credit damage and kills through RECENT_CASTS,
+            // but only an actively cast spell counts for spell_cast tasks.
             if (args.action() == SpellCast.Action.TRIGGER) {
                 QuestAPI.LOGGER.debug("[SpellEngineCompat] Ignored passive trigger: player={}, spell={}", player.getName().getString(), spellId.get());
                 return;
@@ -120,7 +118,6 @@ public final class SpellEngineCompat {
         return impact != null && playerId.equals(impact.player()) ? Optional.of(impact.spellId()) : Optional.empty();
     }
 
-    // Best-effort: did this player cast the given spell within RECENT_CAST_WINDOW_TICKS?
     public static boolean recentlyCastSpell(UUID playerId, ResourceLocation spellId, long currentTick) {
         Optional<ResourceLocation> active = activeImpactSpell(playerId);
         if (active.isPresent()) return active.get().equals(spellId);
@@ -129,8 +126,6 @@ public final class SpellEngineCompat {
         return recent.spellId().equals(spellId) && (currentTick - recent.tick()) <= RECENT_CAST_WINDOW_TICKS;
     }
 
-    // Unlike in_spell_id, in_spell_pool/in_spell_school don't know the exact spell up front and
-    // need to test the cast spell against a selector via matchesSelector.
     public static Optional<ResourceLocation> recentCastSpellId(UUID playerId, long currentTick) {
         Optional<ResourceLocation> active = activeImpactSpell(playerId);
         if (active.isPresent()) return active;
@@ -148,8 +143,6 @@ public final class SpellEngineCompat {
         return Optional.of(recent.spellId());
     }
 
-    // Matches spell_ids (exact), spell_pools (tag membership), or spell_schools, any match wins.
-    // Matches everything if all three are empty.
     public static boolean matchesSelector(ServerLevel level, ResourceLocation castSpellId,
                                            List<ResourceLocation> spellIds,
                                            List<ResourceLocation> spellPools,
@@ -187,34 +180,34 @@ public final class SpellEngineCompat {
         return false;
     }
 
-    // Applies the chosen spell via Spell Engine's ScrollItem.applySpell, which sets up the spell
-    // container, item model, rarity, and display name the way a naturally-found scroll would.
-    // Returns ItemStack.EMPTY if no matching spell was found.
+    // Uses Spell Engine's ScrollItem.applySpell so the scroll matches a naturally found one.
     @SuppressWarnings("unchecked")
-    public static ItemStack createSpellScroll(ServerLevel level, Optional<ResourceLocation> spellId,
+    public static ItemStack createSpellScroll(ServerPlayer player, Optional<ResourceLocation> spellId,
                                                Optional<ResourceLocation> pool, int tierMin, int tierMax,
-                                               List<ResourceLocation> excludedSpells) {
+                                               List<ResourceLocation> excludedSpells, boolean fromEquippedBook) {
+        ServerLevel level = player.serverLevel();
         Registry<Spell> registry = SpellRegistry.from(level);
 
         Holder<Spell> chosen = null;
         if (spellId.isPresent()) {
             chosen = registry.getHolder(spellId.get()).map(h -> (Holder<Spell>) h).orElse(null);
         } else {
-            List<Holder<Spell>> candidates = pool.isPresent()
-                    ? SpellRegistry.entries(level, pool.get())
-                    : registry.holders().map(h -> (Holder<Spell>) h).toList();
-
-            List<Holder<Spell>> filtered = candidates.stream()
-                    .filter(entry -> {
-                        ResourceLocation id = entry.unwrapKey().map(key -> key.location()).orElse(null);
-                        if (id == null || excludedSpells.contains(id)) return false;
-                        int tier = entry.value().tier;
-                        return tier >= tierMin && tier <= tierMax;
-                    })
-                    .toList();
-
-            if (!filtered.isEmpty()) {
-                chosen = filtered.get(level.getRandom().nextInt(filtered.size()));
+            if (fromEquippedBook) {
+                List<Holder<Spell>> unbound = unboundSpellsOfEquippedBook(player, level, tierMin, tierMax, excludedSpells);
+                if (!unbound.isEmpty()) {
+                    chosen = unbound.get(level.getRandom().nextInt(unbound.size()));
+                }
+            }
+            if (chosen == null) {
+                List<Holder<Spell>> candidates = pool.isPresent()
+                        ? SpellRegistry.entries(level, pool.get())
+                        : registry.holders().map(h -> (Holder<Spell>) h).toList();
+                List<Holder<Spell>> filtered = filterSpells(candidates, tierMin, tierMax, excludedSpells).stream()
+                        .filter(h -> isBindable(level, h))
+                        .toList();
+                if (!filtered.isEmpty()) {
+                    chosen = filtered.get(level.getRandom().nextInt(filtered.size()));
+                }
             }
         }
 
@@ -226,14 +219,55 @@ public final class SpellEngineCompat {
 
         Holder<Spell> finalChosen = chosen;
         ItemStack scroll = new ItemStack(SpellEngineItems.SCROLL.get());
-        TagKey<Spell> resolvedPool = pool.map(p -> TagKey.create(SpellRegistry.KEY, p))
-                .orElseGet(() -> ScrollItem.resolveSpellPool(level, finalChosen));
+        TagKey<Spell> resolvedPool = Optional.ofNullable(ScrollItem.resolveSpellPool(level, finalChosen))
+                .orElseGet(() -> pool.map(p -> TagKey.create(SpellRegistry.KEY, p)).orElse(null));
         ScrollItem.applySpell(scroll, finalChosen, resolvedPool);
         return scroll;
     }
 
-    // Scroll display name for a pool (e.g. "Frost Spell Scroll"), via Spell Engine's
-    // translation-key convention (item.<namespace>.<pool_path>, see ScrollItem.onSpellAdded).
+    private static boolean isBindable(Level level, Holder<Spell> spell) {
+        return ScrollItem.resolveSpellPool(level, spell) != null;
+    }
+
+    private static List<Holder<Spell>> filterSpells(List<Holder<Spell>> candidates, int tierMin, int tierMax,
+                                                     List<ResourceLocation> excludedSpells) {
+        return candidates.stream()
+                .filter(entry -> {
+                    ResourceLocation id = entry.unwrapKey().map(key -> key.location()).orElse(null);
+                    if (id == null || excludedSpells.contains(id)) return false;
+                    int tier = entry.value().tier;
+                    return tier >= tierMin && tier <= tierMax;
+                })
+                .toList();
+    }
+
+    public static List<Holder<Spell>> unboundSpellsOfEquippedBook(Player player, Level level, int tierMin, int tierMax,
+                                                                  List<ResourceLocation> excludedSpells) {
+        TagKey<Item> bookTag = TagKey.create(Registries.ITEM,
+                ResourceLocation.fromNamespaceAndPath(MOD_ID, "spell_books"));
+        for (SpellContainerSource.SourcedContainer source : SpellContainerSource.getSpellsOf(player).sources()) {
+            if (!source.itemStack().is(bookTag)) continue;
+            SpellContainer container = source.container();
+            ResourceLocation poolId = container.pool().isEmpty() ? null : ResourceLocation.tryParse(container.pool());
+            if (poolId == null) continue;
+
+            List<Holder<Spell>> unbound = filterSpells(SpellRegistry.entries(level, poolId), tierMin, tierMax, excludedSpells).stream()
+                    .filter(h -> h.unwrapKey().map(k -> !container.spell_ids().contains(k.location().toString())).orElse(false))
+                    .toList();
+            if (!unbound.isEmpty()) return unbound;
+        }
+        return List.of();
+    }
+
+    public static Optional<ResourceLocation> equippedBookScrollPool(Player player, Level level, int tierMin, int tierMax,
+                                                                    List<ResourceLocation> excludedSpells) {
+        for (Holder<Spell> spell : unboundSpellsOfEquippedBook(player, level, tierMin, tierMax, excludedSpells)) {
+            TagKey<Spell> scrollPool = ScrollItem.resolveSpellPool(level, spell);
+            if (scrollPool != null) return Optional.of(scrollPool.location());
+        }
+        return Optional.empty();
+    }
+
     public static Component scrollDisplayName(ResourceLocation poolId) {
         return Component.translatable(ScrollItem.translationKeyForPool(poolId));
     }
@@ -253,7 +287,6 @@ public final class SpellEngineCompat {
         return spells;
     }
 
-    // Runs on the client too, for the item picker.
     public static boolean canBindSpell(Level level, ItemStack stack, Optional<ResourceLocation> spellId,
                                        Optional<ResourceLocation> spellPool, boolean clearExisting, Optional<Integer> maxSpellCap) {
         List<String> bound = boundSpells(stack, clearExisting);
@@ -262,8 +295,6 @@ public final class SpellEngineCompat {
         return spellPool.isPresent() && !unboundSpellsInPool(level, spellPool.get(), bound).isEmpty();
     }
 
-    // Same sequence Spell Engine's own SpellBindRandomlyLootFunction uses. With a pool the spell is rolled
-    // from the ones the item doesn't have yet. Returns false if no spell could be resolved.
     public static boolean bindSpellToItem(ServerLevel level, ItemStack stack, Optional<ResourceLocation> fixedSpellId,
                                           Optional<ResourceLocation> spellPool, boolean clearExisting) {
         ResourceLocation spellId = fixedSpellId.orElse(null);
@@ -289,12 +320,11 @@ public final class SpellEngineCompat {
         SpellContainer container = existingContainer != null ? existingContainer : SpellContainer.EMPTY;
 
         if (clearExisting) {
-            // copyWith(List.of()), not SpellContainer.EMPTY - access/pool/max_spell_count/slot are
-            // the item's own spellcasting capability, not "existing spells", and resetting to EMPTY
-            // used to zero those out too, leaving the item unable to cast anything.
+            // copyWith(List.of()), not SpellContainer.EMPTY: EMPTY would also zero the item's own spellcasting capability
+            // (access/pool/max_spell_count/slot).
             container = container.copyWith(List.of());
         } else if (container.spell_ids().contains(spellId.toString())) {
-            return true; // already bound
+            return true;
         }
 
         container = container.withAdditionalSpell(List.of(spellId.toString()));

@@ -13,8 +13,8 @@ import net.minecraft.world.item.ItemStack;
 import java.util.List;
 import java.util.Optional;
 
-// Rolls a random spell matching the filters (pool/tier range/exclusions) unless spell_id is set, in which case that exact spell is always granted.
-// Delegates to Spell Engine's own ScrollItem.applySpell (SpellEngineCompat.createSpellScroll) instead of hand-setting components, so scrolls match naturally-found ones.
+// Rolls a random spell matching the filters unless spell_id is set. from_equipped_book rolls from the equipped book's unbound spells,
+// falling back to the normal filters. Uses Spell Engine's ScrollItem.applySpell, so scrolls match naturally found ones.
 public record SpellScrollReward(
         Optional<ResourceLocation> spellId,
         Optional<ResourceLocation> pool,
@@ -22,7 +22,8 @@ public record SpellScrollReward(
         int tierMax,
         List<ResourceLocation> excludedSpells,
         int amount,
-        Optional<ResourceLocation> textureOverrideId
+        Optional<ResourceLocation> textureOverrideId,
+        boolean fromEquippedBook
 ) implements QuestReward {
 
     public static final MapCodec<SpellScrollReward> CODEC = RecordCodecBuilder.mapCodec(instance ->
@@ -33,7 +34,8 @@ public record SpellScrollReward(
                     Codec.INT.optionalFieldOf("tier_max", Integer.MAX_VALUE).forGetter(SpellScrollReward::tierMax),
                     ResourceLocation.CODEC.listOf().optionalFieldOf("excluded_spells", List.of()).forGetter(SpellScrollReward::excludedSpells),
                     Codec.INT.optionalFieldOf("amount", 1).forGetter(SpellScrollReward::amount),
-                    ResourceLocation.CODEC.optionalFieldOf("texture_override_id").forGetter(SpellScrollReward::textureOverrideId)
+                    ResourceLocation.CODEC.optionalFieldOf("texture_override_id").forGetter(SpellScrollReward::textureOverrideId),
+                    Codec.BOOL.optionalFieldOf("from_equipped_book", false).forGetter(SpellScrollReward::fromEquippedBook)
             ).apply(instance, SpellScrollReward::new)
     );
 
@@ -50,7 +52,7 @@ public record SpellScrollReward(
         }
         for (int i = 0; i < Math.max(1, amount); i++) {
             ItemStack scroll = SpellEngineCompat.createSpellScroll(
-                    player.serverLevel(), spellId, pool, tierMin, tierMax, excludedSpells);
+                    player, spellId, pool, tierMin, tierMax, excludedSpells, fromEquippedBook);
             if (scroll.isEmpty()) continue;
             if (!player.getInventory().add(scroll)) {
                 player.drop(scroll, false);
@@ -58,9 +60,15 @@ public record SpellScrollReward(
         }
     }
 
+    public boolean picksFromBook() {
+        return fromEquippedBook && spellId.isEmpty();
+    }
+
     @Override
     public Component getDisplayText() {
-        // prefer the scroll's real item name (e.g. "Frost Spell Scroll") over the raw pool tag/spell_id
+        if (picksFromBook()) {
+            return Component.translatable("reward.quest_api.spell_scroll_random", amount);
+        }
         Component target;
         if (SpellEngineCompat.isLoaded() && pool.isPresent()) {
             target = SpellEngineCompat.scrollDisplayName(pool.get());
@@ -74,7 +82,6 @@ public record SpellScrollReward(
 
     @Override
     public Optional<ItemStack> getDisplayItem() {
-        // spell isn't rolled until claim time, so there's nothing real to preview - shows a generic icon instead
         return Optional.empty();
     }
 
@@ -90,6 +97,7 @@ public record SpellScrollReward(
         private List<ResourceLocation> excludedSpells = List.of();
         private int amount = 1;
         private Optional<ResourceLocation> textureOverrideId = Optional.empty();
+        private boolean fromEquippedBook = false;
 
         public Builder spellId(ResourceLocation id) {
             this.spellId = Optional.of(id);
@@ -135,8 +143,13 @@ public record SpellScrollReward(
             return this;
         }
 
+        public Builder fromEquippedBook(boolean fromEquippedBook) {
+            this.fromEquippedBook = fromEquippedBook;
+            return this;
+        }
+
         public SpellScrollReward build() {
-            return new SpellScrollReward(spellId, pool, tierMin, tierMax, excludedSpells, amount, textureOverrideId);
+            return new SpellScrollReward(spellId, pool, tierMin, tierMax, excludedSpells, amount, textureOverrideId, fromEquippedBook);
         }
     }
 }

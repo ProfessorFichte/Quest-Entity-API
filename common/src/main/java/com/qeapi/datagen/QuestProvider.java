@@ -40,9 +40,7 @@ public abstract class QuestProvider implements DataProvider {
     protected final PackOutput output;
     protected final String modId;
     private final Map<ResourceLocation, QuestPool> pools = new HashMap<>();
-    // "#tag"/quest-id references (see includePool) written into a pool's generated tag so one quest can belong to several pools
     private final Map<ResourceLocation, List<String>> poolExtraTagValues = new HashMap<>();
-    // per quest: JSON array name ("tasks", "requirements", "rewards") -> element index -> required_mod
     private final Map<ResourceLocation, Map<String, Map<Integer, String>>> elementRequiredMods = new HashMap<>();
 
     protected QuestProvider(PackOutput output, String modId) {
@@ -52,14 +50,12 @@ public abstract class QuestProvider implements DataProvider {
 
     protected abstract void addQuests();
 
-    // exposed so LangProvider can trigger the same literal-text registration on LangEntries without relying on provider registration order
     public void collectQuests() {
         pools.clear();
         poolExtraTagValues.clear();
         addQuests();
     }
 
-    // used by QuestItemModelProvider to find inline quest_item definitions without depending on provider registration order either
     List<Quest> getAllGeneratedQuests() {
         return pools.values().stream()
                 .flatMap(pool -> pool.getQuestsByTier().values().stream())
@@ -91,7 +87,6 @@ public abstract class QuestProvider implements DataProvider {
                         .orElse(null);
 
                 if (json != null) {
-                    // required_mod per element is read by QuestModGate on load, the element codecs ignore it
                     elementRequiredMods.getOrDefault(quest.id(), Map.of()).forEach((arrayName, byIndex) -> {
                         if (json.getAsJsonObject().get(arrayName) instanceof JsonArray array) {
                             byIndex.forEach((index, mod) -> {
@@ -129,8 +124,6 @@ public abstract class QuestProvider implements DataProvider {
         return "Quest API Quests: " + modId;
     }
 
-    // ==================== Builder API ====================
-
     protected PoolBuilder createPool(String name) {
         return new PoolBuilder(ResourceLocation.fromNamespaceAndPath(modId, name));
     }
@@ -138,8 +131,6 @@ public abstract class QuestProvider implements DataProvider {
     protected PoolBuilder createPool(ResourceLocation id) {
         return new PoolBuilder(id);
     }
-
-    // ==================== Task Helpers ====================
 
     protected EntityKillTask entityKill(EntityType<?> entity, int amount) {
         return EntityKillTask.builder()
@@ -170,7 +161,6 @@ public abstract class QuestProvider implements DataProvider {
                 .build();
     }
 
-    // OR logic - any of these entity types counts
     protected EntityKillTask entityKillMultiple(int amount, String... entityIds) {
         return EntityKillTask.builder()
                 .entityIds(entityIds)
@@ -210,7 +200,6 @@ public abstract class QuestProvider implements DataProvider {
                 .build();
     }
 
-    // like entityKillInStructure, but also grants a one-time treasure map to the structure on accept
     protected EntityKillTask entityKillInStructureWithMap(EntityType<?> entity, int amount, String structureId) {
         return EntityKillTask.builder()
                 .entityId(BuiltInRegistries.ENTITY_TYPE.getKey(entity))
@@ -228,7 +217,6 @@ public abstract class QuestProvider implements DataProvider {
         return FindStructureTask.of(structureId);
     }
 
-    // never re-granted, even across decline/re-accept cycles (see PlayerQuestData.hasMapBeenGranted)
     protected FindStructureTask findStructureWithMap(String structureId) {
         return FindStructureTask.ofWithMap(structureId);
     }
@@ -277,7 +265,6 @@ public abstract class QuestProvider implements DataProvider {
                 .build();
     }
 
-    // any item of the tag counts, e.g. any wool
     protected BringItemTask bringItemTag(net.minecraft.tags.TagKey<Item> tag, int amount) {
         return BringItemTask.builder()
                 .itemTag(tag)
@@ -329,7 +316,6 @@ public abstract class QuestProvider implements DataProvider {
         return new QuestItemDefinition(Optional.of(texture), name, customModelData, rarity);
     }
 
-    // no texture yet - falls back to QuestItems.DEFAULT_TEXTURE's model until the author supplies real art
     protected QuestItemDefinition questItem(int customModelData, String literalName) {
         return questItem(Optional.empty(), customModelData, literalName, Rarity.COMMON);
     }
@@ -496,7 +482,6 @@ public abstract class QuestProvider implements DataProvider {
         return EnchantingTask.builder().amount(amount).textureOverrideId(textureOverrideId).build();
     }
 
-    // Spell Engine integration tasks
     protected SpellBindTask spellBindTask(int amount) {
         return SpellBindTask.builder().amount(amount).build();
     }
@@ -586,8 +571,6 @@ public abstract class QuestProvider implements DataProvider {
         return DoHealingAmountTask.builder().amount(amount).build();
     }
 
-    // ==================== Requirement Helpers ====================
-
     protected HasAdvancementRequirement hasAdvancement(String advancementId) {
         return HasAdvancementRequirement.of(advancementId);
     }
@@ -628,7 +611,6 @@ public abstract class QuestProvider implements DataProvider {
         return new HasItemRequirement(BuiltInRegistries.ITEM.getKey(item), amount, Optional.of(textureOverrideId));
     }
 
-    // LevelZ integration - skillId is LevelZ's skill key, e.g. "melee", "mining"
     protected HasLevelZSkillRequirement hasLevelZSkill(String skillId, int level) {
         return HasLevelZSkillRequirement.of(skillId, level);
     }
@@ -636,8 +618,6 @@ public abstract class QuestProvider implements DataProvider {
     protected HasLevelZSkillRequirement hasLevelZSkill(String skillId, int level, ResourceLocation textureOverrideId) {
         return new HasLevelZSkillRequirement(skillId, level, Optional.of(textureOverrideId));
     }
-
-    // ==================== Reward Helpers ====================
 
     protected ExperienceReward experience(int amount) {
         return ExperienceReward.of(amount);
@@ -708,13 +688,11 @@ public abstract class QuestProvider implements DataProvider {
         return new MapToStructureReward(ResourceLocation.parse(structureId), maxDistanceRange);
     }
 
-    // map to a random one of these structures, picked when the reward is claimed
     protected MapToStructureReward mapToRandomStructure(int maxDistanceRange, String... structureIds) {
         return MapToStructureReward.random(maxDistanceRange,
                 Arrays.stream(structureIds).map(ResourceLocation::parse).toArray(ResourceLocation[]::new));
     }
 
-    // map to a random member of a structure tag, picked when the reward is claimed
     protected MapToStructureReward mapToStructureTag(net.minecraft.tags.TagKey<net.minecraft.world.level.levelgen.structure.Structure> tag, int maxDistanceRange) {
         return MapToStructureReward.ofTag(tag, maxDistanceRange);
     }
@@ -731,7 +709,6 @@ public abstract class QuestProvider implements DataProvider {
                 .build();
     }
 
-    // Supports placeholders: {player}, {uuid}, {x}, {y}, {z}
     protected CommandReward command(String command) {
         return CommandReward.of(command);
     }
@@ -780,7 +757,6 @@ public abstract class QuestProvider implements DataProvider {
         return new StatusEffectReward(ResourceLocation.parse(effectId), durationTicks / 20, amplifier, Optional.of(textureOverrideId));
     }
 
-    // Pufferfish's Skills integration - grants raw experience in a skill tree
     protected SkillExperienceReward skillExperience(ResourceLocation skillTreeId, int amount) {
         return new SkillExperienceReward(skillTreeId, amount);
     }
@@ -789,12 +765,10 @@ public abstract class QuestProvider implements DataProvider {
         return new SkillExperienceReward(ResourceLocation.parse(skillTreeId), amount);
     }
 
-    // same as above, with a custom icon (e.g. the skill tree's own category icon) in the quest GUI
     protected SkillExperienceReward skillExperience(ResourceLocation skillTreeId, int amount, ResourceLocation textureOverrideId) {
         return new SkillExperienceReward(skillTreeId, amount, Optional.of(textureOverrideId));
     }
 
-    // Pufferfish's Skills integration - grants whole skill-tree levels
     protected SkillLevelReward skillLevel(ResourceLocation skillTreeId, int levels) {
         return new SkillLevelReward(skillTreeId, levels);
     }
@@ -803,12 +777,10 @@ public abstract class QuestProvider implements DataProvider {
         return new SkillLevelReward(ResourceLocation.parse(skillTreeId), levels);
     }
 
-    // same as above, with a custom icon in the quest GUI
     protected SkillLevelReward skillLevel(ResourceLocation skillTreeId, int levels, ResourceLocation textureOverrideId) {
         return new SkillLevelReward(skillTreeId, levels, Optional.of(textureOverrideId));
     }
 
-    // icon is always the skill's own sprite (LevelZCompat.skillIcon), so unlike the Pufferfish rewards above there's no icon param
     protected LevelZSkillLevelReward levelZSkillLevel(String skillId, int levels) {
         return new LevelZSkillLevelReward(skillId, levels);
     }
@@ -817,12 +789,14 @@ public abstract class QuestProvider implements DataProvider {
         return new LevelZSkillLevelReward(skillId, levels, Optional.of(textureOverrideId));
     }
 
-    // Spell Engine integration - random spell from a pool (tag), within the tier range (inclusive)
     protected SpellScrollReward spellScrollFromPool(ResourceLocation pool, int tierMin, int tierMax) {
         return SpellScrollReward.builder().pool(pool).tierRange(tierMin, tierMax).build();
     }
 
-    // one exact spell, bypassing random selection entirely
+    protected SpellScrollReward spellScrollFromEquippedBook(int tierMin, int tierMax) {
+        return SpellScrollReward.builder().fromEquippedBook(true).tierRange(tierMin, tierMax).build();
+    }
+
     protected SpellScrollReward spellScroll(ResourceLocation spellId) {
         return SpellScrollReward.builder().spellId(spellId).build();
     }
@@ -831,7 +805,6 @@ public abstract class QuestProvider implements DataProvider {
         return SpellScrollReward.builder().spellId(spellId).textureOverrideId(textureOverrideId).build();
     }
 
-    // target-item rewards - the player picks which of their own inventory items each applies to, in the quest GUI's item-picker overlay
     protected EnchantRandomlyReward enchantRandomly(int levelCap) {
         return new EnchantRandomlyReward(levelCap);
     }
@@ -860,7 +833,6 @@ public abstract class QuestProvider implements DataProvider {
         return new RepairItemReward(Optional.of(textureOverrideId));
     }
 
-    // Spell Engine integration - binds one specific spell onto the chosen item, making it a spell container if it isn't one yet
     protected SpellBindReward spellBind(ResourceLocation spellId) {
         return new SpellBindReward(spellId);
     }
@@ -889,7 +861,6 @@ public abstract class QuestProvider implements DataProvider {
         return SpellBindReward.builder().spellPool(spellPool).build();
     }
 
-    // Dungeon Difficulty integration - raises the chosen item's existing power level by amount, up to cap
     protected IncreasePowerLevelReward increasePowerLevel(int amount, int cap) {
         return new IncreasePowerLevelReward(amount, cap);
     }
@@ -898,7 +869,6 @@ public abstract class QuestProvider implements DataProvider {
         return new IncreasePowerLevelReward(amount, cap, Optional.of(textureOverrideId));
     }
 
-    // Enchant Limiter integration - grants the chosen item extra enchantment slots, up to cap
     protected IncreaseEnchantSlotsReward increaseEnchantSlots(int amount, int cap) {
         return new IncreaseEnchantSlotsReward(amount, cap);
     }
@@ -907,7 +877,6 @@ public abstract class QuestProvider implements DataProvider {
         return new IncreaseEnchantSlotsReward(amount, cap, Optional.of(textureOverrideId));
     }
 
-    // bundles any of the above target-item operations onto one player-chosen item, claimed with a single item pick instead of one per reward
     protected EnhanceItemReward enhanceItem(EnhanceOperation... operations) {
         return new EnhanceItemReward(List.of(operations));
     }
@@ -925,7 +894,6 @@ public abstract class QuestProvider implements DataProvider {
         return new EnhanceItemReward(List.of(operations), Optional.of(restrictionItemTag), Optional.of(textureOverrideId));
     }
 
-    // applies its operations to what the player wears or holds right now, no item picker; default slots are armor plus both hands
     protected EnhanceEquipmentReward enhanceEquipment(EnhanceOperation... operations) {
         return new EnhanceEquipmentReward(List.of(operations), EnhanceEquipmentReward.DEFAULT_SLOTS, Optional.empty(), Optional.empty());
     }
@@ -937,8 +905,6 @@ public abstract class QuestProvider implements DataProvider {
     protected EnhanceEquipmentReward enhanceEquipmentRestricted(TagKey<Item> restrictionItemTag, EnhanceOperation... operations) {
         return new EnhanceEquipmentReward(List.of(operations), EnhanceEquipmentReward.DEFAULT_SLOTS, Optional.of(restrictionItemTag), Optional.empty());
     }
-
-    // ==================== Builder Classes ====================
 
     public class PoolBuilder {
         private final ResourceLocation id;
@@ -1058,7 +1024,8 @@ public abstract class QuestProvider implements DataProvider {
             return this;
         }
 
-        // registers against the default translation key instead of setting a component directly, so the generated JSON has no quest_name field
+        // registers against the default translation key instead of setting a component directly,
+        // so the generated JSON has no quest_name field
         public QuestBuilder name(String literalText) {
             LangEntries.add(Quest.defaultNameKey(id), literalText);
             return this;
@@ -1069,7 +1036,6 @@ public abstract class QuestProvider implements DataProvider {
             return this;
         }
 
-        // see name(String)
         public QuestBuilder description(String literalText) {
             LangEntries.add(Quest.defaultDescriptionKey(id), literalText);
             return this;
@@ -1104,7 +1070,8 @@ public abstract class QuestProvider implements DataProvider {
                     .put(index, requiredMod);
         }
 
-        // overrides a choice_group's requiredCount above its default of 1 - membership itself comes from each task's own .choiceGroup(String) call
+        // overrides a choice_group's requiredCount above its default of 1 -
+        // membership itself comes from each task's own .choiceGroup(String) call
         public QuestBuilder taskChoiceGroup(String groupId, int requiredCount) {
             this.taskChoiceGroups.add(new com.qeapi.quest.TaskChoiceGroup(groupId, requiredCount));
             return this;
@@ -1126,7 +1093,6 @@ public abstract class QuestProvider implements DataProvider {
             return this;
         }
 
-        // per-option variant, for when one or more choices should only show up while a given mod is loaded
         public QuestBuilder rewardChoicePoolOptions(int pick, com.qeapi.quest.reward.RewardChoicePool.Option... options) {
             this.rewardChoicePools.add(new com.qeapi.quest.reward.RewardChoicePool(List.of(options), pick));
             return this;
@@ -1159,7 +1125,6 @@ public abstract class QuestProvider implements DataProvider {
             return this;
         }
 
-        // Marks this quest as one step of a named quest line - see Quest.Builder.questLine.
         public QuestBuilder questLine(String lineId) {
             this.questLine = Optional.of(lineId);
             return this;
@@ -1176,12 +1141,10 @@ public abstract class QuestProvider implements DataProvider {
             return this;
         }
 
-        // shorthand for taskMode(ORDER) - tasks unlock in task_order sequence
         public QuestBuilder ordered() {
             return taskMode(Quest.TaskMode.ORDER);
         }
 
-        // shorthand for taskMode(DECISION) - the whole tasks list becomes one implicit choice group; use taskChoiceGroup(...) for partial/multi-group cases
         public QuestBuilder decision(int requiredCount) {
             this.decisionCount = requiredCount;
             return taskMode(Quest.TaskMode.DECISION);

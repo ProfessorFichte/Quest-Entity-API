@@ -45,7 +45,6 @@ import net.minecraft.world.item.enchantment.Enchantments;
 import java.util.List;
 import java.util.Optional;
 
-// wizard_paths and epic_monster_story stay as their own larger pools since they demonstrate branching mechanics that only exist across several connected quests
 public class ExampleQuestProvider extends QuestProvider {
 
     public ExampleQuestProvider(PackOutput output) {
@@ -158,7 +157,6 @@ public class ExampleQuestProvider extends QuestProvider {
                         .add()
                 .build();
 
-        // each filter combination gets its own task so it stays easy to read
         createPool("filter_showcase")
                 .tier(1)
                     .quest("test")
@@ -222,8 +220,6 @@ public class ExampleQuestProvider extends QuestProvider {
                         .add()
                 .build();
 
-        // to see the "only one" resolution behavior, spawn two Allays before accepting - only the nearest gets the floating icon.
-        // spawn_entity keeps the quest offerable when no Allay is around (one is conjured on accept instead)
         createPool("allay_delivery")
                 .tier(1)
                     .quest("test")
@@ -334,7 +330,6 @@ public class ExampleQuestProvider extends QuestProvider {
                         .add()
                 .build();
 
-        // water/earth are gated behind required_mod on both the reward option and the tier-2 quest itself, in case a player already had that group set
         createPool("wizard_paths")
 
                 .tier(1)
@@ -395,7 +390,6 @@ public class ExampleQuestProvider extends QuestProvider {
 
                 .build();
 
-        // these are quest/task-level mechanics, not task types, so each gets its own minimal pool rather than muddying another one
         createPool("ordered_tasks_test")
                 .tier(1)
                     .quest("test")
@@ -410,7 +404,6 @@ public class ExampleQuestProvider extends QuestProvider {
                         .add()
                 .build();
 
-        // tasks with the same task_order form one stage; a choice group inside a stage unlocks the next one once satisfied
         createPool("staged_tasks_test")
                 .tier(1)
                     .quest("test")
@@ -441,7 +434,6 @@ public class ExampleQuestProvider extends QuestProvider {
                         .add()
                 .build();
 
-        // with show_all_quests on, tiers 2-3 show with the locked marker + tooltip until the lower tier is completed
         createPool("optional_elements")
                 .tier(1)
                     .quest("missing_mod")
@@ -504,8 +496,6 @@ public class ExampleQuestProvider extends QuestProvider {
                         .add()
                 .build();
 
-        // offered by a wandering trader with tier_gating free + rotating (see ExampleAssignmentProvider);
-        // the tier-3 quest keeps follow_quest_order, so it stays locked anyway
         createPool("pool_behavior_test")
                 .tier(1)
                     .quest("dirt")
@@ -554,8 +544,6 @@ public class ExampleQuestProvider extends QuestProvider {
                         .add()
                 .build();
 
-        // step quests use follow_quest_order(false) - gated by the questLine filter instead, since tier-gating them behind the root would deadlock (root only completes once every step is done)
-        // offered only after the highest tier of both pools has been claimed
         createPool("village_elder")
                 .tier(1)
                     .quest("request")
@@ -725,6 +713,18 @@ public class ExampleQuestProvider extends QuestProvider {
                         .add()
                 .build();
 
+        createPool("spell_book_scroll_test")
+                .tier(1)
+                    .quest("scroll_from_book")
+                        .name("Book Scroll")
+                        .description("Test - spell_scroll with from_equipped_book: the scroll holds a spell your equipped spell book hasn't bound yet. Without a book, or with everything bound, it is a random spell.")
+                        .requiredMod("spell_engine")
+                        .task(bringItem(Items.STICK, 1))
+                        .reward(spellScrollFromEquippedBook(1, 3))
+                        .weight(100)
+                        .add()
+                .build();
+
         createPool("puffish_skills_trials")
                 .tier(1)
                     .quest("test")
@@ -845,7 +845,6 @@ public class ExampleQuestProvider extends QuestProvider {
                         .add()
                 .build();
 
-        // all 3 quests need the shuffle flag, not just the first one - see Quest.Builder's shuffleRefreshingQuests doc for why
         createPool("daily_shuffle_test")
                 .tier(1)
                     .quest("gather_wood")
@@ -881,9 +880,6 @@ public class ExampleQuestProvider extends QuestProvider {
                 "Got some cobblestone work for you, {player_name}, if you're up for it.");
         LangEntries.add("quest.quest_api.overworld_text_test.finished",
                 "You're back! Let's get you paid for that cobblestone.");
-        // used by ExampleAssignmentProvider's villager_overworld_text_test assignment, not this pool's own quest
-        LangEntries.add("quest.quest_api.overworld_text_test.assignment_available",
-                "Cobblestone work, if you're interested - just ask.");
 
         createPool("overworld_text_test")
                 .tier(1)
@@ -898,8 +894,6 @@ public class ExampleQuestProvider extends QuestProvider {
                         .add()
                 .build();
 
-        // quest_marker_texture_override, quest.json level - swaps the red "available" marker for the
-        // green "ready" one, so it's obvious at a glance without needing to progress the quest first
         createPool("quest_marker_texture_test")
                 .tier(1)
                     .quest("test")
@@ -918,7 +912,6 @@ public class ExampleQuestProvider extends QuestProvider {
                 ResourceLocation.withDefaultNamespace("item/iron_helmet"),
                 1007, "Tomb Guard's Helm");
 
-        // item_predicate - always offerable, bring_item has no geographic gate
         createPool("predicate_item")
                 .tier(1)
                     .quest("test")
@@ -931,7 +924,6 @@ public class ExampleQuestProvider extends QuestProvider {
                         .reward(experience(150)).weight(100).add()
                 .build();
 
-        // entity_predicate - always offerable, entity_kill has no geographic gate
         createPool("predicate_entity_kill")
                 .tier(1)
                     .quest("test")
@@ -948,7 +940,6 @@ public class ExampleQuestProvider extends QuestProvider {
                         .reward(experience(200)).weight(100).add()
                 .build();
 
-        // entity_predicate + villager_filter_data on conditional_drop - always offerable
         createPool("predicate_conditional_drop")
                 .tier(1)
                     .quest("test")
@@ -962,8 +953,6 @@ public class ExampleQuestProvider extends QuestProvider {
                         .reward(experience(150)).weight(100).add()
                 .build();
 
-        // deliver_item extras - each quest has exactly one deliver task (only the first is ever resolved),
-        // and each uses spawn_entity so it stays offerable with no matching target around
         createPool("predicate_deliver")
                 .tier(1)
                     .quest("spawn_helper")
@@ -980,7 +969,7 @@ public class ExampleQuestProvider extends QuestProvider {
                         .reward(experience(150)).weight(100).add()
                     .quest("multi_target")
                         .name("Predicate: Multiple Targets")
-                        .description("Test - target_count: 3 cows are needed. Cows within 64 blocks are used first, the rest are spawned at different spots. Show each one a hay bale.")
+                        .description("Test - target_count: 3 cows are needed. Cows within 64 blocks are used first, the rest are spawned at different spots. Hand each one a hay bale, every delivery takes one.")
                         .task(DeliverItemTask.builder().item(Items.HAY_BLOCK).amount(1).targetCount(3)
                                 .targetEntityId("minecraft:cow").spawnEntity(40, null).build())
                         .reward(experience(150)).weight(100).add()
@@ -993,7 +982,7 @@ public class ExampleQuestProvider extends QuestProvider {
                         .reward(experience(150)).weight(100).add()
                     .quest("villager_farmer")
                         .name("Predicate: Villager Filter (Farmer)")
-                        .description("Test - villager_filter_data: with a farmer villager within 64 blocks it targets that one; otherwise a plain villager is conjured. Bring it bread.")
+                        .description("Test - villager_filter_data: with a farmer villager within 64 blocks it targets that one; otherwise a farmer is spawned. Bring it bread.")
                         .task(DeliverItemTask.builder().item(Items.BREAD).amount(1)
                                 .targetEntityId("minecraft:villager")
                                 .villagerFilter(VillagerFilterData.professions("minecraft:farmer"))
@@ -1001,7 +990,7 @@ public class ExampleQuestProvider extends QuestProvider {
                         .reward(experience(150)).weight(100).add()
                     .quest("villager_librarian")
                         .name("Predicate: Villager Filter (Librarian + Trade Level)")
-                        .description("Test - villager_filter_data with biome_ids + trading_level: targets a plains librarian at trade level 2+, else conjures a plain villager. Bring it bread.")
+                        .description("Test - villager_filter_data with biome_ids + trading_level: targets a plains librarian at trade level 2+, otherwise one is spawned. Bring it bread.")
                         .task(DeliverItemTask.builder().item(Items.BREAD).amount(1)
                                 .targetEntityId("minecraft:villager")
                                 .villagerFilter(VillagerFilterData.professions("minecraft:librarian")
@@ -1049,7 +1038,7 @@ public class ExampleQuestProvider extends QuestProvider {
                         .reward(experience(150)).weight(100).add()
                     .quest("deliver_template")
                         .name("Spawn While Active: Named Delivery Target")
-                        .description("Test - entity_template on deliver_item's spawn_entity: a cow named Berta with 30 health is spawned. Show her a wheat.")
+                        .description("Test - entity_template on deliver_item's spawn_entity: a cow named Berta with 30 health is spawned. Hand her a wheat.")
                         .task(DeliverItemTask.builder().item(Items.WHEAT).amount(1)
                                 .targetEntityId("minecraft:cow")
                                 .entityPredicate(new EntityMatchPredicate(List.of(), List.of(), List.of(),
