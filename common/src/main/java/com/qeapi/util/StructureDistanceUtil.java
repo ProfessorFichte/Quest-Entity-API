@@ -8,12 +8,14 @@ import net.minecraft.core.HolderSet;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.levelgen.structure.Structure;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 // Structures never move once world-gen places them, so the nearest one is cached per 128-block region.
 // The distance limit is still checked against the real origin, so walking villagers mostly hit the cache.
@@ -64,6 +66,23 @@ public final class StructureDistanceUtil {
         Optional<BlockPos> nearest = found == null ? Optional.empty() : Optional.of(found.getFirst());
         CACHE.put(cacheKey, nearest);
         return withinReach(origin, nearest, maxDistanceBlocks);
+    }
+
+    // biome overlap only, no world search
+    public static boolean canGenerateIn(ServerLevel level, ResourceLocation structureId) {
+        Optional<Holder.Reference<Structure>> structure = level.registryAccess()
+                .registryOrThrow(Registries.STRUCTURE)
+                .getHolder(structureId);
+        if (structure.isEmpty()) return false;
+        Set<Holder<Biome>> possible = level.getChunkSource().getGenerator().getBiomeSource().possibleBiomes();
+        return structure.get().value().biomes().stream().anyMatch(possible::contains);
+    }
+
+    public static boolean canGenerateInOtherDimension(ServerLevel level, ResourceLocation structureId) {
+        for (ServerLevel other : level.getServer().getAllLevels()) {
+            if (other != level && canGenerateIn(other, structureId)) return true;
+        }
+        return false;
     }
 
     private static Optional<BlockPos> withinReach(BlockPos origin, Optional<BlockPos> pos, int maxDistanceBlocks) {

@@ -1023,6 +1023,7 @@ public static void onPlayerMove(ServerPlayer player, Vec3 from, Vec3 to, double 
                 QuestTask task = quest.tasks().get(i);
                 if (task instanceof FindStructureTask findTask) {
                     if (findTask.structureId().equals(structureId)
+                            && progress.getTaskProgress(i) < 1
                             && findTask.matchesPowerLevel(player.serverLevel(), player.blockPosition())
                             && quest.isTaskUnlocked(progress, i)) {
                         progress.setTaskProgress(i, 1);

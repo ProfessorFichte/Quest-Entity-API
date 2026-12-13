@@ -21,7 +21,6 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.HashSet;
-import java.util.Map;
 import java.util.Set;
 
 @Mixin(ServerPlayer.class)
@@ -35,9 +34,6 @@ public abstract class ServerPlayerMixin {
 
     @Unique
     private int quest_api$structureCheckCooldown = 0;
-
-    @Unique
-    private Set<ResourceLocation> quest_api$currentStructures = new HashSet<>();
 
     @Unique
     private ResourceLocation quest_api$currentBiome = null;
@@ -105,23 +101,20 @@ public abstract class ServerPlayerMixin {
 
         Registry<Structure> structureRegistry = level.registryAccess().registryOrThrow(Registries.STRUCTURE);
 
-        for (Map.Entry<Structure, StructureStart> entry : chunk.getAllStarts().entrySet()) {
-            Structure structure = entry.getKey();
-            StructureStart start = entry.getValue();
+        // References cover every chunk a structure reaches, not only the one it starts in,
+        // so big structures like fortresses count anywhere inside their pieces.
+        for (Structure structure : chunk.getAllReferences().keySet()) {
+            StructureStart start = level.structureManager().getStructureWithPieceAt(playerPos, structure);
+            if (!start.isValid()) continue;
 
-            if (start.isValid() && start.getBoundingBox().isInside(playerPos)) {
-                structureRegistry.getResourceKey(structure)
-                        .ifPresent(key -> {
-                            ResourceLocation structureId = key.location();
-                            newStructures.add(structureId);
-
-                            if (!quest_api$currentStructures.contains(structureId)) {
-                                QuestEventHandler.onStructureEntered(player, structureId);
-                            }
-                        });
-            }
+            structureRegistry.getResourceKey(structure).ifPresent(key -> newStructures.add(key.location()));
         }
 
-        quest_api$currentStructures = newStructures;
+        // Called for structures the player is already in too, so a stage that unlocks while
+        // standing inside still counts. The handler skips tasks that are already done.
+        for (ResourceLocation structureId : newStructures) {
+            QuestEventHandler.onStructureEntered(player, structureId);
+        }
+
     }
 }

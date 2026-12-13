@@ -74,7 +74,11 @@ public record FindStructureTask(
     }
 
     public boolean isAvailableNear(ServerLevel level, BlockPos origin) {
-        return placesStructure() || resolveNearestStructure(level, origin).isPresent();
+        if (placesStructure()) return true;
+        if (StructureDistanceUtil.canGenerateIn(level, structureId)) {
+            return resolveNearestStructure(level, origin).isPresent();
+        }
+        return StructureDistanceUtil.canGenerateInOtherDimension(level, structureId);
     }
 
     // checked against the structure's actual found position, not the origin
