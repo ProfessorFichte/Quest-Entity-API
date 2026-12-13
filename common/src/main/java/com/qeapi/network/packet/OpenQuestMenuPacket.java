@@ -26,13 +26,19 @@ public record OpenQuestMenuPacket(
         List<ResourceLocation> claimedRoots,
         List<ResourceLocation> acceptedRoots,
         List<ResourceLocation> lockedQuests,  // tier-locked for this player, computed server-side from the giver's tier_gating
-        List<ResourceLocation> notOfferedQuests  // listed (e.g. for OPs) but not currently offered to this player
+        List<ResourceLocation> notOfferedQuests,  // listed (e.g. for OPs) but not currently offered to this player
+        List<String> metRequirements  // requirementKey of every met requirement the client can't check itself
 ) implements CustomPacketPayload {
 
     public static final Type<OpenQuestMenuPacket> TYPE = new Type<>(QENetworking.OPEN_QUEST_MENU);
 
     private record IdLists(List<ResourceLocation> claimedRoots, List<ResourceLocation> acceptedRoots,
-                           List<ResourceLocation> lockedQuests, List<ResourceLocation> notOfferedQuests) {}
+                           List<ResourceLocation> lockedQuests, List<ResourceLocation> notOfferedQuests,
+                           List<String> metRequirements) {}
+
+    public static String requirementKey(ResourceLocation questId, int requirementIndex) {
+        return questId + "#" + requirementIndex;
+    }
 
     // composite() tops out at 6 slots, so the id lists share one.
     private static final StreamCodec<RegistryFriendlyByteBuf, IdLists> ID_LISTS_CODEC =
@@ -41,6 +47,7 @@ public record OpenQuestMenuPacket(
                     ResourceLocation.STREAM_CODEC.apply(ByteBufCodecs.list()), IdLists::acceptedRoots,
                     ResourceLocation.STREAM_CODEC.apply(ByteBufCodecs.list()), IdLists::lockedQuests,
                     ResourceLocation.STREAM_CODEC.apply(ByteBufCodecs.list()), IdLists::notOfferedQuests,
+                    ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list()), IdLists::metRequirements,
                     IdLists::new
             );
 
@@ -52,11 +59,11 @@ public record OpenQuestMenuPacket(
                     ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list()), OpenQuestMenuPacket::activeLine,
                     ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list()), OpenQuestMenuPacket::resolvedLines,
                     ID_LISTS_CODEC, packet -> new IdLists(packet.claimedRoots(), packet.acceptedRoots(), packet.lockedQuests(),
-                            packet.notOfferedQuests()),
+                            packet.notOfferedQuests(), packet.metRequirements()),
                     (entityId, questComponent, availableQuests, activeLine, resolvedLines, idLists) ->
                             new OpenQuestMenuPacket(entityId, questComponent, availableQuests, activeLine,
                                     resolvedLines, idLists.claimedRoots(), idLists.acceptedRoots(), idLists.lockedQuests(),
-                                    idLists.notOfferedQuests())
+                                    idLists.notOfferedQuests(), idLists.metRequirements())
             );
 
     @Override

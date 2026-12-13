@@ -57,8 +57,9 @@ public final class QuestAPINeoForgeClient {
 
             @Override
             public void sendClaimRewards(int entityId, java.util.List<java.util.List<Integer>> poolChoices,
-                                          java.util.List<Integer> rewardTargetSlots, java.util.List<java.util.List<Integer>> bringItemSlots) {
-                PacketDistributor.sendToServer(new ClaimRewardsPacket(entityId, poolChoices, rewardTargetSlots, bringItemSlots));
+                                          java.util.List<Integer> rewardTargetSlots, java.util.List<java.util.List<Integer>> bringItemSlots,
+                                          java.util.List<java.util.List<Integer>> poolTargetSlots) {
+                PacketDistributor.sendToServer(new ClaimRewardsPacket(entityId, poolChoices, rewardTargetSlots, bringItemSlots, poolTargetSlots));
             }
 
             @Override
@@ -197,6 +198,7 @@ public final class QuestAPINeoForgeClient {
                 packet.acceptedRoots(),
                 packet.lockedQuests(),
                 packet.notOfferedQuests(),
+                packet.metRequirements(),
                 questGiverName
         ));
     }

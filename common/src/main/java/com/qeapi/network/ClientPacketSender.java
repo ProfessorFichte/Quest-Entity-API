@@ -34,10 +34,12 @@ public final class ClientPacketSender {
     // poolChoices: chosen option indices per reward-choice-pool.
     // rewardTargetSlots: target slot per reward, or -1.
     // bringItemSlots: slots chosen per BringItemTask, empty to auto-consume.
+    // poolTargetSlots: target slot per chosen pool option, or -1.
     public static void sendClaimRewards(int entityId, List<List<Integer>> poolChoices,
-                                         List<Integer> rewardTargetSlots, List<List<Integer>> bringItemSlots) {
+                                         List<Integer> rewardTargetSlots, List<List<Integer>> bringItemSlots,
+                                         List<List<Integer>> poolTargetSlots) {
         if (instance != null) {
-            instance.sendClaimRewards(entityId, poolChoices, rewardTargetSlots, bringItemSlots);
+            instance.sendClaimRewards(entityId, poolChoices, rewardTargetSlots, bringItemSlots, poolTargetSlots);
         }
     }
 
@@ -124,7 +126,8 @@ public final class ClientPacketSender {
         void sendAcceptQuest(int entityId, ResourceLocation questId);
         void sendDismissQuest(int entityId);
         void sendClaimRewards(int entityId, List<List<Integer>> poolChoices,
-                              List<Integer> rewardTargetSlots, List<List<Integer>> bringItemSlots);
+                              List<Integer> rewardTargetSlots, List<List<Integer>> bringItemSlots,
+                              List<List<Integer>> poolTargetSlots);
         void sendRequestQuestMenu(int entityId);
         void sendRequestMerchantMenu(int entityId);
         void sendCloseQuestMenu(int entityId);

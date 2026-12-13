@@ -23,7 +23,7 @@ import java.util.Optional;
 
 // Applies its operations straight to what the player currently wears or holds.
 // A spell_bind operation lands on one item only: the one picked in the GUI, or the first matching slot
-// when there is no pick (reward choice pools, direct API completion).
+// when there is no pick (direct API completion, or nothing picked).
 public record EnhanceEquipmentReward(List<EnhanceOperation> operations, List<EquipmentSlot> slots,
                                       Optional<TagKey<Item>> restrictionItemTag,
                                       Optional<ResourceLocation> textureOverrideId) implements QuestReward, OperationBundleReward, TargetItemReward {

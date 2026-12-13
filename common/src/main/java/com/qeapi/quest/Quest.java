@@ -329,20 +329,57 @@ public record Quest(
         return true;
     }
 
+    private boolean isGroupSatisfied(List<ResolvedChoiceGroup> groups, QuestProgress progress, int taskIndex) {
+        for (ResolvedChoiceGroup group : groups) {
+            if (!group.taskIndices().contains(taskIndex)) continue;
+            long completedCount = group.taskIndices().stream()
+                    .filter(index -> tasks.get(index).isComplete(progress, index))
+                    .count();
+            return completedCount >= group.requiredCount();
+        }
+        return false;
+    }
+
     // A task's place in the ORDER sequence: its explicit task_order if set, else its plain list index.
     private int effectiveOrder(int taskIndex) {
         return tasks.get(taskIndex).taskOrder().orElse(taskIndex);
     }
 
+    // Number of distinct ORDER stages; 0 outside ORDER mode.
+    public int stageCount() {
+        if (taskMode != TaskMode.ORDER) return 0;
+        return (int) java.util.stream.IntStream.range(0, tasks.size()).map(this::effectiveOrder).distinct().count();
+    }
+
+    // 1-based stage the player is currently on: the highest stage with an unlocked task.
+    public int currentStage(QuestProgress progress) {
+        if (taskMode != TaskMode.ORDER) return 0;
+        int[] orders = java.util.stream.IntStream.range(0, tasks.size()).map(this::effectiveOrder).distinct().sorted().toArray();
+        int stage = 1;
+        for (int s = 0; s < orders.length; s++) {
+            for (int i = 0; i < tasks.size(); i++) {
+                if (effectiveOrder(i) == orders[s] && isTaskUnlocked(progress, i)) {
+                    stage = s + 1;
+                    break;
+                }
+            }
+        }
+        return stage;
+    }
+
     // Under ORDER, a task only accepts progress once every task with a smaller effective order is
     // complete - always true otherwise (ALL/DECISION: any task any order).
+    // An unfinished member of a choice group counts as done once its group is satisfied,
+    // so an "A or B" stage doesn't lock every later stage forever.
     public boolean isTaskUnlocked(QuestProgress progress, int taskIndex) {
         if (taskMode != TaskMode.ORDER) return true;
         int order = effectiveOrder(taskIndex);
+        List<ResolvedChoiceGroup> groups = null;
         for (int i = 0; i < tasks.size(); i++) {
             if (i == taskIndex) continue;
             if (effectiveOrder(i) < order && !tasks.get(i).isComplete(progress, i)) {
-                return false;
+                if (groups == null) groups = effectiveTaskChoiceGroups();
+                if (!isGroupSatisfied(groups, progress, i)) return false;
             }
         }
         return true;
@@ -377,9 +414,13 @@ public record Quest(
 
     // poolChoices must already be validated via isValidPoolChoice; entity is needed for an
     // EntityAwareReward (e.g. SetQuestGroupReward). Used by direct API completion (QuestEntityAccess),
-    // which has no GUI picker, so any TargetItemReward here just no-ops with a warning.
+    // which has no GUI picker, so a TargetItemReward without targetOptional is skipped with a warning.
     public void grantRewards(ServerPlayer player, Entity entity, List<List<Integer>> poolChoices) {
-        grantRewards(player, entity, poolChoices, List.of());
+        grantRewards(player, entity, poolChoices, List.of(), List.of());
+    }
+
+    public void grantRewards(ServerPlayer player, Entity entity, List<List<Integer>> poolChoices, List<Integer> rewardTargetSlots) {
+        grantRewards(player, entity, poolChoices, rewardTargetSlots, List.of());
     }
 
     // True when every TargetItemReward has a usable target slot picked.
@@ -389,10 +430,34 @@ public record Quest(
             TargetItemReward targeted = TargetItemReward.picker(rewards.get(i));
             if (targeted == null) continue;
             int slot = (rewardTargetSlots != null && i < rewardTargetSlots.size()) ? rewardTargetSlots.get(i) : -1;
-            if (slot < 0 && targeted.targetOptional() && !hasAnyCandidate(player, targeted)) continue;
-            if (!TargetItemReward.isCandidate(targeted, player, slot)) return false;
+            if (!isTargetSatisfied(player, targeted, slot)) return false;
         }
         return true;
+    }
+
+    // Same check for chosen pool options; poolTargetSlots lines up with poolChoices.
+    public boolean hasValidPoolTargetSlots(ServerPlayer player, List<List<Integer>> poolChoices, List<List<Integer>> poolTargetSlots) {
+        List<RewardChoicePool> rewardChoicePools = rewardChoicePools();
+        for (int i = 0; i < rewardChoicePools.size() && i < poolChoices.size(); i++) {
+            List<Integer> chosen = poolChoices.get(i);
+            for (int j = 0; j < chosen.size(); j++) {
+                TargetItemReward targeted = TargetItemReward.picker(rewardChoicePools.get(i).options().get(chosen.get(j)).reward());
+                if (targeted == null) continue;
+                if (!isTargetSatisfied(player, targeted, poolTargetSlot(poolTargetSlots, i, j))) return false;
+            }
+        }
+        return true;
+    }
+
+    private static int poolTargetSlot(List<List<Integer>> poolTargetSlots, int pool, int pick) {
+        if (poolTargetSlots == null || pool >= poolTargetSlots.size()) return -1;
+        List<Integer> slots = poolTargetSlots.get(pool);
+        return pick < slots.size() ? slots.get(pick) : -1;
+    }
+
+    private static boolean isTargetSatisfied(ServerPlayer player, TargetItemReward targeted, int slot) {
+        if (slot < 0 && targeted.targetOptional() && !hasAnyCandidate(player, targeted)) return true;
+        return TargetItemReward.isCandidate(targeted, player, slot);
     }
 
     private static boolean hasAnyCandidate(ServerPlayer player, TargetItemReward targeted) {
@@ -405,40 +470,41 @@ public record Quest(
     // rewardTargetSlots: per `rewards` entry, the inventory slot the player picked as its target
     // (-1/absent if none) - re-validated here against TargetItemReward.isValidTarget since the
     // client's pick can't be trusted.
-    public void grantRewards(ServerPlayer player, Entity entity, List<List<Integer>> poolChoices, List<Integer> rewardTargetSlots) {
+    // poolTargetSlots: per pool, the slot picked for each chosen option, lined up with poolChoices.
+    public void grantRewards(ServerPlayer player, Entity entity, List<List<Integer>> poolChoices,
+                             List<Integer> rewardTargetSlots, List<List<Integer>> poolTargetSlots) {
         List<QuestReward> rewards = rewards();
         for (int i = 0; i < rewards.size(); i++) {
-            QuestReward reward = rewards.get(i);
-            TargetItemReward targeted = TargetItemReward.picker(reward);
-            if (targeted != null) {
-                int slot = (rewardTargetSlots != null && i < rewardTargetSlots.size()) ? rewardTargetSlots.get(i) : -1;
-                if (slot < 0 && targeted.targetOptional()) {
-                    reward.grant(player);
-                    continue;
-                }
-                if (!TargetItemReward.isCandidate(targeted, player, slot)) {
-                    QuestAPI.LOGGER.warn("Chosen target slot {} is not valid for reward {} - skipping",
-                            slot, reward.getTypeId());
-                    continue;
-                }
-                targeted.applyToTarget(player, TargetItemReward.stackAt(player, slot));
-            } else if (reward instanceof EntityAwareReward entityAware) {
-                entityAware.grantWithEntity(player, entity);
-            } else {
-                reward.grant(player);
-            }
+            int slot = (rewardTargetSlots != null && i < rewardTargetSlots.size()) ? rewardTargetSlots.get(i) : -1;
+            grantSingle(player, entity, rewards.get(i), slot);
         }
         List<RewardChoicePool> rewardChoicePools = rewardChoicePools();
         for (int i = 0; i < rewardChoicePools.size(); i++) {
             RewardChoicePool pool = rewardChoicePools.get(i);
-            for (int index : poolChoices.get(i)) {
-                QuestReward option = pool.options().get(index).reward();
-                if (option instanceof EntityAwareReward entityAware) {
-                    entityAware.grantWithEntity(player, entity);
-                } else {
-                    option.grant(player);
-                }
+            List<Integer> chosen = poolChoices.get(i);
+            for (int j = 0; j < chosen.size(); j++) {
+                grantSingle(player, entity, pool.options().get(chosen.get(j)).reward(), poolTargetSlot(poolTargetSlots, i, j));
             }
+        }
+    }
+
+    private static void grantSingle(ServerPlayer player, Entity entity, QuestReward reward, int slot) {
+        TargetItemReward targeted = TargetItemReward.picker(reward);
+        if (targeted != null) {
+            if (slot < 0 && targeted.targetOptional()) {
+                reward.grant(player);
+                return;
+            }
+            if (!TargetItemReward.isCandidate(targeted, player, slot)) {
+                QuestAPI.LOGGER.warn("Chosen target slot {} is not valid for reward {} - skipping",
+                        slot, reward.getTypeId());
+                return;
+            }
+            targeted.applyToTarget(player, TargetItemReward.stackAt(player, slot));
+        } else if (reward instanceof EntityAwareReward entityAware) {
+            entityAware.grantWithEntity(player, entity);
+        } else {
+            reward.grant(player);
         }
     }
 

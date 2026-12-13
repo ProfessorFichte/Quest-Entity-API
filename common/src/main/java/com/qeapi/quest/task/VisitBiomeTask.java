@@ -84,7 +84,10 @@ public record VisitBiomeTask(
             return biomeDisplayName(biomeIds.get(0)) + " (+" + (biomeIds.size() - 1) + " others)";
         }
         if (biomeTag.isPresent()) {
-            return "#" + biomeTag.get().location();
+            ResourceLocation tagId = biomeTag.get().location();
+            String translationKey = "tag.worldgen.biome." + tagId.getNamespace() + "." + tagId.getPath();
+            String translated = Component.translatable(translationKey).getString();
+            return translated.equals(translationKey) ? "#" + tagId : translated;
         }
         return "a biome";
     }

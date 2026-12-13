@@ -6,6 +6,7 @@ import com.qeapi.client.ClientQuestCache;
 import com.qeapi.component.EntityQuestComponent;
 import com.qeapi.config.QuestAPIVisualConfig;
 import com.qeapi.network.ClientPacketSender;
+import com.qeapi.network.packet.OpenQuestMenuPacket;
 import com.qeapi.quest.Quest;
 import com.qeapi.quest.QuestProgress;
 import com.qeapi.quest.requirement.HasItemRequirement;
@@ -240,6 +241,7 @@ public class QuestScreen extends Screen {
     private final List<Quest> availableQuests;
     private final Set<ResourceLocation> lockedQuests;
     private final Set<ResourceLocation> notOfferedQuests;
+    private final Set<String> metRequirements;
     private final EntityQuestComponent questComponent;
     private final UUID playerId;
     // Giver-scoped LineSelectionState fields (see PlayerQuestData) for whichever quest_line_choice root(s)
@@ -301,7 +303,7 @@ public class QuestScreen extends Screen {
     private Integer activePickerTaskIndex = null;
     // groupId -> chosen task index; unlike activePickerTaskIndex this persists after the picker closes
     private final Map<String, Integer> selectedChoiceGroupTask = new HashMap<>();
-    private final Map<Integer, Integer> selectedTargetSlots = new HashMap<>(); // rewardIndex -> chosen inventory slot
+    private final Map<Integer, Integer> selectedTargetSlots = new HashMap<>(); // reward key (see poolOptionKey) -> chosen inventory slot
     private final Map<Integer, List<Integer>> selectedBringItemSlots = new HashMap<>(); // taskIndex -> chosen slots
     private final List<PickerCandidateArea> pickerCandidateAreas = new ArrayList<>();
     private final List<PickerOpenArea> pickerOpenAreas = new ArrayList<>();
@@ -428,7 +430,7 @@ public class QuestScreen extends Screen {
         }
     }
 
-    // isReward: true if index is into selectedQuest.rewards() (TargetItemReward), false if it's into selectedQuest.tasks() (BringItemTask)
+    // isReward: true if index is a reward key (see poolOptionKey), false if it's into selectedQuest.tasks() (BringItemTask)
     private record PickerOpenArea(boolean isReward, int index, int x, int y, int width, int height) {
         boolean contains(int mouseX, int mouseY) {
             return mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height;
@@ -438,11 +440,12 @@ public class QuestScreen extends Screen {
     public QuestScreen(int entityId, List<Quest> quests, EntityQuestComponent component, UUID playerId,
                         List<String> activeLine, List<String> resolvedLines, List<ResourceLocation> claimedRoots,
                         List<ResourceLocation> acceptedRoots, List<ResourceLocation> lockedQuests,
-                        List<ResourceLocation> notOfferedQuests, Component questGiverName) {
+                        List<ResourceLocation> notOfferedQuests, List<String> metRequirements, Component questGiverName) {
         super(Component.translatable("gui.quest_api.quest_screen.title", questGiverName));
         this.entityId = entityId;
         this.lockedQuests = Set.copyOf(lockedQuests);
         this.notOfferedQuests = Set.copyOf(notOfferedQuests);
+        this.metRequirements = Set.copyOf(metRequirements);
         this.availableQuests = quests;
         this.questComponent = component;
         this.playerId = playerId;
@@ -870,9 +873,12 @@ public class QuestScreen extends Screen {
                     .withStyle(ChatFormatting.UNDERLINE), infoX, currentY, 0x000000, false);
             currentY += 11;
 
-            for (QuestRequirement requirement : selectedQuest.requirements()) {
+            for (int reqIndex = 0; reqIndex < selectedQuest.requirements().size(); reqIndex++) {
+                QuestRequirement requirement = selectedQuest.requirements().get(reqIndex);
                 Component reqText = requirement.getDisplayText();
-                boolean isMet = requirement.canCheckClientSide() && requirement.isMetClientSide(minecraft.player);
+                boolean isMet = requirement.canCheckClientSide()
+                        ? requirement.isMetClientSide(minecraft.player)
+                        : metRequirements.contains(OpenQuestMenuPacket.requirementKey(selectedQuest.id(), reqIndex));
                 int rowStartY = currentY;
 
                 int iconX = infoX + SELECTION_ICON_X_OFFSET - 2;
@@ -938,6 +944,11 @@ public class QuestScreen extends Screen {
         currentY += 14; // extra spacing so icons don't overlap the header
 
         QuestProgress progress = getProgressForQuest(selectedQuest);
+        if (selectedQuest.stageCount() > 1) {
+            graphics.drawString(font, Component.translatable("gui.quest_api.stage",
+                    selectedQuest.currentStage(progress), selectedQuest.stageCount()), infoX, currentY - 4, 0x606060, false);
+            currentY += 10;
+        }
         for (int i = 0; i < selectedQuest.tasks().size(); i++) {
             QuestTask task = selectedQuest.tasks().get(i);
             if (task instanceof com.qeapi.quest.task.SkippedTask) continue;
@@ -1593,6 +1604,7 @@ public class QuestScreen extends Screen {
         height += 14; // tasks header, with extra spacing
 
         QuestProgress progress = getProgressForQuest(selectedQuest);
+        if (selectedQuest.stageCount() > 1) height += 10;
         for (int i = 0; i < selectedQuest.tasks().size(); i++) {
             QuestTask task = selectedQuest.tasks().get(i);
             if (task instanceof com.qeapi.quest.task.SkippedTask) continue;
@@ -1673,12 +1685,10 @@ public class QuestScreen extends Screen {
         List<FormattedCharSequence> rewardLines = font.split(Component.literal(rewardStr), textWidth);
         int lineHeight = 4 + rewardLines.size() * 10 + 4;
         TargetItemReward targeted = TargetItemReward.picker(reward);
-        boolean bordered = targeted != null && !(inPool && targeted.targetOptional());
-        return bordered ? Math.max(lineHeight, SELECTION_SIZE + 3) : lineHeight;
+        return targeted != null ? Math.max(lineHeight, SELECTION_SIZE + 3) : lineHeight;
     }
 
-    // rewardIndex is this reward's index into selectedQuest.rewards(), or -1 for a reward-choice-pool
-    // option (TargetItemReward isn't supported inside pools, see its javadoc, so those never need one)
+    // rewardIndex is a reward key: the index into selectedQuest.rewards(), or poolOptionKey(...) for a pool option
     private int renderReward(GuiGraphics graphics, QuestReward reward, int rewardIndex, int x, int y, int maxWidth, int mouseX, int mouseY) {
         if (reward instanceof LootTableReward lootReward) {
             return renderLootTableReward(graphics, lootReward, x, y, maxWidth, mouseX, mouseY);
@@ -1687,7 +1697,7 @@ public class QuestScreen extends Screen {
         // handled first (before the texture-override shortcut below) since its own render method
         // applies the override internally while still preserving the item-picker interaction
         TargetItemReward targeted = TargetItemReward.picker(reward);
-        if (targeted != null && !(rewardIndex < 0 && targeted.targetOptional())) {
+        if (targeted != null && rewardIndex >= 0) {
             return renderTargetItemReward(graphics, reward, targeted, rewardIndex, x, y, maxWidth);
         }
 
@@ -1911,12 +1921,18 @@ public class QuestScreen extends Screen {
                 boolean isSelected = selected.contains(optionIndex);
                 int optionStartY = currentY;
 
-                currentY = renderReward(graphics, option, -1, x, currentY, maxWidth, mouseX, mouseY);
+                currentY = renderReward(graphics, option, poolOptionKey(poolIndex, optionIndex), x, currentY, maxWidth, mouseX, mouseY);
 
                 // border goes around the option's own icon (which renderReward placed at
-                // x + SELECTION_ICON_X_OFFSET - 2), not the whole row
-                if (isSelected && rewardHasIcon(option)) {
+                // x + SELECTION_ICON_X_OFFSET - 2), not the whole row; picker options draw their own
+                boolean picker = TargetItemReward.picker(option) != null;
+                if (isSelected && rewardHasIcon(option) && !picker) {
                     renderSelectionBorder(graphics, x + SELECTION_ICON_X_OFFSET - 2, optionStartY);
+                }
+                if (isPickerOptionLocked(option) && optionStartY >= guiTop + INFO_BOX_Y
+                        && currentY <= guiTop + INFO_BOX_Y + INFO_BOX_HEIGHT) {
+                    hoverAreas.add(new HoverArea(x - 2, optionStartY, maxWidth + 2, currentY - optionStartY,
+                            List.of(Component.translatable("gui.quest_api.no_valid_target_item").withStyle(ChatFormatting.RED))));
                 }
 
                 int boxTop = guiTop + INFO_BOX_Y;
@@ -2061,12 +2077,16 @@ public class QuestScreen extends Screen {
             }
         }
 
-        renderSelectionBorder(graphics, pickerIconX - 2, y);
+        // a pool option only gets its border and picker once it's the chosen one
+        boolean active = !isPoolOptionKey(rewardIndex) || isPoolOptionSelected(rewardIndex);
+        if (active) {
+            renderSelectionBorder(graphics, pickerIconX - 2, y);
+        }
 
         // only interactive once the quest is accepted (see isSelectedQuestActive) and at least one
         // valid target exists - no point opening an overlay just to say "nothing valid here"
         boolean hasValidTarget = hasAnyValidCandidate(reward);
-        if (rewardIndex >= 0 && isSelectedQuestActive() && hasValidTarget
+        if (active && isSelectedQuestActive() && hasValidTarget
                 && y >= guiTop + INFO_BOX_Y && y + 16 <= guiTop + INFO_BOX_Y + INFO_BOX_HEIGHT) {
             pickerOpenAreas.add(new PickerOpenArea(true, rewardIndex,
                     pickerIconX - 2 - SELECTION_INSET, y - SELECTION_INSET, SELECTION_SIZE, SELECTION_SIZE));
@@ -2141,7 +2161,7 @@ public class QuestScreen extends Screen {
         List<Integer> candidateSlots = new ArrayList<>();
 
         if (activePickerRewardIndex != null) {
-            QuestReward reward = selectedQuest.rewards().get(activePickerRewardIndex);
+            QuestReward reward = rewardForKey(activePickerRewardIndex);
             TargetItemReward targeted = TargetItemReward.picker(reward);
             if (targeted != null) {
                 for (int slot = 0; slot < TargetItemReward.slotCount(minecraft.player); slot++) {
@@ -2468,14 +2488,56 @@ public class QuestScreen extends Screen {
         // falls back to greedy slot-order consumption.
         List<QuestReward> rewards = selectedQuest.rewards();
         for (int i = 0; i < rewards.size(); i++) {
-            TargetItemReward targeted = TargetItemReward.picker(rewards.get(i));
-            if (targeted != null && resolveTargetSlot(i, targeted) < 0
-                    && !(targeted.targetOptional() && !hasAnyValidCandidate(rewards.get(i)))) {
-                return false;
+            if (!isTargetResolved(i, rewards.get(i))) return false;
+        }
+        for (int i = 0; i < pools.size(); i++) {
+            for (int optionIndex : selectedPoolChoices.getOrDefault(i, List.of())) {
+                if (!isTargetResolved(poolOptionKey(i, optionIndex), pools.get(i).options().get(optionIndex).reward())) return false;
             }
         }
 
         return true;
+    }
+
+    private boolean isTargetResolved(int key, QuestReward reward) {
+        TargetItemReward targeted = TargetItemReward.picker(reward);
+        return targeted == null || resolveTargetSlot(key, targeted) >= 0
+                || (targeted.targetOptional() && !hasAnyValidCandidate(reward));
+    }
+
+    // Pool options share the reward-key space with flat rewards, offset so they never collide.
+    private static final int POOL_KEY_BASE = 1 << 20;
+
+    private static int poolOptionKey(int poolIndex, int optionIndex) {
+        return POOL_KEY_BASE + poolIndex * 256 + optionIndex;
+    }
+
+    private static boolean isPoolOptionKey(int key) {
+        return key >= POOL_KEY_BASE;
+    }
+
+    private boolean isPoolOptionSelected(int key) {
+        int offset = key - POOL_KEY_BASE;
+        return selectedPoolChoices.getOrDefault(offset / 256, List.of()).contains(offset % 256);
+    }
+
+    private QuestReward rewardForKey(int key) {
+        if (!isPoolOptionKey(key)) return selectedQuest.rewards().get(key);
+        int offset = key - POOL_KEY_BASE;
+        return selectedQuest.rewardChoicePools().get(offset / 256).options().get(offset % 256).reward();
+    }
+
+    private boolean isValidRewardKey(int key) {
+        if (!isPoolOptionKey(key)) return key < selectedQuest.rewards().size();
+        int offset = key - POOL_KEY_BASE;
+        List<RewardChoicePool> pools = selectedQuest.rewardChoicePools();
+        return offset / 256 < pools.size() && offset % 256 < pools.get(offset / 256).options().size();
+    }
+
+    // a picker option with nothing valid in the inventory can't be chosen, the claim would never go through
+    private boolean isPickerOptionLocked(QuestReward option) {
+        TargetItemReward targeted = TargetItemReward.picker(option);
+        return targeted != null && !targeted.targetOptional() && !hasAnyValidCandidate(option);
     }
 
     // the slot a TargetItemReward gets claimed against: the manual pick if there is one, else the
@@ -2502,14 +2564,34 @@ public class QuestScreen extends Screen {
 
         RewardChoicePool pool = selectedQuest.rewardChoicePools().get(poolIndex);
         List<Integer> selected = selectedPoolChoices.computeIfAbsent(poolIndex, k -> new ArrayList<>());
+        QuestReward option = pool.options().get(optionIndex).reward();
 
+        boolean added = false;
         if (selected.contains(optionIndex)) {
             selected.remove(Integer.valueOf(optionIndex));
+        } else if (isPickerOptionLocked(option)) {
+            return;
         } else if (pool.pick() == 1) {
             selected.clear();
             selected.add(optionIndex);
+            added = true;
         } else if (selected.size() < pool.pick()) {
             selected.add(optionIndex);
+            added = true;
+        }
+
+        // switching options drops the item picked for the ones no longer chosen
+        for (int i = 0; i < pool.options().size(); i++) {
+            if (!selected.contains(i)) selectedTargetSlots.remove(poolOptionKey(poolIndex, i));
+        }
+
+        // more than one candidate means the player has to pick, so open the picker right away
+        TargetItemReward targeted = TargetItemReward.picker(option);
+        if (added && targeted != null && isSelectedQuestActive()
+                && resolveTargetSlot(poolOptionKey(poolIndex, optionIndex), targeted) < 0 && hasAnyValidCandidate(option)) {
+            activePickerRewardIndex = poolOptionKey(poolIndex, optionIndex);
+            descriptionScrollOffset = infoScrollOffset;
+            infoScrollOffset = 0;
         }
     }
 
@@ -2609,7 +2691,7 @@ public class QuestScreen extends Screen {
                 try {
                     Entity previewEntity = displayEntity.create(minecraft.level);
                     if (previewEntity != null) {
-                        renderEntityInGui(graphics, iconX + 8, cursorY + 16, 14, previewEntity);
+                        EntityIconRenderer.render(graphics, iconX + 8, cursorY + 16, previewEntity);
                     }
                 } catch (Exception ignored) {}
                 iconX += 20;
@@ -2737,37 +2819,6 @@ public class QuestScreen extends Screen {
         }
 
         graphics.pose().popPose();
-    }
-
-    // used only by renderEntityKillTooltip's icon row - a flat front-facing render, no crop/zoom math
-    // needed since it's just a small icon shrunk to fit
-    private void renderEntityInGui(GuiGraphics graphics, int x, int y, int size, Entity entity) {
-        // (x,y) is the entity's feet, not its center - the model draws upward from there
-        int halfWidth = size / 2 + 2;
-        graphics.fill(x - halfWidth, y - size - 2, x + halfWidth, y + 2, 0xFFC0C0C0);
-
-        PoseStack poseStack = graphics.pose();
-        poseStack.pushPose();
-        poseStack.translate(x, y, 50);
-        float scale = size / Math.max(entity.getBbWidth(), entity.getBbHeight());
-        poseStack.scale(scale, -scale, scale);
-
-        if (entity instanceof LivingEntity living) {
-            living.yBodyRot = 0;
-            living.yBodyRotO = 0;
-            living.yHeadRot = 0;
-            living.yHeadRotO = 0;
-            living.setYRot(0);
-            living.setXRot(0);
-        }
-
-        var dispatcher = minecraft.getEntityRenderDispatcher();
-        dispatcher.setRenderShadow(false);
-        dispatcher.render(entity, 0, 0, 0, 0, 1.0f, poseStack, graphics.bufferSource(), 0xF000F0);
-        graphics.flush();
-        dispatcher.setRenderShadow(true);
-
-        poseStack.popPose();
     }
 
     // rotates through every matching entity type for a tag/multi-id EntityKillTask
@@ -3076,6 +3127,9 @@ public class QuestScreen extends Screen {
                 }
             }
 
+            // checked before choiceAreas: a chosen picker option's icon sits inside its choice row
+            if (handlePickerOpenClick(mouseX, mouseY)) return true;
+
             for (ChoiceArea area : choiceAreas) {
                 if (area.contains((int) mouseX, (int) mouseY)) {
                     toggleRewardChoice(area.poolIndex(), area.optionIndex());
@@ -3097,32 +3151,6 @@ public class QuestScreen extends Screen {
                 }
             }
 
-            for (PickerOpenArea area : pickerOpenAreas) {
-                if (area.contains((int) mouseX, (int) mouseY)) {
-                    if (selectedQuest == null) return true;
-
-                    // nothing to pick from inventory - don't open the picker or mark this a chosen
-                    // choice_group alternative, since there'd be no valid slot to choose there anyway
-                    if (area.isReward()) {
-                        if (area.index() >= selectedQuest.rewards().size()
-                                || !hasAnyValidCandidate(selectedQuest.rewards().get(area.index()))) {
-                            return true;
-                        }
-                        activePickerRewardIndex = area.index();
-                    } else {
-                        if (area.index() >= selectedQuest.tasks().size()
-                                || !hasAnyValidCandidate(selectedQuest.tasks().get(area.index()))) {
-                            return true;
-                        }
-                        activePickerTaskIndex = area.index();
-                        selectedQuest.tasks().get(area.index()).choiceGroup()
-                                .ifPresent(groupId -> selectedChoiceGroupTask.put(groupId, area.index()));
-                    }
-                    descriptionScrollOffset = infoScrollOffset;
-                    infoScrollOffset = 0; // fresh picker context - don't inherit a stale scroll position
-                    return true;
-                }
-            }
 
             int buttonX = guiLeft + CLAIM_BUTTON_X;
             int buttonY = guiTop + CLAIM_BUTTON_Y;
@@ -3268,6 +3296,7 @@ public class QuestScreen extends Screen {
         List<List<Integer>> poolChoices = new ArrayList<>();
         List<Integer> rewardTargetSlots = new ArrayList<>();
         List<List<Integer>> bringItemSlots = new ArrayList<>();
+        List<List<Integer>> poolTargetSlots = new ArrayList<>();
         if (selectedQuest != null) {
             for (int i = 0; i < selectedQuest.rewardChoicePools().size(); i++) {
                 poolChoices.add(List.copyOf(selectedPoolChoices.getOrDefault(i, List.of())));
@@ -3281,11 +3310,48 @@ public class QuestScreen extends Screen {
                     rewardTargetSlots.add(-1);
                 }
             }
+            for (int i = 0; i < poolChoices.size(); i++) {
+                List<Integer> slots = new ArrayList<>();
+                for (int optionIndex : poolChoices.get(i)) {
+                    TargetItemReward targeted = TargetItemReward.picker(
+                            selectedQuest.rewardChoicePools().get(i).options().get(optionIndex).reward());
+                    slots.add(targeted != null ? resolveTargetSlot(poolOptionKey(i, optionIndex), targeted) : -1);
+                }
+                poolTargetSlots.add(slots);
+            }
             for (int i = 0; i < selectedQuest.tasks().size(); i++) {
                 bringItemSlots.add(List.copyOf(selectedBringItemSlots.getOrDefault(i, List.of())));
             }
         }
-        ClientPacketSender.sendClaimRewards(entityId, poolChoices, rewardTargetSlots, bringItemSlots);
+        ClientPacketSender.sendClaimRewards(entityId, poolChoices, rewardTargetSlots, bringItemSlots, poolTargetSlots);
+    }
+
+    private boolean handlePickerOpenClick(double mouseX, double mouseY) {
+        for (PickerOpenArea area : pickerOpenAreas) {
+            if (!area.contains((int) mouseX, (int) mouseY)) continue;
+            if (selectedQuest == null) return true;
+
+            // nothing to pick from inventory - don't open the picker or mark this a chosen
+            // choice_group alternative, since there'd be no valid slot to choose there anyway
+            if (area.isReward()) {
+                if (!isValidRewardKey(area.index()) || !hasAnyValidCandidate(rewardForKey(area.index()))) {
+                    return true;
+                }
+                activePickerRewardIndex = area.index();
+            } else {
+                if (area.index() >= selectedQuest.tasks().size()
+                        || !hasAnyValidCandidate(selectedQuest.tasks().get(area.index()))) {
+                    return true;
+                }
+                activePickerTaskIndex = area.index();
+                selectedQuest.tasks().get(area.index()).choiceGroup()
+                        .ifPresent(groupId -> selectedChoiceGroupTask.put(groupId, area.index()));
+            }
+            descriptionScrollOffset = infoScrollOffset;
+            infoScrollOffset = 0; // fresh picker context - don't inherit a stale scroll position
+            return true;
+        }
+        return false;
     }
 
     @Override

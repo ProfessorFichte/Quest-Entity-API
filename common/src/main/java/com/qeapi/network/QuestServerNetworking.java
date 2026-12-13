@@ -440,7 +440,8 @@ public final class QuestServerNetworking {
             return;
         }
 
-        if (!quest.hasValidTargetSlots(player, packet.rewardTargetSlots())) {
+        if (!quest.hasValidTargetSlots(player, packet.rewardTargetSlots())
+                || !quest.hasValidPoolTargetSlots(player, packet.poolChoices(), packet.poolTargetSlots())) {
             player.sendSystemMessage(Component.translatable("message.quest_api.invalid_reward_target")
                     .withStyle(ChatFormatting.RED));
             return;
@@ -448,7 +449,7 @@ public final class QuestServerNetworking {
 
         // mutates real inventory - must come after every other check, or a failed claim eats items for nothing
         com.qeapi.network.ClaimRewardsHelper.consumeBringItemTasks(player, quest, progress, packet.bringItemSlots());
-        quest.grantRewards(player, entity, packet.poolChoices(), packet.rewardTargetSlots());
+        quest.grantRewards(player, entity, packet.poolChoices(), packet.rewardTargetSlots(), packet.poolTargetSlots());
         com.qeapi.event.QuestEventHandler.grantVillagerTradeXp(entity, quest.tier());
         com.qeapi.event.QuestEventHandler.playClaimEffects(player, quest, component);
 
@@ -951,10 +952,20 @@ public final class QuestServerNetworking {
                     .toList();
         }
 
+        List<String> metRequirements = new java.util.ArrayList<>();
+        for (Quest quest : quests) {
+            for (int i = 0; i < quest.requirements().size(); i++) {
+                com.qeapi.quest.requirement.QuestRequirement requirement = quest.requirements().get(i);
+                if (!requirement.canCheckClientSide() && requirement.isMet(player)) {
+                    metRequirements.add(OpenQuestMenuPacket.requirementKey(quest.id(), i));
+                }
+            }
+        }
+
         OpenQuestMenuPacket packet = new OpenQuestMenuPacket(entityId, component, quests,
                 lineState.activeLine().map(List::of).orElse(List.of()),
                 List.copyOf(lineState.resolvedLines()), List.copyOf(lineState.claimedRoots()),
-                List.copyOf(lineState.acceptedRoots()), lockedQuests, notOfferedQuests);
+                List.copyOf(lineState.acceptedRoots()), lockedQuests, notOfferedQuests, metRequirements);
         QuestServerNetworking.send(player, packet);
     }
 

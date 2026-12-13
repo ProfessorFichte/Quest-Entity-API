@@ -12,6 +12,7 @@ import java.util.Optional;
  * in the quest GUI before claiming - an alternative to the flat, unconditional
  * {@code rewards} list on a Quest. Not itself a QuestReward, since the selection is
  * per-player, per-claim state rather than a static property of the reward.
+ * Options can be TargetItemRewards too; the player then picks the item once the option is chosen.
  */
 public record RewardChoicePool(
         List<Option> options,

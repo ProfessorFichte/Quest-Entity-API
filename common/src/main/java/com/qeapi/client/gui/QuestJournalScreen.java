@@ -1349,7 +1349,7 @@ public class QuestJournalScreen extends Screen {
                 try {
                     Entity previewEntity = displayEntity.create(minecraft.level);
                     if (previewEntity != null) {
-                        renderTooltipEntityIcon(graphics, iconX + 8, cursorY + 16, previewEntity);
+                        EntityIconRenderer.render(graphics, iconX + 8, cursorY + 16, previewEntity);
                     }
                 } catch (Exception ignored) {}
                 iconX += 20;
@@ -1489,36 +1489,6 @@ public class QuestJournalScreen extends Screen {
             }
         }
         return null;
-    }
-
-    // used only inside renderEntityKillTooltip - a flat front-facing render, no crop/zoom math needed
-    // since it's just a small icon shrunk to fit
-    private void renderTooltipEntityIcon(GuiGraphics graphics, int x, int y, Entity entity) {
-        // (x,y) is the entity's feet, not its center - the model draws upward from there
-        graphics.fill(x - 9, y - 16, x + 9, y + 2, 0xFFC0C0C0);
-
-        PoseStack poseStack = graphics.pose();
-        poseStack.pushPose();
-        poseStack.translate(x, y, 50);
-        float scale = 14f / Math.max(entity.getBbWidth(), entity.getBbHeight());
-        poseStack.scale(scale, -scale, scale);
-
-        if (entity instanceof LivingEntity living) {
-            living.yBodyRot = 0;
-            living.yBodyRotO = 0;
-            living.yHeadRot = 0;
-            living.yHeadRotO = 0;
-            living.setYRot(0);
-            living.setXRot(0);
-        }
-
-        var dispatcher = minecraft.getEntityRenderDispatcher();
-        dispatcher.setRenderShadow(false);
-        dispatcher.render(entity, 0, 0, 0, 0, 1.0f, poseStack, graphics.bufferSource(), 0xF000F0);
-        graphics.flush();
-        dispatcher.setRenderShadow(true);
-
-        poseStack.popPose();
     }
 
     // "intelligent" per the spec: a button that isn't visible() for this entry (config disabled,

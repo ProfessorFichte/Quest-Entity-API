@@ -66,8 +66,9 @@ public final class FabricClientNetworking {
 
             @Override
             public void sendClaimRewards(int entityId, java.util.List<java.util.List<Integer>> poolChoices,
-                                          java.util.List<Integer> rewardTargetSlots, java.util.List<java.util.List<Integer>> bringItemSlots) {
-                ClientPlayNetworking.send(new ClaimRewardsPacket(entityId, poolChoices, rewardTargetSlots, bringItemSlots));
+                                          java.util.List<Integer> rewardTargetSlots, java.util.List<java.util.List<Integer>> bringItemSlots,
+                                          java.util.List<java.util.List<Integer>> poolTargetSlots) {
+                ClientPlayNetworking.send(new ClaimRewardsPacket(entityId, poolChoices, rewardTargetSlots, bringItemSlots, poolTargetSlots));
             }
 
             @Override
@@ -157,6 +158,7 @@ public final class FabricClientNetworking {
                 packet.acceptedRoots(),
                 packet.lockedQuests(),
                 packet.notOfferedQuests(),
+                packet.metRequirements(),
                 questGiverName
         ));
     }
