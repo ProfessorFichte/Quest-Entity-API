@@ -70,7 +70,7 @@ Rewards can be experience, items, status effects, loot tables, teleports or comm
 <!-- IMAGE: .media/images/features_journal.png | Quest Journal -->
 
 **Quest Journal**
-Press J, or open it from the RPG Hub of More RPG Library, to see every quest you have in progress or have completed. You can favorite a quest, check where its giver is, or teleport back to the giver once the tasks are done. See [GUI and Quest Journal](https://github.com/ProfessorFichte/Quest-Entity-API/wiki/GUI-and-Quest-Journal).
+Press J, or open it from the RPG Hub of More RPG Library, to see every quest you have in progress or have completed. You can favorite a quest, track it on your HUD, check where its giver is, or teleport back to the giver once the tasks are done. See [GUI and Quest Journal](https://github.com/ProfessorFichte/Quest-Entity-API/wiki/GUI-and-Quest-Journal).
 
 **Quest paths and quest lines**
 Branch a quest pool into paths that players pick, or offer a visible story menu with several quest lines. See [Quest Paths and Quest Lines](https://github.com/ProfessorFichte/Quest-Entity-API/wiki/Quest-Paths-and-Lines).

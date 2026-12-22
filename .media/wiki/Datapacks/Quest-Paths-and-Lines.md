@@ -53,7 +53,7 @@ A quest line is the visible version of a quest path. The player clicks through a
 
 - Each `line_options` entry needs `id`, `display_name` and a 16x16 `icon_texture_id`. `description` and `required_mod` are optional.
 - The root's own reward can only be claimed once every line it offers has a completed chain of steps.
-- A player can have one line active per giver. Clicking the active line's icon, or the root's checkbox, opens a dialog to cancel it.
+- A player can have one line active per giver. Clicking the active line's icon, or the root's **Abandon** button, opens a dialog to cancel it.
 - Steps need `follow_quest_order: false`, so they don't wait on the root.
 
 The `epic_monster_story` pool in `ExampleQuestProvider` is a full example.

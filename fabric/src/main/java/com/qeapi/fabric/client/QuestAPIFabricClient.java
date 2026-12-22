@@ -81,6 +81,7 @@ public final class QuestAPIFabricClient implements ClientModInitializer {
             QuestAPI.LOGGER.debug("Clearing client quest cache on disconnect");
             ClientQuestCache.clear();
             com.qeapi.client.QuestJournalClient.reset();
+            com.qeapi.client.QuestTrackerClient.reset();
         });
     }
 }

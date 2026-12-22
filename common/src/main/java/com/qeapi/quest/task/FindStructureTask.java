@@ -27,7 +27,7 @@ public record FindStructureTask(
         Optional<ResourceLocation> textureOverrideId
 ) implements QuestTask {
 
-    public static final ResourceLocation DEFAULT_TEXTURE = QuestAPI.id("textures/gui/quest_tasks/find_structure_default.png");
+    public static final ResourceLocation DEFAULT_TEXTURE = QuestAPI.id("textures/gui/icons/tasks/find_structure_default.png");
 
     public record Filters(int maxDistance, Optional<Integer> minPowerLevel) {
         public static final Filters DEFAULT = new Filters(StructureDistanceUtil.DEFAULT_MAX_DISTANCE, Optional.empty());

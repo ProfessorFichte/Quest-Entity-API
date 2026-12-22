@@ -104,6 +104,7 @@ public final class QuestServerEvents {
     public static void onServerTick(MinecraftServer server) {
         QuestGiverFocus.tick(server);
         QuestMenuTracker.tick(server);
+        com.qeapi.quest.tracking.QuestTracking.tick(server);
         if (server.getTickCount() % 20 != 0) return;
 
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
@@ -133,6 +134,7 @@ public final class QuestServerEvents {
         if (playerData.pruneEndedQuests()) {
             QuestEntityAccess.setPlayerData(player, playerData);
         }
+        com.qeapi.quest.tracking.QuestTracking.sync(player);
     }
 
     public static void forgetSyncedFor(UUID playerUuid) {
@@ -140,6 +142,7 @@ public final class QuestServerEvents {
     }
 
     public static void onPlayerDisconnect(UUID playerUuid) {
+        com.qeapi.quest.tracking.QuestTracking.forget(playerUuid);
         SYNCED_ENTITIES_PER_PLAYER.remove(playerUuid);
         MARKER_HIDDEN_PER_PLAYER.remove(playerUuid);
         ENRAGED_PER_PLAYER.remove(playerUuid);

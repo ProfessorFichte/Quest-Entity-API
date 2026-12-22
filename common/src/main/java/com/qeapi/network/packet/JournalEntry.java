@@ -20,7 +20,8 @@ public record JournalEntry(
         Optional<QuestProgress> progress,
         long completedAtMillis,
         boolean favorited,
-        boolean teleportAvailable
+        boolean teleportAvailable,
+        boolean tracked
 ) {
     public enum Status {
         ACTIVE, COMPLETED
@@ -45,12 +46,13 @@ public record JournalEntry(
         );
     }
 
-    // StreamCodec.composite tops out at 6 fields, so the last two are packed into one nested record
-    private record Extra(long completedAtMillis, boolean favorited, boolean teleportAvailable) {
+    // StreamCodec.composite tops out at 6 fields, so the last four are packed into one nested record
+    private record Extra(long completedAtMillis, boolean favorited, boolean teleportAvailable, boolean tracked) {
         static final StreamCodec<RegistryFriendlyByteBuf, Extra> STREAM_CODEC = StreamCodec.composite(
                 ByteBufCodecs.VAR_LONG, Extra::completedAtMillis,
                 ByteBufCodecs.BOOL, Extra::favorited,
                 ByteBufCodecs.BOOL, Extra::teleportAvailable,
+                ByteBufCodecs.BOOL, Extra::tracked,
                 Extra::new
         );
     }
@@ -63,9 +65,9 @@ public record JournalEntry(
             JournalEntry::status,
             ByteBufCodecs.optional(QuestProgress.STREAM_CODEC), JournalEntry::progress,
             Extra.STREAM_CODEC,
-            entry -> new Extra(entry.completedAtMillis(), entry.favorited(), entry.teleportAvailable()),
+            entry -> new Extra(entry.completedAtMillis(), entry.favorited(), entry.teleportAvailable(), entry.tracked()),
             (entityUuid, location, quest, status, progress, extra) ->
                     new JournalEntry(entityUuid, location, quest, status, progress,
-                            extra.completedAtMillis(), extra.favorited(), extra.teleportAvailable())
+                            extra.completedAtMillis(), extra.favorited(), extra.teleportAvailable(), extra.tracked())
     );
 }

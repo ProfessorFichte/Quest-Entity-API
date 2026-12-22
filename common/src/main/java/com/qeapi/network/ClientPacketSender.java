@@ -58,6 +58,7 @@ public final class ClientPacketSender {
 
     public static void sendRequestJournal() {
         if (instance != null) {
+            com.qeapi.client.QuestJournalClient.onRequested();
             instance.sendRequestJournal();
         }
     }
@@ -71,6 +72,12 @@ public final class ClientPacketSender {
     public static void sendToggleFavoriteQuest(java.util.UUID entityUuid, ResourceLocation questId) {
         if (instance != null) {
             instance.sendToggleFavoriteQuest(entityUuid, questId);
+        }
+    }
+
+    public static void sendToggleTrackQuest(java.util.UUID entityUuid, ResourceLocation questId) {
+        if (instance != null) {
+            instance.sendToggleTrackQuest(entityUuid, questId);
         }
     }
 
@@ -116,6 +123,7 @@ public final class ClientPacketSender {
         void sendRequestJournal();
         void sendDismissJournalQuest(java.util.UUID entityUuid, ResourceLocation dimension);
         void sendToggleFavoriteQuest(java.util.UUID entityUuid, ResourceLocation questId);
+        void sendToggleTrackQuest(java.util.UUID entityUuid, ResourceLocation questId);
         void sendTeleportToJournalGiver(java.util.UUID entityUuid, ResourceLocation dimension);
         void sendChooseQuestLine(int entityId, ResourceLocation rootQuestId, String lineId);
         void sendClaimQuestLineRoot(int entityId, ResourceLocation rootQuestId);

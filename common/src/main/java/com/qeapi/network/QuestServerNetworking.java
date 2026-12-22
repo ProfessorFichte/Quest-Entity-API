@@ -280,6 +280,22 @@ public final class QuestServerNetworking {
         handleRequestJournal(player);
     }
 
+    public static void handleToggleTrackQuest(ServerPlayer player, com.qeapi.network.packet.ToggleTrackQuestPacket packet) {
+        PlayerQuestData playerData = QuestEntityAccess.getPlayerData(player);
+        if (playerData == null) {
+            playerData = new PlayerQuestData();
+        }
+        if (playerData.isTrackedQuest(packet.entityUuid(), packet.questId())) {
+            playerData.clearTrackedQuest();
+        } else if (playerData.getProgressForEntity(packet.entityUuid())
+                .map(progress -> progress.getQuestId().equals(packet.questId())).orElse(false)) {
+            playerData.setTrackedQuest(packet.entityUuid(), packet.questId());
+        }
+        QuestEntityAccess.setPlayerData(player, playerData);
+        com.qeapi.quest.tracking.QuestTracking.sync(player);
+        handleRequestJournal(player);
+    }
+
     public static void handleTeleportToJournalGiver(ServerPlayer player, TeleportToJournalGiverPacket packet) {
         net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimKey =
                 net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION, packet.dimension());
@@ -715,22 +731,28 @@ public final class QuestServerNetworking {
         if (last != null && now - last < MENU_REQUEST_COOLDOWN_TICKS && now >= last) return;
         LAST_MENU_REQUEST.put(player.getUUID(), now);
 
-        // Close any open container first (e.g. merchant screen) so the player can re-interact with the villager.
-        player.closeContainer();
+        // No close packet on success: the client keeps the trade screen until the quest screen replaces it.
+        int openMenuId = player.containerMenu.containerId;
+        player.doCloseContainer();
+        if (!openRequestedQuestMenu(player, packet)) {
+            player.connection.send(new net.minecraft.network.protocol.game.ClientboundContainerClosePacket(openMenuId));
+        }
+    }
 
+    private static boolean openRequestedQuestMenu(ServerPlayer player, RequestQuestMenuPacket packet) {
         Entity entity = com.qeapi.block.QuestBlockGiverAccess.resolveGiver(player, packet.entityId());
         if (entity == null) {
             QuestAPI.LOGGER.warn("Entity {} not found for quest menu request", packet.entityId());
-            return;
+            return false;
         }
-        if (!checkInRange(player, entity)) return;
+        if (!checkInRange(player, entity)) return false;
 
         EntityQuestComponent component = QuestEntityAccess.getEntityQuestComponent(entity);
         if (component == null) {
             QuestAPI.LOGGER.debug("Entity {} has no quest component", packet.entityId());
             player.sendSystemMessage(Component.translatable("message.quest_api.no_quests_available")
                     .withStyle(ChatFormatting.GRAY));
-            return;
+            return false;
         }
 
         List<QuestPool> allPools = component.getAllQuestPools();
@@ -738,10 +760,10 @@ public final class QuestServerNetworking {
             QuestAPI.LOGGER.debug("No quest pools found for entity {}", packet.entityId());
             player.sendSystemMessage(Component.translatable("message.quest_api.no_quests_available")
                     .withStyle(ChatFormatting.GRAY));
-            return;
+            return false;
         }
 
-        if (refuseWhileOnCooldown(player, component)) return;
+        if (refuseWhileOnCooldown(player, component)) return false;
 
         List<Quest> availableQuests = getAvailableQuestsForPlayer(allPools, component, player, entity);
 
@@ -749,6 +771,7 @@ public final class QuestServerNetworking {
 
         QuestAPI.LOGGER.debug("Sent quest menu to player {} for entity {}",
                 player.getName().getString(), packet.entityId());
+        return true;
     }
 
     public static void handleRequestMerchantMenu(ServerPlayer player, RequestMerchantMenuPacket packet) {
@@ -855,7 +878,8 @@ public final class QuestServerNetworking {
                 boolean teleportAvailable = computeTeleportAvailable(player, questOpt.get(), progress);
 
                 entries.add(new JournalEntry(entityUuid, location, questOpt.get(),
-                        JournalEntry.Status.ACTIVE, Optional.of(progress), 0L, favorited, teleportAvailable));
+                        JournalEntry.Status.ACTIVE, Optional.of(progress), 0L, favorited, teleportAvailable,
+                        playerData.isTrackedQuest(entityUuid, progress.getQuestId())));
             }
 
             List<PlayerQuestData.CompletedQuestRecord> history = new java.util.ArrayList<>(playerData.getCompletedQuestHistory());
@@ -880,7 +904,7 @@ public final class QuestServerNetworking {
                 boolean favorited = playerData.isFavoriteQuest(record.giverUuid(), record.questId());
 
                 entries.add(new JournalEntry(record.giverUuid(), location, questOpt.get(),
-                        JournalEntry.Status.COMPLETED, Optional.empty(), record.completedAtMillis(), favorited, false));
+                        JournalEntry.Status.COMPLETED, Optional.empty(), record.completedAtMillis(), favorited, false, false));
             }
         }
 

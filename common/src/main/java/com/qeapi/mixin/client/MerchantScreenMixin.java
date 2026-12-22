@@ -2,8 +2,9 @@ package com.qeapi.mixin.client;
 
 import com.qeapi.QuestAPI;
 import com.qeapi.client.ClientQuestCache;
+import com.qeapi.client.gui.widget.CommonGuiTextures;
+import com.qeapi.client.gui.widget.ScreenTab;
 import com.qeapi.network.ClientPacketSender;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.inventory.MerchantScreen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
@@ -20,9 +21,6 @@ import java.util.UUID;
 public abstract class MerchantScreenMixin extends AbstractContainerScreen<MerchantMenu> {
 
     @Unique
-    private Button quest_api$questButton;
-
-    @Unique
     private boolean quest_api$hasQuests = false;
 
     @Unique
@@ -34,6 +32,7 @@ public abstract class MerchantScreenMixin extends AbstractContainerScreen<Mercha
 
     @Inject(method = "init", at = @At("TAIL"))
     private void quest_api$addQuestButton(CallbackInfo ci) {
+        ClientQuestCache.setOpenedFromMerchant(false);
         quest_api$merchantEntityId = ClientQuestCache.getLastMerchantEntityId();
         UUID merchantUuid = ClientQuestCache.getLastMerchantEntityUuid();
 
@@ -43,15 +42,13 @@ public abstract class MerchantScreenMixin extends AbstractContainerScreen<Mercha
                 quest_api$merchantEntityId, merchantUuid, quest_api$hasQuests);
 
         if (quest_api$hasQuests && quest_api$merchantEntityId != -1) {
-            int buttonX = this.leftPos + this.imageWidth - 24;
-            int buttonY = this.topPos + 4;
-
-            quest_api$questButton = Button.builder(
-                    Component.literal("Q"),
-                    button -> quest_api$openQuestScreen()
-            ).bounds(buttonX, buttonY, 20, 14).build();
-
-            this.addRenderableWidget(quest_api$questButton);
+            int tabX = this.leftPos + 124;
+            int tabY = this.topPos - ScreenTab.HEIGHT + ScreenTab.WINDOW_OVERLAP;
+            this.addRenderableWidget(ScreenTab.selected(tabX, tabY, CommonGuiTextures.TRADE_SCREEN_TABS,
+                    ScreenTab.TRADE_ICON, Component.translatable("gui.quest_api.trade")));
+            this.addRenderableWidget(ScreenTab.unselected(tabX + ScreenTab.STEP, tabY, CommonGuiTextures.TRADE_SCREEN_TABS,
+                    ScreenTab.QUESTS_ICON, Component.translatable("gui.quest_api.quests"),
+                    this::quest_api$openQuestScreen));
         }
     }
 
@@ -65,10 +62,6 @@ public abstract class MerchantScreenMixin extends AbstractContainerScreen<Mercha
         QuestAPI.LOGGER.debug("Opening quest screen for merchant entity {}", quest_api$merchantEntityId);
 
         ClientQuestCache.setOpenedFromMerchant(true);
-
-        if (this.minecraft != null) {
-            this.onClose();
-        }
 
         ClientPacketSender.sendRequestQuestMenu(quest_api$merchantEntityId);
     }

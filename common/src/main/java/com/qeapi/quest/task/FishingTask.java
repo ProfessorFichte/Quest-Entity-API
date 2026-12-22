@@ -34,7 +34,7 @@ public record FishingTask(
         Optional<ResourceLocation> textureOverrideId
 ) implements QuestTask {
 
-    public static final ResourceLocation DEFAULT_TEXTURE = QuestAPI.id("textures/gui/quest_tasks/fishing_default.png");
+    public static final ResourceLocation DEFAULT_TEXTURE = QuestAPI.id("textures/gui/icons/tasks/fishing_default.png");
 
     public static final MapCodec<FishingTask> CODEC = RecordCodecBuilder.mapCodec(instance ->
             instance.group(

@@ -120,7 +120,11 @@ public record EnhanceEquipmentReward(List<EnhanceOperation> operations, List<Equ
                 EnhanceOperation op = operations.get(i);
                 boolean isSpellBind = op instanceof SpellBindReward;
                 if (isSpellBind && spellBound[i]) continue;
-                if (!op.isValidTarget(player.level(), stack)) continue;
+                if (!op.isValidTarget(player.level(), stack)) {
+                    // Undamaged gear needs no repair, that is not a lost reward.
+                    if (op instanceof RepairItemReward && stack.isDamageableItem()) anyApplied = true;
+                    continue;
+                }
 
                 if (!applyOperation(op, player, stack)) continue;
                 anyApplied = true;

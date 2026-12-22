@@ -11,14 +11,14 @@
           "reward": {
             "group": "fire",
             "reward": "quest_api:set_quest_group",
-            "texture_override_id": "quest_api:textures/gui/quest_paths/fire.png"
+            "texture_override_id": "minecraft:textures/item/blaze_powder.png"
           }
         },
         {
           "reward": {
             "group": "frost",
             "reward": "quest_api:set_quest_group",
-            "texture_override_id": "quest_api:textures/gui/quest_paths/frost.png"
+            "texture_override_id": "minecraft:textures/item/snowball.png"
           }
         },
         {
@@ -26,7 +26,7 @@
           "reward": {
             "group": "water",
             "reward": "quest_api:set_quest_group",
-            "texture_override_id": "quest_api:textures/gui/quest_paths/water.png"
+            "texture_override_id": "minecraft:textures/item/heart_of_the_sea.png"
           }
         },
         {
@@ -34,7 +34,7 @@
           "reward": {
             "group": "earth",
             "reward": "quest_api:set_quest_group",
-            "texture_override_id": "quest_api:textures/gui/quest_paths/earth.png"
+            "texture_override_id": "minecraft:textures/item/clay_ball.png"
           }
         }
       ]

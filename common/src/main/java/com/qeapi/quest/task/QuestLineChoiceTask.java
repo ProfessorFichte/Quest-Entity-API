@@ -23,7 +23,7 @@ public record QuestLineChoiceTask(
 ) implements QuestTask {
 
     public static final ResourceLocation DEFAULT_TEXTURE =
-            QuestAPI.id("textures/gui/quest_tasks/quest_line_choice_default.png");
+            QuestAPI.id("textures/gui/icons/tasks/quest_line_choice_default.png");
 
     public record LineOption(
             String id,

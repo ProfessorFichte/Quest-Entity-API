@@ -26,7 +26,7 @@ public record SmithingTask(
         Optional<ResourceLocation> textureOverrideId
 ) implements QuestTask {
 
-    public static final ResourceLocation DEFAULT_TEXTURE = QuestAPI.id("textures/gui/quest_tasks/smithing_default.png");
+    public static final ResourceLocation DEFAULT_TEXTURE = QuestAPI.id("textures/gui/icons/tasks/smithing_default.png");
 
     public static final MapCodec<SmithingTask> CODEC = RecordCodecBuilder.mapCodec(instance ->
             instance.group(

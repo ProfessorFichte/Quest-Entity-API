@@ -10,6 +10,10 @@ import me.shedaniel.cloth.clothconfig.shadowed.blue.endless.jankson.Comment;
 @Config(name = "quest_api/visual-client")
 public class QuestAPIVisualConfig implements ConfigData {
 
+    @Comment("Show the tracked quest as a panel on the HUD.")
+    @ConfigEntry.Gui.Tooltip
+    public boolean show_quest_tracker = true;
+
     @Comment("Reveal quest text (the quest description pane, and overworld speech text) one character at a time the first time it's shown in a client session.")
     @ConfigEntry.Gui.Tooltip
     public boolean text_typewriter_enabled = true;

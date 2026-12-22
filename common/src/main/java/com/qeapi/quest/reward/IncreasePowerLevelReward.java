@@ -34,7 +34,8 @@ public record IncreasePowerLevelReward(int amount, int cap, Optional<ResourceLoc
 
     @Override
     public boolean isValidTarget(Level level, ItemStack stack) {
-        return !stack.isEmpty();
+        return !stack.isEmpty()
+                && (!DungeonDifficultyCompat.isLoaded() || DungeonDifficultyCompat.getPowerLevel(stack) < cap);
     }
 
     @Override

@@ -1,0 +1,8 @@
+{
+  "entity_id": "minecraft:pig",
+  "quest_pool": "quest_api:pool_behavior_test",
+  "tier_gating": "free",
+  "selection": "rotating",
+  "count": 2,
+  "refresh_days": 1
+}

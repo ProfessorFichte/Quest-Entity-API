@@ -8,8 +8,8 @@ Target-item rewards change an item the player already owns, instead of giving a 
 | `quest_api:enchant_specific` | `enchantment_id`, `level` (1) |
 | `quest_api:repair_item` | None. Fully repairs durability |
 | `spell_engine:spell_bind` | (Spell Engine) one of `spell_id` or `spell_pool`. Optional `clear_existing` (false), `restriction_item_tag`, `max_spell_cap`. See [Spell bind](#spell-bind) |
-| `dungeon_difficulty:increase_power_level` | (Dungeon Difficulty) `amount` (1), `cap` (uncapped) |
-| `enchant_limiter:increase_enchant_slots` | (Enchant Limiter) `amount` (1), `cap` (uncapped) |
+| `dungeon_difficulty:increase_power_level` | (Dungeon Difficulty) `amount` (1), `cap` (uncapped). Items at or above `cap` are skipped and never lowered |
+| `enchant_limiter:increase_enchant_slots` | (Enchant Limiter) `amount` (1), `cap` (uncapped). Items at or above `cap` are skipped and never lowered |
 | `quest_api:enhance_item` | `operations`. Bundles any of the six above onto one picked item. Optional `restriction_item_tag` |
 | `quest_api:enhance_equipment` | `operations`, optional `slots` and `restriction_item_tag`. Applies to worn and held gear. Only a spell bind asks for a pick. See [Equipment rewards](#equipment-rewards) |
 
@@ -73,7 +73,7 @@ An item with nothing left to bind, because it is at the cap or has every spell o
 
 - Slots are checked in the order listed. Empty slots and items an operation doesn't fit are skipped.
 - A `spell_engine:spell_bind` operation is applied to one item per reward only. As a plain entry in `rewards`, the quest screen shows a picker with the fitting items from the listed `slots`. The player has to pick when more than one fits. This works the same way when the reward is a choice-pool option.
-- If nothing fits, the player gets a chat message and nothing happens.
+- If nothing fits, the player gets a chat message and nothing happens. Undamaged gear under `quest_api:repair_item` counts as fine and causes no message.
 
 ## Item reward functions
 

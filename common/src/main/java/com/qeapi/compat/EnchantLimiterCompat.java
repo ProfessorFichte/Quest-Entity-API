@@ -21,7 +21,9 @@ public final class EnchantLimiterCompat {
     }
 
     public static void increaseEnchantLimit(ItemStack stack, int amount, int cap) {
-        int newCount = Math.min(cap, getEnchantLimit(stack) + amount);
+        int current = getEnchantLimit(stack);
+        int newCount = Math.min(cap, current + amount);
+        if (newCount <= current) return;
         stack.set(ItemComponentTypes.ENCHANT_LIMITER, new LimitComponent(newCount));
     }
 }

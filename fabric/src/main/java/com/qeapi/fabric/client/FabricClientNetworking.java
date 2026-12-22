@@ -50,6 +50,9 @@ public final class FabricClientNetworking {
             });
         });
 
+        ClientPlayNetworking.registerGlobalReceiver(com.qeapi.network.packet.TrackedQuestPacket.TYPE, (packet, context) ->
+                context.client().execute(() -> com.qeapi.client.QuestTrackerClient.handle(packet.data())));
+
         ClientPlayNetworking.registerGlobalReceiver(com.qeapi.network.packet.CloseQuestScreenPacket.TYPE, (packet, context) ->
                 context.client().execute(() -> com.qeapi.client.gui.QuestScreen.closeFor(packet.entityId())));
 
@@ -98,6 +101,11 @@ public final class FabricClientNetworking {
             @Override
             public void sendDismissJournalQuest(UUID entityUuid, ResourceLocation dimension) {
                 ClientPlayNetworking.send(new DismissJournalQuestPacket(entityUuid, dimension));
+            }
+
+            @Override
+            public void sendToggleTrackQuest(UUID entityUuid, ResourceLocation questId) {
+                ClientPlayNetworking.send(new com.qeapi.network.packet.ToggleTrackQuestPacket(entityUuid, questId));
             }
 
             @Override

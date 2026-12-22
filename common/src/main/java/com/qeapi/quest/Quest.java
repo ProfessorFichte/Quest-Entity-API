@@ -354,6 +354,11 @@ public record Quest(
         return true;
     }
 
+    public boolean isTaskSettled(QuestProgress progress, int taskIndex) {
+        return tasks.get(taskIndex).isComplete(progress, taskIndex)
+                || isGroupSatisfied(effectiveTaskChoiceGroups(), progress, taskIndex);
+    }
+
     // The first requiredCount complete members of each group, a complete member outside this set is "extra" and must be left alone.
     public Set<Integer> getSatisfyingTaskIndices(QuestProgress progress) {
         Set<Integer> satisfying = new HashSet<>();

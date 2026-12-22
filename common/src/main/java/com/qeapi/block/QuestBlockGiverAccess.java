@@ -2,6 +2,7 @@ package com.qeapi.block;
 
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 
 // For a block giver the entity is a throwaway proxy, flushPendingGiver() must run once after the handler to write changes back.
 public final class QuestBlockGiverAccess {
@@ -13,7 +14,8 @@ public final class QuestBlockGiverAccess {
 
     public static Entity resolveGiver(ServerPlayer player, int entityId) {
         if (!QuestBlockGiverRegistry.isBlockGiverId(entityId)) {
-            return player.serverLevel().getEntity(entityId);
+            Entity entity = player.serverLevel().getEntity(entityId);
+            return entity instanceof LivingEntity living && living.isDeadOrDying() ? null : entity;
         }
 
         pendingFlushTarget = null;

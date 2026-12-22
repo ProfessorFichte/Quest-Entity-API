@@ -17,7 +17,7 @@ public record HasAdvancementRequirement(
         Optional<ResourceLocation> textureOverrideId
 ) implements QuestRequirement {
 
-    public static final ResourceLocation DEFAULT_TEXTURE = QuestAPI.id("textures/gui/quest_requirements/has_advancement.png");
+    public static final ResourceLocation DEFAULT_TEXTURE = QuestAPI.id("textures/gui/icons/requirements/has_advancement.png");
 
     public static final MapCodec<HasAdvancementRequirement> CODEC = RecordCodecBuilder.mapCodec(instance ->
             instance.group(

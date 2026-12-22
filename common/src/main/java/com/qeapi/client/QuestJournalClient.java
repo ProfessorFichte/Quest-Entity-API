@@ -12,6 +12,7 @@ public final class QuestJournalClient {
 
     private static Screen pendingParent;
     private static boolean waitingForHub;
+    private static boolean openRequested;
 
     private QuestJournalClient() {}
 
@@ -21,6 +22,10 @@ public final class QuestJournalClient {
         ClientPacketSender.sendRequestJournal();
     }
 
+    public static void onRequested() {
+        openRequested = true;
+    }
+
     public static void handle(List<JournalEntry> entries) {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.screen instanceof QuestJournalScreen journalScreen) {
@@ -28,6 +33,8 @@ public final class QuestJournalClient {
             reset();
             return;
         }
+        // The server also answers favorite, track and dismiss clicks, the player may have closed the journal by then.
+        if (!openRequested) return;
 
         Screen parent = null;
         if (waitingForHub) {
@@ -45,5 +52,6 @@ public final class QuestJournalClient {
     public static void reset() {
         pendingParent = null;
         waitingForHub = false;
+        openRequested = false;
     }
 }

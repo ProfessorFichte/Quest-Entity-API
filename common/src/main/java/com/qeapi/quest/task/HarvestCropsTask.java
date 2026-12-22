@@ -38,7 +38,7 @@ public record HarvestCropsTask(
         Optional<ResourceLocation> textureOverrideId
 ) implements QuestTask {
 
-    public static final ResourceLocation DEFAULT_TEXTURE = QuestAPI.id("textures/gui/quest_tasks/harvest_crops_default.png");
+    public static final ResourceLocation DEFAULT_TEXTURE = QuestAPI.id("textures/gui/icons/tasks/harvest_crops_default.png");
 
     public static final MapCodec<HarvestCropsTask> CODEC = RecordCodecBuilder.mapCodec(instance ->
             instance.group(

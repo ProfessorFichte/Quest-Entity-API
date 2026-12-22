@@ -3,8 +3,18 @@ package com.qeapi.client.gui;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.qeapi.QuestAPI;
 import com.qeapi.client.QuestKeybinds;
+import com.qeapi.client.RewardIcons;
+import com.qeapi.client.gui.widget.CommonGuiTextures;
+import com.qeapi.client.gui.widget.ConfirmDialog;
+import com.qeapi.client.gui.widget.FilterPanel;
+import com.qeapi.client.gui.widget.MarqueeText;
+import com.qeapi.client.gui.widget.NineSliceButton;
+import com.qeapi.client.gui.widget.QuestListView;
+import com.qeapi.client.gui.widget.QuestSearch;
+import com.qeapi.client.gui.widget.RewardStrip;
+import com.qeapi.client.gui.widget.Scrollbar;
+import com.qeapi.client.gui.widget.ShadowlessEditBox;
 import com.qeapi.client.compat.SpellEngineClientCompat;
-import com.qeapi.compat.LevelZCompat;
 import com.qeapi.compat.ModCompatUtil;
 import com.qeapi.network.ClientPacketSender;
 import com.qeapi.network.packet.JournalEntry;
@@ -12,21 +22,12 @@ import com.qeapi.quest.Quest;
 import com.qeapi.quest.QuestProgress;
 import com.qeapi.quest.requirement.HasItemRequirement;
 import com.qeapi.quest.requirement.QuestRequirement;
-import com.qeapi.quest.reward.EnchantRandomlyReward;
-import com.qeapi.quest.reward.EnchantSpecificReward;
-import com.qeapi.quest.reward.OperationBundleReward;
-import com.qeapi.quest.reward.IncreaseEnchantSlotsReward;
-import com.qeapi.quest.reward.IncreasePowerLevelReward;
-import com.qeapi.quest.reward.LevelZSkillLevelReward;
 import com.qeapi.quest.reward.QuestReward;
-import com.qeapi.quest.reward.RepairItemReward;
 import com.qeapi.quest.reward.RewardChoicePool;
-import com.qeapi.quest.reward.SetQuestGroupReward;
 import com.qeapi.quest.reward.SkillExperienceReward;
 import com.qeapi.quest.reward.SkillLevelReward;
 import com.qeapi.quest.reward.SpellBindReward;
 import com.qeapi.quest.reward.SpellScrollReward;
-import com.qeapi.quest.reward.StatusEffectReward;
 import com.qeapi.quest.task.ApplyStatusEffectTask;
 import com.qeapi.quest.task.BrewPotionTask;
 import com.qeapi.quest.task.BringItemTask;
@@ -66,130 +67,90 @@ import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.npc.VillagerProfession;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Function;
 
 public class QuestJournalScreen extends Screen {
 
-    private static net.minecraft.core.HolderLookup.Provider displayRegistries() {
-        var level = net.minecraft.client.Minecraft.getInstance().level;
-        return level != null ? level.registryAccess() : null;
-    }
+    private enum View { LIST, DESCRIPTION }
 
-    private static final ResourceLocation TEXTURE = ResourceLocation.fromNamespaceAndPath(
-            QuestAPI.MOD_ID, "textures/gui/journal.png");
+    private static final ResourceLocation LIST_TEXTURE = QuestAPI.id("textures/gui/journal/list.png");
+    private static final ResourceLocation DESCRIPTION_TEXTURE = QuestAPI.id("textures/gui/journal/description.png");
+    private static final ResourceLocation WIDGETS = CommonGuiTextures.JOURNAL_WIDGETS;
 
-    private static final int GUI_WIDTH = 256;
-    private static final int GUI_HEIGHT = 217;
-    private static final int TEXTURE_SIZE = 256;
+    private static final int LIST_WINDOW_WIDTH = 192;
+    private static final int LIST_WINDOW_HEIGHT = 209;
+    private static final int DESCRIPTION_WINDOW_WIDTH = 228;
+    private static final int DESCRIPTION_WINDOW_HEIGHT = 226;
+    private static final int TEXTURE_SIZE = QuestScreenLayout.TEXTURE_SIZE;
 
-    private static final int TITLE_X = 8;
-    private static final int TITLE_Y = 5;
+    private static final int DESCRIPTION_SCROLLBAR_X = 204;
+    private static final int DESCRIPTION_SCROLLBAR_Y = 49;
+    private static final int DESCRIPTION_SCROLLBAR_HEIGHT = 80;
 
-    private static final int SEARCH_X = 8;
-    private static final int SEARCH_Y = 25;
-    private static final int SEARCH_WIDTH = 241;
-    private static final int SEARCH_HEIGHT = 10;
-
-    private static final int SCROLLBAR_X = 8;
-    private static final int SCROLLBAR_Y = 38;
-    private static final int SCROLLBAR_WIDTH = 12;
-    private static final int SCROLLBAR_HEIGHT = 171;
-
-    private static final int LIST_X = 23;
-    private static final int LIST_Y = 38;
-    private static final int CHECKBOX_WIDTH = 19;
-    private static final int TITLEBOX_X = LIST_X + CHECKBOX_WIDTH;
-    private static final int TITLEBOX_WIDTH = 101;
-    private static final int ROW_HEIGHT = 19;
-    private static final int VISIBLE_ROWS = 9;
-
-    private static final int SELECTED_ROW_SRC_X = 0;
-    private static final int SELECTED_ROW_SRC_Y = 217;
-    private static final int SELECTED_ROW_WIDTH = CHECKBOX_WIDTH + TITLEBOX_WIDTH;
-
-    private static final int INFO_X = 148;
-    private static final int INFO_Y = 38;
-    private static final int INFO_WIDTH = 101;
-    private static final int INFO_HEIGHT = 170;
-
-    private static final int ENTITY_BOX_X = 151;
-    private static final int ENTITY_BOX_Y = 41;
-    private static final int ENTITY_BOX_WIDTH = 32;
-    private static final int ENTITY_BOX_HEIGHT = 43;
+    private static final int ENTITY_BOX_X = 22;
+    private static final int ENTITY_BOX_Y = 56;
+    private static final int ENTITY_BOX_WIDTH = 40;
+    private static final int ENTITY_BOX_HEIGHT = 51;
     private static final float ENTITY_PREVIEW_CLIP_FRACTION = 0.22f;
     private static final int ENTITY_PREVIEW_TOP_MARGIN = 3;
     private static final float ENTITY_PREVIEW_YAW = 25f;
 
-    private static final ResourceLocation POWER_LEVEL_ICON = ResourceLocation.fromNamespaceAndPath(
-            "dungeon_difficulty", "textures/symbol/power_level.png");
+    private static final int INFO_BUTTONS_X = 12;
+    private static final int INFO_BUTTONS_Y = 112;
+    private static final int INFO_BUTTONS_WIDTH = 59;
+    private static final int INFO_BUTTONS_PER_PAGE = 3;
+    private static final int INFO_BUTTON_SIZE = 18;
+    private static final int INFO_BUTTON_GAP = 2;
 
-    private static final int INFO_TEXT_X = 150;
-    private static final int INFO_TEXT_Y = 87;
-    private static final int INFO_TEXT_WIDTH = 97;
-    private static final int INFO_TEXT_HEIGHT = 121;
+    private static final int INFO_X = 82;
+    private static final int INFO_Y = 49;
+    private static final int INFO_WIDTH = 120;
+    private static final int INFO_HEIGHT = 82;
+    private static final int INFO_TEXT_X = INFO_X + 2;
+    private static final int INFO_TEXT_Y = INFO_Y + 2;
+    private static final int INFO_TEXT_WIDTH = INFO_WIDTH - 4;
+    private static final int INFO_TEXT_HEIGHT = INFO_HEIGHT - 4;
+
+    private static final int REWARDS_X = QuestScreenLayout.DIALOGUE_REWARDS_X;
+    private static final int REWARDS_Y = QuestScreenLayout.DIALOGUE_REWARDS_Y;
+    private static final int REWARDS_WIDTH = 196;
+
+    private static final int DISMISS_BUTTON_WIDTH = 70;
 
     private static final ResourceLocation WHITE_CHECKMARK = ResourceLocation.fromNamespaceAndPath(
             QuestAPI.MOD_ID, "textures/gui/marker/white_checkmark.png");
     private static final ResourceLocation GREEN_CHECKMARK = ResourceLocation.fromNamespaceAndPath(
             QuestAPI.MOD_ID, "textures/gui/marker/green_checkmark.png");
-    private static final int CHECKMARK_SIZE = 16;
-    private static final int CHECKMARK_INSET = (CHECKBOX_WIDTH - CHECKMARK_SIZE) / 2;
     private static final int COMPLETION_BADGE_SIZE = 8;
     private static final ResourceLocation COMPLETED_CHECKMARK_TEXTURE = ResourceLocation.fromNamespaceAndPath(
-            QuestAPI.MOD_ID, "textures/gui/completed_checkmark.png");
+            QuestAPI.MOD_ID, "textures/gui/marker/completed_checkmark.png");
 
     private static final ResourceLocation DEFAULT_ICON = ResourceLocation.fromNamespaceAndPath(
-            QuestAPI.MOD_ID, "textures/item/quest_item.png");
+            QuestAPI.MOD_ID, "textures/item/quest_item_default.png");
 
     private static final int GRID_CELL_SIZE = 18;
     private static final int GRID_SPACING = 2;
     private static final int GRID_LEFT_INSET = 5;
 
-    private static final long SCROLL_DELAY_MS = 0;
-    private static final long SCROLL_STEP_MS = 150;
-    private static final long SCROLL_PAUSE_MS = 2000;
-
-    private static final ResourceLocation DESCRIPTION_BUTTON_ICON = ResourceLocation.fromNamespaceAndPath(
-            QuestAPI.MOD_ID, "textures/gui/description_button.png");
-    private static final int DESCRIPTION_BUTTON_ICON_SIZE = 16;
-    private static final int DESCRIPTION_BUTTON_HEIGHT = 14;
-
-    private static final int INFO_ICON_X = ENTITY_BOX_X + ENTITY_BOX_WIDTH + 2;
-    private static final int INFO_ICON_Y = ENTITY_BOX_Y;
-    private static final int INFO_ICON_SIZE = 16;
-    private static final int INFO_ICON_SPACING = 2;
-
-    private static final ResourceLocation SHOW_COORDINATES_ENABLED = ResourceLocation.fromNamespaceAndPath(
-            QuestAPI.MOD_ID, "textures/gui/show_coordinates_enabled.png");
     private static final ResourceLocation FAVORITE_ENABLED = ResourceLocation.fromNamespaceAndPath(
-            QuestAPI.MOD_ID, "textures/gui/quest_favorite_enabled.png");
+            QuestAPI.MOD_ID, "textures/gui/journal/buttons/favorite_enabled.png");
     private static final ResourceLocation FAVORITE_DISABLED = ResourceLocation.fromNamespaceAndPath(
-            QuestAPI.MOD_ID, "textures/gui/quest_favorite_disabled.png");
+            QuestAPI.MOD_ID, "textures/gui/journal/buttons/favorite_disabled.png");
+    private static final ResourceLocation TRACK_ENABLED = ResourceLocation.fromNamespaceAndPath(
+            QuestAPI.MOD_ID, "textures/gui/journal/buttons/track_enabled.png");
+    private static final ResourceLocation TRACK_DISABLED = ResourceLocation.fromNamespaceAndPath(
+            QuestAPI.MOD_ID, "textures/gui/journal/buttons/track_disabled.png");
     private static final ResourceLocation TELEPORT_ENABLED = ResourceLocation.fromNamespaceAndPath(
-            QuestAPI.MOD_ID, "textures/gui/show_teleport_enabled.png");
-    private static final ResourceLocation CONFIRM_DIALOG_TEXTURE = ResourceLocation.fromNamespaceAndPath(
-            QuestAPI.MOD_ID, "textures/gui/confirm_dialog.png");
-    private static final int CONFIRM_DIALOG_ATLAS_SIZE = 256;
-    private static final int CONFIRM_DIALOG_WIDTH = 130;
-    private static final int CONFIRM_DIALOG_HEIGHT = 60;
-    private static final int CONFIRM_DIALOG_TEXT_BOX_X = 5;
-    private static final int CONFIRM_DIALOG_TEXT_BOX_Y = 5;
-    private static final int CONFIRM_DIALOG_TEXT_BOX_WIDTH = 120;
-    private static final int CONFIRM_DIALOG_TEXT_BOX_HEIGHT = 27;
-    private static final int CONFIRM_DIALOG_YES_X = 6;
-    private static final int CONFIRM_DIALOG_NO_X = 74;
-    private static final int CONFIRM_DIALOG_BUTTON_Y = 34;
-    private static final int CONFIRM_DIALOG_BUTTON_WIDTH = 50;
-    private static final int CONFIRM_DIALOG_BUTTON_HEIGHT = 19;
-    private static final int CONFIRM_DIALOG_HOVER_U = 0;
-    private static final int CONFIRM_DIALOG_HOVER_V = 60;
+            QuestAPI.MOD_ID, "textures/gui/journal/buttons/teleport_enabled.png");
+    private static final ConfirmDialog CONFIRM_DIALOG = new ConfirmDialog(CommonGuiTextures.JOURNAL_PANEL, WIDGETS);
 
     private List<JournalEntry> allEntries;
     private List<JournalEntry> visibleEntries;
@@ -198,20 +159,27 @@ public class QuestJournalScreen extends Screen {
     private int guiTop;
 
     private EditBox searchBox;
+    private String searchText = "";
 
-    private int listScrollOffset = 0;
+    private View view = View.LIST;
+    private final QuestListView listView = new QuestListView(WIDGETS);
+    private final Scrollbar infoScrollbar = new Scrollbar(WIDGETS);
+    private final RewardStrip rewardStrip = new RewardStrip();
+    private final MarqueeText.Hover titleHover = new MarqueeText.Hover();
+    private final FilterPanel<JournalEntry.Status> filterPanel = new FilterPanel<>(WIDGETS,
+            CommonGuiTextures.JOURNAL_PANEL, List.of(
+            new FilterPanel.Option<>(JournalEntry.Status.ACTIVE, Component.translatable("gui.quest_api.filter.accepted")),
+            new FilterPanel.Option<>(JournalEntry.Status.COMPLETED, Component.translatable("gui.quest_api.filter.completed"))), true,
+            this::refreshVisibleEntries);
+    private int infoButtonPage = 0;
+
     private int infoScrollOffset = 0;
     private int maxInfoScroll = 0;
-    private boolean draggingScrollbar = false;
 
-    private int selectedIndex = -1;
-
-    private int hoveredNameBoxIndex = -1;
-    private long nameBoxHoverStartMs = 0;
+    private UUID selectedEntityUuid;
+    private ResourceLocation selectedQuestId;
 
     private boolean confirmCancelOpen = false;
-    private boolean confirmCancelConfirmHovered = false;
-    private boolean confirmCancelCancelHovered = false;
     private JournalEntry pendingCancelEntry = null;
 
     private record SpellPoolPreview(Optional<ResourceLocation> bookPoolId, List<ResourceLocation> spellIds) {
@@ -268,6 +236,7 @@ public class QuestJournalScreen extends Screen {
 
     private record InfoButton(
             java.util.function.Predicate<JournalEntry> visible,
+            java.util.function.Predicate<JournalEntry> active,
             java.util.function.Function<JournalEntry, ResourceLocation> icon,
             java.util.function.Function<JournalEntry, List<Component>> tooltip,
             java.util.function.Consumer<JournalEntry> onClick
@@ -276,22 +245,23 @@ public class QuestJournalScreen extends Screen {
     private final List<InfoButton> infoButtons = List.of(
             new InfoButton(
                     entry -> true,
+                    JournalEntry::favorited,
                     entry -> entry.favorited() ? FAVORITE_ENABLED : FAVORITE_DISABLED,
                     entry -> List.of(Component.translatable(entry.favorited()
                             ? "gui.quest_api.favorite_quest_disable" : "gui.quest_api.favorite_quest_enable")),
                     entry -> ClientPacketSender.sendToggleFavoriteQuest(entry.entityUuid(), entry.quest().id())
             ),
             new InfoButton(
-                    entry -> entry.location().coordinatesKnown(),
-                    entry -> SHOW_COORDINATES_ENABLED,
-                    entry -> List.of(
-                            Component.translatable("gui.quest_api.coordinates_line",
-                                    entry.location().pos().getX(), entry.location().pos().getY(), entry.location().pos().getZ()),
-                            Component.translatable("gui.quest_api.dimension_line", formatDimension(entry.location().dimension()))),
-                    entry -> {}
+                    entry -> entry.status() == JournalEntry.Status.ACTIVE,
+                    JournalEntry::tracked,
+                    entry -> entry.tracked() ? TRACK_ENABLED : TRACK_DISABLED,
+                    entry -> List.of(Component.translatable(entry.tracked()
+                            ? "gui.quest_api.track_quest_disable" : "gui.quest_api.track_quest_enable")),
+                    entry -> ClientPacketSender.sendToggleTrackQuest(entry.entityUuid(), entry.quest().id())
             ),
             new InfoButton(
                     entry -> entry.status() == JournalEntry.Status.ACTIVE && entry.teleportAvailable(),
+                    entry -> false,
                     entry -> TELEPORT_ENABLED,
                     entry -> List.of(Component.translatable("gui.quest_api.teleport_to_entity")),
                     entry -> ClientPacketSender.sendTeleportToJournalGiver(entry.entityUuid(), entry.location().dimension())
@@ -330,105 +300,69 @@ public class QuestJournalScreen extends Screen {
     }
 
     public void updateEntries(List<JournalEntry> entries) {
-        JournalEntry previouslySelected = (selectedIndex >= 0 && selectedIndex < visibleEntries.size())
-                ? visibleEntries.get(selectedIndex) : null;
-
         this.allEntries = sortByFavorite(entries);
-        this.visibleEntries = filterEntries(searchBox != null ? searchBox.getValue() : "");
-
-        selectedIndex = -1;
-        if (previouslySelected != null) {
-            for (int i = 0; i < visibleEntries.size(); i++) {
-                JournalEntry candidate = visibleEntries.get(i);
-                if (candidate.entityUuid().equals(previouslySelected.entityUuid())
-                        && candidate.quest().id().equals(previouslySelected.quest().id())) {
-                    selectedIndex = i;
-                    break;
-                }
-            }
+        refreshVisibleEntries();
+        if (view == View.DESCRIPTION && selectedEntry() == null) {
+            view = View.LIST;
         }
     }
 
     @Override
     protected void init() {
         super.init();
-        guiLeft = (width - GUI_WIDTH) / 2;
+        guiLeft = (width - DESCRIPTION_WINDOW_WIDTH) / 2;
         int minTop = 5;
-        int maxTop = height - GUI_HEIGHT - 45;
-        int centeredTop = (height - GUI_HEIGHT) / 2 - 10;
+        int maxTop = height - DESCRIPTION_WINDOW_HEIGHT - 20;
+        int centeredTop = (height - DESCRIPTION_WINDOW_HEIGHT) / 2;
         guiTop = Math.max(minTop, Math.min(centeredTop, maxTop));
 
-        searchBox = new EditBox(font, guiLeft + SEARCH_X + 2, guiTop + SEARCH_Y + 1,
-                SEARCH_WIDTH - 4, SEARCH_HEIGHT - 2, Component.translatable("gui.quest_api.journal_search"));
+        if (searchBox != null) searchText = searchBox.getValue();
+        searchBox = new ShadowlessEditBox(font, guiLeft + QuestScreenLayout.SEARCH_X + 2, guiTop + QuestScreenLayout.SEARCH_Y + 2,
+                QuestScreenLayout.SEARCH_WIDTH - 4, QuestScreenLayout.SEARCH_HEIGHT - 2,
+                Component.translatable("gui.quest_api.journal_search"));
         searchBox.setBordered(false);
-        searchBox.setTextColor(0xFFFFFF);
+        searchBox.setTextColor(0x000000);
         searchBox.setMaxLength(256);
+        searchBox.setHint(Component.translatable("gui.quest_api.journal_search"));
+        searchBox.setValue(searchText);
         searchBox.setResponder(this::onSearchChanged);
         addRenderableWidget(searchBox);
+
+        listView.setBounds(guiLeft + QuestScreenLayout.LIST_X, guiTop + QuestScreenLayout.LIST_Y, QuestScreenLayout.LIST_WIDTH,
+                guiLeft + QuestScreenLayout.LIST_SCROLLBAR_X, guiTop + QuestScreenLayout.LIST_SCROLLBAR_Y,
+                QuestScreenLayout.LIST_SCROLLBAR_HEIGHT);
+        infoScrollbar.setBounds(guiLeft + DESCRIPTION_SCROLLBAR_X, guiTop + DESCRIPTION_SCROLLBAR_Y, DESCRIPTION_SCROLLBAR_HEIGHT);
+        rewardStrip.setBounds(guiLeft + REWARDS_X, guiTop + REWARDS_Y, REWARDS_WIDTH);
+        filterPanel.setPosition(guiLeft + QuestScreenLayout.FILTER_PANEL_X, guiTop + QuestScreenLayout.FILTER_PANEL_Y);
+        refreshVisibleEntries();
+        applyView();
     }
 
     private void onSearchChanged(String query) {
-        visibleEntries = filterEntries(query);
-        listScrollOffset = 0;
-        if (selectedIndex >= visibleEntries.size()) {
-            selectedIndex = -1;
-        }
+        searchText = query;
+        refreshVisibleEntries();
+        listView.setScrollOffset(0);
     }
 
-    private List<JournalEntry> filterEntries(String query) {
-        String trimmed = query.trim();
-        if (trimmed.isEmpty()) return allEntries;
-
-        if (!trimmed.contains(":")) {
-            String needle = trimmed.toLowerCase(Locale.ROOT);
-            return allEntries.stream()
-                    .filter(e -> e.quest().getDisplayName(displayName(e)).getString().toLowerCase(Locale.ROOT).contains(needle))
-                    .toList();
-        }
-
-        Map<String, List<String>> filters = parseFilterSyntax(trimmed);
-        return allEntries.stream().filter(e -> matchesFilters(e, filters)).toList();
+    private void refreshVisibleEntries() {
+        List<JournalEntry> filtered = allEntries.stream()
+                .filter(e -> filterPanel.accepts(e.status()) && (!filterPanel.favoritesOnly() || e.favorited())).toList();
+        Function<JournalEntry, String> name = e -> e.quest().getDisplayName(displayName(e)).getString();
+        List<JournalEntry> sorted = new ArrayList<>(filterPanel.sortOrder().sort(
+                QuestSearch.filter(filtered, searchText, name, this::searchValue), name));
+        sorted.sort(Comparator.comparing(e -> !e.favorited()));
+        visibleEntries = sorted;
     }
 
-    private Map<String, List<String>> parseFilterSyntax(String query) {
-        Map<String, List<String>> result = new HashMap<>();
-        for (String segment : query.split(";")) {
-            String trimmedSegment = segment.trim();
-            int colon = trimmedSegment.indexOf(':');
-            if (colon < 0) continue;
-
-            String key = trimmedSegment.substring(0, colon).trim().toLowerCase(Locale.ROOT);
-            String valuesPart = trimmedSegment.substring(colon + 1).trim();
-            if (valuesPart.startsWith("[") && valuesPart.endsWith("]")) {
-                valuesPart = valuesPart.substring(1, valuesPart.length() - 1);
-            }
-
-            List<String> values = new ArrayList<>();
-            for (String value : valuesPart.split(",")) {
-                String trimmedValue = value.trim().toLowerCase(Locale.ROOT);
-                if (!trimmedValue.isEmpty()) values.add(trimmedValue);
-            }
-            if (!values.isEmpty()) {
-                result.put(key, values);
-            }
-        }
-        return result;
-    }
-
-    private boolean matchesFilters(JournalEntry entry, Map<String, List<String>> filters) {
-        for (Map.Entry<String, List<String>> filter : filters.entrySet()) {
-            boolean matched = switch (filter.getKey()) {
-                case "mod_id" -> filter.getValue().contains(entry.quest().id().getNamespace().toLowerCase(Locale.ROOT));
-                case "tier" -> filter.getValue().contains(String.valueOf(entry.quest().tier()));
-                case "status" -> filter.getValue().contains(
-                        entry.status() == JournalEntry.Status.COMPLETED ? "completed" : "accepted");
-                case "entity_id" -> filter.getValue().contains(normalizeId(entry.location().entityType().toString()));
-                case "quest_id" -> filter.getValue().contains(entry.quest().id().toString().toLowerCase(Locale.ROOT));
-                default -> true;
-            };
-            if (!matched) return false;
-        }
-        return true;
+    private String searchValue(JournalEntry entry, String key) {
+        return switch (key) {
+            case "mod_id" -> entry.quest().id().getNamespace();
+            case "tier" -> String.valueOf(entry.quest().tier());
+            case "status" -> entry.status() == JournalEntry.Status.COMPLETED ? "completed" : "accepted";
+            case "entity_id" -> normalizeId(entry.location().entityType().toString());
+            case "quest_id" -> entry.quest().id().toString();
+            default -> null;
+        };
     }
 
     private String normalizeId(String raw) {
@@ -436,8 +370,48 @@ public class QuestJournalScreen extends Screen {
         return value.contains(":") ? value : "minecraft:" + value;
     }
 
-    private boolean isInfoScrollActive() {
-        return selectedIndex >= 0 && selectedIndex < visibleEntries.size();
+    private JournalEntry selectedEntry() {
+        if (selectedEntityUuid == null || selectedQuestId == null) return null;
+        for (JournalEntry entry : allEntries) {
+            if (entry.entityUuid().equals(selectedEntityUuid) && entry.quest().id().equals(selectedQuestId)) return entry;
+        }
+        return null;
+    }
+
+    private void openDescription(JournalEntry entry) {
+        if (!entry.entityUuid().equals(selectedEntityUuid) || !entry.quest().id().equals(selectedQuestId)) {
+            infoScrollOffset = 0;
+            rewardStrip.setOffset(0);
+            infoButtonPage = 0;
+        }
+        selectedEntityUuid = entry.entityUuid();
+        selectedQuestId = entry.quest().id();
+        view = View.DESCRIPTION;
+        filterPanel.close();
+        applyView();
+    }
+
+    private void openList() {
+        view = View.LIST;
+        applyView();
+    }
+
+    private void applyView() {
+        boolean list = view == View.LIST;
+        searchBox.setVisible(list);
+        searchBox.active = list;
+        if (!list) {
+            searchBox.setFocused(false);
+            if (getFocused() == searchBox) setFocused(null);
+        }
+    }
+
+    private int windowWidth() {
+        return view == View.LIST ? LIST_WINDOW_WIDTH : DESCRIPTION_WINDOW_WIDTH;
+    }
+
+    private int windowHeight() {
+        return view == View.LIST ? LIST_WINDOW_HEIGHT : DESCRIPTION_WINDOW_HEIGHT;
     }
 
     @Override
@@ -445,119 +419,117 @@ public class QuestJournalScreen extends Screen {
         this.renderTransparentBackground(graphics);
         hoverAreas.clear();
 
-        graphics.blit(TEXTURE, guiLeft, guiTop, 0, 0, GUI_WIDTH, GUI_HEIGHT, TEXTURE_SIZE, TEXTURE_SIZE);
-        graphics.drawString(font, Component.translatable("gui.quest_api.journal_title",
-                minecraft.player != null ? minecraft.player.getName().getString() : ""),
-                guiLeft + TITLE_X, guiTop + TITLE_Y, 0x000000, false);
-
-        renderList(graphics, mouseX, mouseY);
-
-        if (isInfoScrollActive()) {
-            JournalEntry selected = visibleEntries.get(selectedIndex);
-            renderDetail(graphics, selected, mouseX, mouseY);
-            renderInfoButtons(graphics, selected);
-        } else {
-            int infoX = guiLeft + INFO_TEXT_X;
-            int infoY = guiTop + INFO_TEXT_Y;
-            graphics.enableScissor(infoX - 2, infoY, infoX + INFO_TEXT_WIDTH, infoY + INFO_TEXT_HEIGHT);
-            int lineY = infoY;
-            for (FormattedCharSequence line : font.split(Component.translatable("gui.quest_api.no_active_quests"), INFO_TEXT_WIDTH)) {
-                graphics.drawString(font, line, infoX, lineY, 0x000000, false);
-                lineY += font.lineHeight;
-            }
-            graphics.disableScissor();
+        JournalEntry selected = view == View.DESCRIPTION ? selectedEntry() : null;
+        if (view == View.DESCRIPTION && selected == null) {
+            openList();
         }
 
-        renderScrollbar(graphics);
+        if (view == View.LIST) {
+            graphics.blit(LIST_TEXTURE, guiLeft, guiTop, 0, 0, LIST_WINDOW_WIDTH, LIST_WINDOW_HEIGHT, TEXTURE_SIZE, TEXTURE_SIZE);
+            renderListView(graphics, mouseX, mouseY);
+            // Not super.render(): on this NeoForge build it always runs the full-screen blur pass.
+            searchBox.render(graphics, mouseX, mouseY, partialTick);
+        } else {
+            graphics.blit(DESCRIPTION_TEXTURE, guiLeft, guiTop, 0, 0, DESCRIPTION_WINDOW_WIDTH, DESCRIPTION_WINDOW_HEIGHT,
+                    TEXTURE_SIZE, TEXTURE_SIZE);
+            renderDescriptionView(graphics, selected, mouseX, mouseY);
+        }
 
-        // Not super.render(): on this NeoForge build it always runs the full-screen blur pass.
-        searchBox.render(graphics, mouseX, mouseY, partialTick);
-        renderTooltips(graphics, mouseX, mouseY);
+        if (!filterPanel.isOpen()) {
+            renderTooltips(graphics, mouseX, mouseY);
+        }
+        filterPanel.render(graphics, font, mouseX, mouseY);
 
         if (confirmCancelOpen) {
-            renderConfirmCancelDialog(graphics, mouseX, mouseY);
+            CONFIRM_DIALOG.render(graphics, font, windowCenterX(), windowCenterY(), mouseX, mouseY);
         }
     }
 
-    private void renderList(GuiGraphics graphics, int mouseX, int mouseY) {
-        int maxScroll = Math.max(0, visibleEntries.size() - VISIBLE_ROWS);
-        listScrollOffset = Math.max(0, Math.min(listScrollOffset, maxScroll));
+    private void renderListView(GuiGraphics graphics, int mouseX, int mouseY) {
+        NineSliceButton.draw(graphics, font, WIDGETS, guiLeft + QuestScreenLayout.FILTER_BUTTON_X,
+                guiTop + QuestScreenLayout.FILTER_BUTTON_Y, QuestScreenLayout.FILTER_BUTTON_WIDTH,
+                Component.translatable("gui.quest_api.filter"), Optional.empty(), true, filterPanel.isFiltering(),
+                mouseX, mouseY);
 
-        int titleboxX = guiLeft + TITLEBOX_X;
-        int hoveredIndexThisFrame = -1;
-        for (int i = 0; i < VISIBLE_ROWS; i++) {
-            int index = listScrollOffset + i;
-            if (index >= visibleEntries.size()) continue;
-            int slotY = guiTop + LIST_Y + (i * ROW_HEIGHT);
-            if (mouseX >= titleboxX && mouseX < titleboxX + TITLEBOX_WIDTH
-                    && mouseY >= slotY && mouseY < slotY + ROW_HEIGHT) {
-                hoveredIndexThisFrame = index;
+        List<QuestListView.Row> rows = new ArrayList<>();
+        for (JournalEntry entry : visibleEntries) {
+            boolean completed = entry.status() == JournalEntry.Status.COMPLETED;
+            ResourceLocation icon = entry.favorited() ? FAVORITE_ENABLED : completed ? GREEN_CHECKMARK : WHITE_CHECKMARK;
+            rows.add(new QuestListView.Row(entry.quest().getDisplayName(displayName(entry)),
+                    completed ? NineSliceButton.State.DISABLED : NineSliceButton.State.ACTIVE,
+                    Optional.of(icon), List.of()));
+        }
+        if (rows.isEmpty()) {
+            int textX = guiLeft + QuestScreenLayout.LIST_X + 2;
+            int lineY = guiTop + QuestScreenLayout.LIST_Y + 2;
+            for (FormattedCharSequence line : font.split(Component.translatable("gui.quest_api.no_active_quests"),
+                    QuestScreenLayout.LIST_WIDTH - 4)) {
+                graphics.drawString(font, line, textX, lineY, 0x606060, false);
+                lineY += font.lineHeight;
             }
         }
-        if (hoveredIndexThisFrame != hoveredNameBoxIndex) {
-            hoveredNameBoxIndex = hoveredIndexThisFrame;
-            nameBoxHoverStartMs = System.currentTimeMillis();
-        }
-
-        for (int i = 0; i < VISIBLE_ROWS; i++) {
-            int index = listScrollOffset + i;
-            if (index >= visibleEntries.size()) continue;
-            JournalEntry entry = visibleEntries.get(index);
-
-            int slotY = guiTop + LIST_Y + (i * ROW_HEIGHT);
-            int checkboxX = guiLeft + LIST_X;
-
-            if (index == selectedIndex) {
-                graphics.blit(TEXTURE, checkboxX, slotY, SELECTED_ROW_SRC_X, SELECTED_ROW_SRC_Y,
-                        SELECTED_ROW_WIDTH, ROW_HEIGHT, TEXTURE_SIZE, TEXTURE_SIZE);
-            }
-
-            ResourceLocation checkmark = entry.status() == JournalEntry.Status.COMPLETED ? GREEN_CHECKMARK : WHITE_CHECKMARK;
-            graphics.blit(checkmark, checkboxX + CHECKMARK_INSET, slotY + CHECKMARK_INSET,
-                    0, 0, CHECKMARK_SIZE, CHECKMARK_SIZE, CHECKMARK_SIZE, CHECKMARK_SIZE);
-
-            String questName = entry.quest().getDisplayName(displayName(entry)).getString();
-            int textStartX = titleboxX + 3;
-            int maxTextWidth = TITLEBOX_WIDTH - 6;
-
-            if (entry.favorited()) {
-                int badgeY = slotY + (ROW_HEIGHT - INFO_ICON_SIZE) / 2;
-                graphics.blit(FAVORITE_ENABLED, titleboxX + 2, badgeY, 0, 0, INFO_ICON_SIZE, INFO_ICON_SIZE, INFO_ICON_SIZE, INFO_ICON_SIZE);
-                textStartX += INFO_ICON_SIZE + 2;
-                maxTextWidth -= INFO_ICON_SIZE + 2;
-            }
-
-            graphics.enableScissor(textStartX, slotY + 1, titleboxX + TITLEBOX_WIDTH - 2, slotY + ROW_HEIGHT - 1);
-            if (hoveredNameBoxIndex == index && font.width(questName) > maxTextWidth) {
-                int maxScrollOffset = font.width(questName) - maxTextWidth + 10;
-                long elapsedMs = System.currentTimeMillis() - nameBoxHoverStartMs;
-                int scrollOffset = computeMarqueeOffset(elapsedMs, maxScrollOffset);
-                graphics.drawString(font, questName, textStartX - scrollOffset, slotY + 6, 0x000000, false);
-            } else {
-                String displayText = questName;
-                if (font.width(questName) > maxTextWidth) {
-                    displayText = font.plainSubstrByWidth(questName, maxTextWidth - 6) + "...";
-                }
-                graphics.drawString(font, displayText, textStartX, slotY + 6, 0x000000, false);
-            }
-            graphics.disableScissor();
-        }
+        listView.setRows(rows);
+        listView.render(graphics, font, filterPanel.isOpen() ? -1 : mouseX, mouseY,
+                (x, y, w, h, tooltip) -> hoverAreas.add(new HoverArea(x, y, w, h, tooltip)));
     }
 
-    private int computeMarqueeOffset(long elapsedMs, int maxScrollOffset) {
-        if (maxScrollOffset <= 0) return 0;
-        long scrollDurationMs = maxScrollOffset * SCROLL_STEP_MS;
-        long cycleMs = SCROLL_DELAY_MS + scrollDurationMs + SCROLL_PAUSE_MS + scrollDurationMs + SCROLL_PAUSE_MS;
-        long t = elapsedMs % cycleMs;
+    private void renderDescriptionView(GuiGraphics graphics, JournalEntry entry, int mouseX, int mouseY) {
+        NineSliceButton.draw(graphics, font, WIDGETS, guiLeft + QuestScreenLayout.BACK_BUTTON_X,
+                guiTop + QuestScreenLayout.BACK_BUTTON_Y, QuestScreenLayout.BACK_BUTTON_WIDTH,
+                Component.translatable("gui.quest_api.quest_list"), Optional.empty(), true, false, mouseX, mouseY);
 
-        if (t < SCROLL_DELAY_MS) return 0;
-        t -= SCROLL_DELAY_MS;
-        if (t < scrollDurationMs) return (int) (t / SCROLL_STEP_MS);
-        t -= scrollDurationMs;
-        if (t < SCROLL_PAUSE_MS) return maxScrollOffset;
-        t -= SCROLL_PAUSE_MS;
-        if (t < scrollDurationMs) return (int) (maxScrollOffset - t / SCROLL_STEP_MS);
-        return 0;
+        Component questName = entry.quest().getDisplayName(displayName(entry));
+        int titleX = guiLeft + QuestScreenLayout.TITLE_X;
+        int titleY = guiTop + QuestScreenLayout.TITLE_Y;
+        boolean titleHovered = mouseX >= titleX && mouseX < titleX + QuestScreenLayout.TITLE_WIDTH
+                && mouseY >= titleY && mouseY < titleY + QuestScreenLayout.TITLE_HEIGHT;
+        MarqueeText.render(graphics, font, questName, titleX + 2, titleY + 2, QuestScreenLayout.TITLE_WIDTH - 4, 0x404040,
+                false, titleHovered, titleHover.since(titleHovered ? questName.getString() : null));
+
+        renderDetail(graphics, entry, mouseX, mouseY);
+        infoScrollbar.setMax(maxInfoScroll);
+        infoScrollbar.setValue(infoScrollOffset);
+        infoScrollbar.render(graphics);
+
+        renderInfoButtons(graphics, entry, mouseX, mouseY);
+        renderRewardStrip(graphics, entry, mouseX, mouseY);
+
+        int dismissX = guiLeft + QuestScreenLayout.BAR_X + (QuestScreenLayout.BAR_WIDTH - DISMISS_BUTTON_WIDTH) / 2;
+        NineSliceButton.draw(graphics, font, WIDGETS, dismissX, guiTop + QuestScreenLayout.BAR_Y, DISMISS_BUTTON_WIDTH,
+                Component.translatable("gui.quest_api.dismiss"), Optional.empty(),
+                entry.status() == JournalEntry.Status.ACTIVE, false, mouseX, mouseY);
+    }
+
+    private void renderRewardStrip(GuiGraphics graphics, JournalEntry entry, int mouseX, int mouseY) {
+        Quest quest = entry.quest();
+        List<RewardStrip.Cell> fixed = new ArrayList<>();
+        for (QuestReward reward : quest.rewards()) {
+            fixed.add(rewardCell(reward));
+        }
+        List<RewardStrip.Group> groups = new ArrayList<>();
+        for (RewardChoicePool pool : quest.rewardChoicePools()) {
+            List<RewardStrip.Cell> options = new ArrayList<>();
+            for (RewardChoicePool.Option option : pool.options()) {
+                if (option.isAvailable()) options.add(rewardCell(option.reward()));
+            }
+            groups.add(new RewardStrip.Group(Component.literal(pool.pick() + "/" + options.size()), 0x404040, options));
+        }
+        rewardStrip.setContent(font, fixed, groups);
+        QuestScreenLayout.renderRewardsLabel(graphics, font, guiLeft, guiTop, quest);
+        rewardStrip.render(graphics, font, mouseX, mouseY);
+    }
+
+    private RewardStrip.Cell rewardCell(QuestReward reward) {
+        GridIcon icon = rewardGridIcon(reward);
+        return new RewardStrip.Cell(-1, (g, x, y) -> RewardIcons.render(g, reward, x, y, null),
+                (x, y) -> hoverAreas.add(new HoverArea(x, y, 16, 16, icon.tooltip(), icon.richEntityKillTask(),
+                        icon.richIcon(), icon.richSpellPool())),
+                false, false);
+    }
+
+    private String coordinatesText(JournalEntry entry) {
+        return Component.translatable("gui.quest_api.coordinates_line",
+                entry.location().pos().getX(), entry.location().pos().getY(), entry.location().pos().getZ()).getString();
     }
 
     private QuestProgress resolvedProgress(JournalEntry entry) {
@@ -588,19 +560,17 @@ public class QuestJournalScreen extends Screen {
 
         int currentY = infoY - infoScrollOffset;
         Quest quest = entry.quest();
-        String entityName = displayName(entry);
         boolean completed = entry.status() == JournalEntry.Status.COMPLETED;
         QuestProgress progress = resolvedProgress(entry);
 
-        List<FormattedCharSequence> nameLines = font.split(
-                Component.literal(entityName).withStyle(ChatFormatting.BOLD), infoWidth);
-        for (var line : nameLines) {
-            graphics.drawString(font, line, infoX, currentY, 0x000000, false);
-            currentY += 10;
+        for (Component line : detailHeaderLines(entry)) {
+            for (FormattedCharSequence part : font.split(line, infoWidth)) {
+                graphics.drawString(font, part, infoX, currentY, 0x404040, false);
+                currentY += 10;
+            }
+            currentY += 4;
         }
-        currentY += 4 + 6;
-
-        currentY = renderDescriptionButton(graphics, quest, entityName, infoX, currentY, infoWidth, infoY, infoHeight);
+        currentY += 2;
 
         if (!quest.requirements().isEmpty()) {
             graphics.drawString(font, Component.translatable("gui.quest_api.requirements").withStyle(ChatFormatting.UNDERLINE),
@@ -711,51 +681,21 @@ public class QuestJournalScreen extends Screen {
                 taskIcons.add(new GridIcon(renderer, tooltip));
             }
         }
-        currentY = renderIconGrid(graphics, taskIcons, infoX + GRID_LEFT_INSET, currentY, infoWidth - GRID_LEFT_INSET, infoY, infoHeight);
-        currentY += 6;
-
-        graphics.drawString(font, Component.translatable("gui.quest_api.rewards").withStyle(ChatFormatting.UNDERLINE),
-                infoX, currentY, 0x000000, false);
-        currentY += 12;
-
-        List<GridIcon> rewardIcons = new ArrayList<>();
-        for (QuestReward reward : quest.rewards()) {
-            rewardIcons.add(rewardGridIcon(reward));
-        }
-        currentY = renderIconGrid(graphics, rewardIcons, infoX + GRID_LEFT_INSET, currentY, infoWidth - GRID_LEFT_INSET, infoY, infoHeight);
-
-        for (RewardChoicePool pool : quest.rewardChoicePools()) {
-            int availableCount = (int) pool.options().stream().filter(RewardChoicePool.Option::isAvailable).count();
-            Component header = Component.translatable("gui.quest_api.choose_rewards",
-                    pool.pick(), pool.pick(), availableCount);
-            graphics.drawString(font, header, infoX, currentY, 0x000000, false);
-            currentY += 12;
-
-            List<GridIcon> poolIcons = new ArrayList<>();
-            for (RewardChoicePool.Option option : pool.options()) {
-                if (!option.isAvailable()) continue;
-                poolIcons.add(rewardGridIcon(option.reward()));
-            }
-            currentY = renderIconGrid(graphics, poolIcons, infoX + GRID_LEFT_INSET, currentY, infoWidth - GRID_LEFT_INSET, infoY, infoHeight);
-        }
+        renderIconGrid(graphics, taskIcons, infoX + GRID_LEFT_INSET, currentY, infoWidth - GRID_LEFT_INSET, infoY, infoHeight);
 
         graphics.disableScissor();
     }
 
-    private int renderDescriptionButton(GuiGraphics graphics, Quest quest, String entityName,
-                                         int x, int y, int maxWidth, int clipY, int clipHeight) {
-        graphics.blit(DESCRIPTION_BUTTON_ICON, x - 2, y, 0, 0,
-                DESCRIPTION_BUTTON_ICON_SIZE, DESCRIPTION_BUTTON_ICON_SIZE, DESCRIPTION_BUTTON_ICON_SIZE, DESCRIPTION_BUTTON_ICON_SIZE);
-
-        Component label = Component.translatable("gui.quest_api.show_description");
-        graphics.drawString(font, label, x + DESCRIPTION_BUTTON_ICON_SIZE - 2, y + 4, 0x000000, false);
-
-        if (y >= clipY && y + DESCRIPTION_BUTTON_HEIGHT <= clipY + clipHeight) {
-            hoverAreas.add(new HoverArea(x - 2, y, maxWidth + 2, DESCRIPTION_BUTTON_HEIGHT,
-                    List.of(quest.getDescription(entityName))));
+    private List<Component> detailHeaderLines(JournalEntry entry) {
+        String entityName = displayName(entry);
+        List<Component> lines = new ArrayList<>();
+        lines.add(Component.literal(entityName).withStyle(ChatFormatting.BOLD));
+        lines.add(entry.quest().getDescription(entityName));
+        if (entry.location().coordinatesKnown()) {
+            lines.add(Component.literal(coordinatesText(entry)));
+            lines.add(Component.translatable("gui.quest_api.dimension_line", formatDimension(entry.location().dimension())));
         }
-
-        return y + DESCRIPTION_BUTTON_HEIGHT + 4;
+        return lines;
     }
 
     private void renderRequirementIcon(GuiGraphics graphics, QuestRequirement requirement, int x, int y) {
@@ -795,75 +735,18 @@ public class QuestJournalScreen extends Screen {
                             scrollReward.tierMin(), scrollReward.tierMax(), scrollReward.excludedSpells())).orElse(List.of()));
             if (!spells.isEmpty()) {
                 return scrollReward.pool().isPresent()
-                        ? GridIcon.withSpellPool((g, x, y) -> renderRewardIcon(g, reward, x, y), rewardTooltipLines(reward),
+                        ? GridIcon.withSpellPool((g, x, y) -> RewardIcons.render(g, reward, x, y, null), rewardTooltipLines(reward),
                                 scrollReward.pool().get(), spells)
-                        : GridIcon.withSpellPool((g, x, y) -> renderRewardIcon(g, reward, x, y), rewardTooltipLines(reward), spells);
+                        : GridIcon.withSpellPool((g, x, y) -> RewardIcons.render(g, reward, x, y, null), rewardTooltipLines(reward), spells);
             }
         }
         if (reward instanceof SpellBindReward spellBind && spellBind.spellPool().isPresent()
                 && SpellEngineClientCompat.isLoaded() && minecraft.level != null) {
             ResourceLocation pool = spellBind.spellPool().get();
-            return GridIcon.withSpellPool((g, x, y) -> renderRewardIcon(g, reward, x, y), rewardTooltipLines(reward),
+            return GridIcon.withSpellPool((g, x, y) -> RewardIcons.render(g, reward, x, y, null), rewardTooltipLines(reward),
                     pool, SpellEngineClientCompat.spellsInPool(minecraft.level, pool));
         }
-        return new GridIcon((g, x, y) -> renderRewardIcon(g, reward, x, y), rewardTooltipLines(reward));
-    }
-
-    private void renderRewardIcon(GuiGraphics graphics, QuestReward reward, int x, int y) {
-        if (reward.textureOverrideId().isPresent()) {
-            graphics.blit(reward.textureOverrideId().get(), x - 2, y, 0, 0, 16, 16, 16, 16);
-            return;
-        }
-        if (reward instanceof StatusEffectReward effectReward) {
-            MobEffect effect = effectReward.getEffect();
-            if (effect != null) {
-                TextureAtlasSprite sprite = minecraft.getMobEffectTextures().get(BuiltInRegistries.MOB_EFFECT.wrapAsHolder(effect));
-                graphics.blit(x - 2, y, 0, 16, 16, sprite);
-                return;
-            }
-        } else if (reward instanceof SpellScrollReward spellScrollReward && SpellEngineClientCompat.isLoaded()) {
-            graphics.renderItem(spellScrollReward.picksFromBook()
-                    ? SpellEngineClientCompat.bookScrollItemStack(spellScrollReward)
-                    : SpellEngineClientCompat.genericScrollItemStack(spellScrollReward.pool()), x - 2, y);
-            return;
-        } else if (reward instanceof LevelZSkillLevelReward levelZSkillLevel && LevelZCompat.isLoaded()) {
-            graphics.blit(LevelZCompat.skillIcon(levelZSkillLevel.skillId()), x - 2, y, 0, 0, 16, 16, 16, 16);
-            return;
-        } else if (reward instanceof RepairItemReward) {
-            graphics.blit(RepairItemReward.DEFAULT_TEXTURE, x - 2, y, 0, 0, 16, 16, 16, 16);
-            return;
-        } else if (reward instanceof IncreaseEnchantSlotsReward) {
-            graphics.blit(IncreaseEnchantSlotsReward.DEFAULT_TEXTURE, x - 2, y, 0, 0, 16, 16, 16, 16);
-            return;
-        } else if (reward instanceof IncreasePowerLevelReward && ModCompatUtil.isModLoaded("dungeon_difficulty")) {
-            graphics.blit(POWER_LEVEL_ICON, x - 2, y, 0, 0, 16, 16, 16, 16);
-            return;
-        } else if (reward instanceof EnchantRandomlyReward || reward instanceof EnchantSpecificReward) {
-            graphics.renderItem(new ItemStack(Items.ENCHANTED_BOOK), x - 2, y);
-            return;
-        } else if (reward instanceof SpellBindReward spellBindReward && SpellEngineClientCompat.isLoaded()) {
-            if (spellBindReward.spellId().isPresent()) {
-                graphics.blit(SpellEngineClientCompat.iconTexture(spellBindReward.spellId().get()), x - 2, y, 0, 0, 16, 16, 16, 16);
-            } else {
-                graphics.renderItem(SpellEngineClientCompat.genericSpellBookItemStack(spellBindReward.spellPool().orElseThrow()), x - 2, y);
-            }
-            return;
-        } else if (reward instanceof SkillExperienceReward || reward instanceof SkillLevelReward || reward instanceof SetQuestGroupReward) {
-            graphics.renderItem(new ItemStack(Items.EXPERIENCE_BOTTLE), x - 2, y);
-            return;
-        } else if (reward instanceof OperationBundleReward enhanceReward && !enhanceReward.operations().isEmpty()) {
-            renderRewardIcon(graphics, (QuestReward) enhanceReward.operations().get(0), x, y);
-            return;
-        }
-
-        Optional<ItemStack> displayItem = reward.getDisplayItem(displayRegistries()).filter(stack -> !stack.isEmpty());
-        if (displayItem.isPresent()) {
-            graphics.renderItem(displayItem.get(), x - 2, y);
-        } else if (reward.getDisplayTexture().isPresent()) {
-            graphics.blit(reward.getDisplayTexture().get(), x - 2, y, 0, 0, 16, 16, 16, 16);
-        } else {
-            graphics.blit(DEFAULT_ICON, x - 2, y, 0, 0, 16, 16, 16, 16);
-        }
+        return new GridIcon((g, x, y) -> RewardIcons.render(g, reward, x, y, null), rewardTooltipLines(reward));
     }
 
     private Component resolvedTaskText(QuestTask task, QuestProgress progress, int taskIndex) {
@@ -1083,11 +966,10 @@ public class QuestJournalScreen extends Screen {
     private int calculateDetailHeight(JournalEntry entry, int infoWidth) {
         Quest quest = entry.quest();
 
-        // Must match the entity-name line count rendered in renderDetail.
-        int nameLines = font.split(Component.literal(displayName(entry)).withStyle(ChatFormatting.BOLD), infoWidth).size();
-        int height = nameLines * 10 + 4;
-        height += 4 + 6;
-        height += DESCRIPTION_BUTTON_HEIGHT + 4;
+        int height = 2;
+        for (Component line : detailHeaderLines(entry)) {
+            height += font.split(line, infoWidth).size() * 10 + 4;
+        }
 
         if (!quest.requirements().isEmpty()) {
             height += 12;
@@ -1099,16 +981,6 @@ public class QuestJournalScreen extends Screen {
         if (showsStage(entry)) height += 10;
         height += iconGridHeight((int) quest.tasks().stream()
                 .filter(t -> !(t instanceof com.qeapi.quest.task.SkippedTask)).count(), infoWidth - GRID_LEFT_INSET);
-        height += 6;
-
-        height += 12;
-        height += iconGridHeight(quest.rewards().size(), infoWidth - GRID_LEFT_INSET);
-
-        for (RewardChoicePool pool : quest.rewardChoicePools()) {
-            height += 12;
-            int availableCount = (int) pool.options().stream().filter(RewardChoicePool.Option::isAvailable).count();
-            height += iconGridHeight(availableCount, infoWidth - GRID_LEFT_INSET);
-        }
         return height;
     }
 
@@ -1188,22 +1060,6 @@ public class QuestJournalScreen extends Screen {
 
         poseStack.popPose();
         graphics.disableScissor();
-    }
-
-    private void renderScrollbar(GuiGraphics graphics) {
-        boolean infoActive = isInfoScrollActive();
-        int maxScroll = infoActive ? maxInfoScroll : Math.max(0, visibleEntries.size() - VISIBLE_ROWS);
-        if (maxScroll <= 0) return;
-
-        int scrollOffset = infoActive ? infoScrollOffset : listScrollOffset;
-        int trackHeight = SCROLLBAR_HEIGHT - CommonGuiTextures.SCROLLER_HEIGHT;
-        float scrollPercent = (float) scrollOffset / maxScroll;
-        int thumbY = guiTop + SCROLLBAR_Y + (int) (scrollPercent * trackHeight);
-
-        graphics.blit(CommonGuiTextures.SCROLLER, guiLeft + SCROLLBAR_X, thumbY,
-                CommonGuiTextures.SCROLLER_U, CommonGuiTextures.SCROLLER_V,
-                CommonGuiTextures.SCROLLER_WIDTH, CommonGuiTextures.SCROLLER_HEIGHT,
-                CommonGuiTextures.SCROLLER_ATLAS_SIZE, CommonGuiTextures.SCROLLER_ATLAS_SIZE);
     }
 
     // Pre-wrapped because NeoForge only wraps a long unsplit line when it fits on neither side of the cursor,
@@ -1430,80 +1286,56 @@ public class QuestJournalScreen extends Screen {
         return null;
     }
 
-    private void renderInfoButtons(GuiGraphics graphics, JournalEntry entry) {
-        int x = guiLeft + INFO_ICON_X;
-        int y = guiTop + INFO_ICON_Y;
-        for (InfoButton button : infoButtons) {
-            if (!button.visible().test(entry)) continue;
-            graphics.blit(button.icon().apply(entry), x, y, 0, 0, INFO_ICON_SIZE, INFO_ICON_SIZE, INFO_ICON_SIZE, INFO_ICON_SIZE);
-            hoverAreas.add(new HoverArea(x, y, INFO_ICON_SIZE, INFO_ICON_SIZE, button.tooltip().apply(entry)));
-            x += INFO_ICON_SIZE + INFO_ICON_SPACING;
+    private List<InfoButton> visibleInfoButtons(JournalEntry entry) {
+        return infoButtons.stream().filter(button -> button.visible().test(entry)).toList();
+    }
+
+    private int infoButtonPageCount(JournalEntry entry) {
+        return Math.max(1, (visibleInfoButtons(entry).size() + INFO_BUTTONS_PER_PAGE - 1) / INFO_BUTTONS_PER_PAGE);
+    }
+
+    private int infoButtonX(int slot) {
+        int rowWidth = INFO_BUTTONS_PER_PAGE * INFO_BUTTON_SIZE + (INFO_BUTTONS_PER_PAGE - 1) * INFO_BUTTON_GAP;
+        return guiLeft + INFO_BUTTONS_X + (INFO_BUTTONS_WIDTH - rowWidth) / 2 + slot * (INFO_BUTTON_SIZE + INFO_BUTTON_GAP);
+    }
+
+    private void renderInfoButtons(GuiGraphics graphics, JournalEntry entry, int mouseX, int mouseY) {
+        List<InfoButton> buttons = visibleInfoButtons(entry);
+        int pages = infoButtonPageCount(entry);
+        infoButtonPage = Math.max(0, Math.min(infoButtonPage, pages - 1));
+        int y = guiTop + INFO_BUTTONS_Y + 1;
+
+        for (int slot = 0; slot < INFO_BUTTONS_PER_PAGE; slot++) {
+            int index = infoButtonPage * INFO_BUTTONS_PER_PAGE + slot;
+            if (index >= buttons.size()) break;
+            InfoButton button = buttons.get(index);
+            int x = infoButtonX(slot);
+            graphics.blit(button.icon().apply(entry), x + 1, y + 1, 0, 0, 16, 16, 16, 16);
+            hoverAreas.add(new HoverArea(x, y, INFO_BUTTON_SIZE, INFO_BUTTON_SIZE, button.tooltip().apply(entry)));
+        }
+
+        if (pages > 1) {
+            int dotsWidth = pages * 4 - 2;
+            int dotX = guiLeft + INFO_BUTTONS_X + (INFO_BUTTONS_WIDTH - dotsWidth) / 2;
+            int dotY = y + INFO_BUTTON_SIZE + 2;
+            for (int page = 0; page < pages; page++) {
+                graphics.fill(dotX, dotY, dotX + 2, dotY + 2, page == infoButtonPage ? 0xFF404040 : 0x60404040);
+                dotX += 4;
+            }
         }
     }
 
-    // Pushed above the entity preview's z (50), otherwise its depth buffer clips the dialog.
-    private void renderConfirmCancelDialog(GuiGraphics graphics, int mouseX, int mouseY) {
-        graphics.flush();
-        graphics.pose().pushPose();
-        graphics.pose().translate(0, 0, 500);
-
-        graphics.fill(0, 0, width, height, 0x80000000);
-
-        int dialogX = guiLeft + (GUI_WIDTH - CONFIRM_DIALOG_WIDTH) / 2;
-        int dialogY = guiTop + (GUI_HEIGHT - CONFIRM_DIALOG_HEIGHT) / 2;
-
-        graphics.blit(CONFIRM_DIALOG_TEXTURE, dialogX, dialogY, 0, 0,
-                CONFIRM_DIALOG_WIDTH, CONFIRM_DIALOG_HEIGHT, CONFIRM_DIALOG_ATLAS_SIZE, CONFIRM_DIALOG_ATLAS_SIZE);
-
-        int yesX = dialogX + CONFIRM_DIALOG_YES_X;
-        int noX = dialogX + CONFIRM_DIALOG_NO_X;
-        int buttonY = dialogY + CONFIRM_DIALOG_BUTTON_Y;
-
-        confirmCancelConfirmHovered = mouseX >= yesX && mouseX < yesX + CONFIRM_DIALOG_BUTTON_WIDTH
-                && mouseY >= buttonY && mouseY < buttonY + CONFIRM_DIALOG_BUTTON_HEIGHT;
-        confirmCancelCancelHovered = mouseX >= noX && mouseX < noX + CONFIRM_DIALOG_BUTTON_WIDTH
-                && mouseY >= buttonY && mouseY < buttonY + CONFIRM_DIALOG_BUTTON_HEIGHT;
-
-        graphics.blit(CONFIRM_DIALOG_TEXTURE, yesX, buttonY, CONFIRM_DIALOG_YES_X, CONFIRM_DIALOG_BUTTON_Y,
-                CONFIRM_DIALOG_BUTTON_WIDTH, CONFIRM_DIALOG_BUTTON_HEIGHT, CONFIRM_DIALOG_ATLAS_SIZE, CONFIRM_DIALOG_ATLAS_SIZE);
-        graphics.blit(CONFIRM_DIALOG_TEXTURE, noX, buttonY, CONFIRM_DIALOG_NO_X, CONFIRM_DIALOG_BUTTON_Y,
-                CONFIRM_DIALOG_BUTTON_WIDTH, CONFIRM_DIALOG_BUTTON_HEIGHT, CONFIRM_DIALOG_ATLAS_SIZE, CONFIRM_DIALOG_ATLAS_SIZE);
-
-        if (confirmCancelConfirmHovered) {
-            graphics.blit(CONFIRM_DIALOG_TEXTURE, yesX, buttonY, CONFIRM_DIALOG_HOVER_U, CONFIRM_DIALOG_HOVER_V,
-                    CONFIRM_DIALOG_BUTTON_WIDTH, CONFIRM_DIALOG_BUTTON_HEIGHT, CONFIRM_DIALOG_ATLAS_SIZE, CONFIRM_DIALOG_ATLAS_SIZE);
-        }
-        if (confirmCancelCancelHovered) {
-            graphics.blit(CONFIRM_DIALOG_TEXTURE, noX, buttonY, CONFIRM_DIALOG_HOVER_U, CONFIRM_DIALOG_HOVER_V,
-                    CONFIRM_DIALOG_BUTTON_WIDTH, CONFIRM_DIALOG_BUTTON_HEIGHT, CONFIRM_DIALOG_ATLAS_SIZE, CONFIRM_DIALOG_ATLAS_SIZE);
-        }
-
-        Component message = Component.translatable("gui.quest_api.confirm_dismiss_message");
-        drawWrappedCenteredText(graphics, message, dialogX + CONFIRM_DIALOG_TEXT_BOX_X,
-                dialogY + CONFIRM_DIALOG_TEXT_BOX_Y, CONFIRM_DIALOG_TEXT_BOX_WIDTH, CONFIRM_DIALOG_TEXT_BOX_HEIGHT, 0x404040);
-
-        Component confirmText = Component.translatable("gui.quest_api.confirm_dismiss");
-        Component cancelText = Component.translatable("gui.quest_api.cancel_dismiss");
-        graphics.drawString(font, confirmText,
-                yesX + (CONFIRM_DIALOG_BUTTON_WIDTH - font.width(confirmText)) / 2,
-                buttonY + (CONFIRM_DIALOG_BUTTON_HEIGHT - 8) / 2, 0x404040, false);
-        graphics.drawString(font, cancelText,
-                noX + (CONFIRM_DIALOG_BUTTON_WIDTH - font.width(cancelText)) / 2,
-                buttonY + (CONFIRM_DIALOG_BUTTON_HEIGHT - 8) / 2, 0x404040, false);
-
-        graphics.pose().popPose();
+    private boolean overInfoButtons(double mouseX, double mouseY) {
+        return mouseX >= guiLeft + INFO_BUTTONS_X && mouseX < guiLeft + INFO_BUTTONS_X + INFO_BUTTONS_WIDTH
+                && mouseY >= guiTop + INFO_BUTTONS_Y && mouseY < guiTop + INFO_BUTTONS_Y + 26;
     }
 
-    private void drawWrappedCenteredText(GuiGraphics graphics, Component text, int boxX, int boxY,
-                                          int boxWidth, int boxHeight, int color) {
-        List<FormattedCharSequence> lines = font.split(text, boxWidth);
-        int totalHeight = lines.size() * font.lineHeight;
-        int startY = boxY + Math.max(0, (boxHeight - totalHeight) / 2);
-        for (int i = 0; i < lines.size(); i++) {
-            FormattedCharSequence line = lines.get(i);
-            int lineX = boxX + (boxWidth - font.width(line)) / 2;
-            graphics.drawString(font, line, lineX, startY + i * font.lineHeight, color, false);
-        }
+    private int windowCenterX() {
+        return guiLeft + windowWidth() / 2;
+    }
+
+    private int windowCenterY() {
+        return guiTop + windowHeight() / 2;
     }
 
     // Vanilla only feeds key clicks to KeyMapping.consumeClick() while no screen is open, so toggling closed is caught here.
@@ -1513,112 +1345,112 @@ public class QuestJournalScreen extends Screen {
             minecraft.setScreen(null);
             return true;
         }
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            if (confirmCancelOpen) {
+                confirmCancelOpen = false;
+                pendingCancelEntry = null;
+                return true;
+            }
+            if (filterPanel.isOpen()) {
+                filterPanel.close();
+                return true;
+            }
+            if (view == View.DESCRIPTION) {
+                openList();
+                return true;
+            }
+        }
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == 0) {
-            if (confirmCancelOpen) {
-                int dialogX = guiLeft + (GUI_WIDTH - CONFIRM_DIALOG_WIDTH) / 2;
-                int dialogY = guiTop + (GUI_HEIGHT - CONFIRM_DIALOG_HEIGHT) / 2;
-                int buttonY = dialogY + CONFIRM_DIALOG_BUTTON_Y;
-                int confirmX = dialogX + CONFIRM_DIALOG_YES_X;
-                int cancelX = dialogX + CONFIRM_DIALOG_NO_X;
+        if (button != 0) return super.mouseClicked(mouseX, mouseY, button);
 
-                if (mouseX >= confirmX && mouseX < confirmX + CONFIRM_DIALOG_BUTTON_WIDTH
-                        && mouseY >= buttonY && mouseY < buttonY + CONFIRM_DIALOG_BUTTON_HEIGHT) {
-                    confirmCancelOpen = false;
-                    if (pendingCancelEntry != null) {
-                        ClientPacketSender.sendDismissJournalQuest(
-                                pendingCancelEntry.entityUuid(), pendingCancelEntry.location().dimension());
-                    }
-                    pendingCancelEntry = null;
-                    return true;
+        if (confirmCancelOpen) {
+            ConfirmDialog.Choice choice = CONFIRM_DIALOG.choiceAt(font, windowCenterX(), windowCenterY(), mouseX, mouseY);
+            if (choice == ConfirmDialog.Choice.CONFIRM) {
+                confirmCancelOpen = false;
+                if (pendingCancelEntry != null) {
+                    ClientPacketSender.sendDismissJournalQuest(
+                            pendingCancelEntry.entityUuid(), pendingCancelEntry.location().dimension());
                 }
-                if (mouseX >= cancelX && mouseX < cancelX + CONFIRM_DIALOG_BUTTON_WIDTH
-                        && mouseY >= buttonY && mouseY < buttonY + CONFIRM_DIALOG_BUTTON_HEIGHT) {
-                    confirmCancelOpen = false;
-                    pendingCancelEntry = null;
-                    return true;
-                }
+                pendingCancelEntry = null;
                 return true;
             }
-
-            if (isInfoScrollActive()) {
-                JournalEntry selected = visibleEntries.get(selectedIndex);
-                int bx = guiLeft + INFO_ICON_X;
-                int by = guiTop + INFO_ICON_Y;
-                for (InfoButton infoButton : infoButtons) {
-                    if (!infoButton.visible().test(selected)) continue;
-                    if (mouseX >= bx && mouseX < bx + INFO_ICON_SIZE && mouseY >= by && mouseY < by + INFO_ICON_SIZE) {
-                        infoButton.onClick().accept(selected);
-                        return true;
-                    }
-                    bx += INFO_ICON_SIZE + INFO_ICON_SPACING;
-                }
+            if (choice == ConfirmDialog.Choice.CANCEL) {
+                confirmCancelOpen = false;
+                pendingCancelEntry = null;
             }
+            return true;
+        }
 
-            for (int i = 0; i < VISIBLE_ROWS; i++) {
-                int index = listScrollOffset + i;
-                if (index >= visibleEntries.size()) continue;
-                int slotY = guiTop + LIST_Y + (i * ROW_HEIGHT);
-                int checkboxX = guiLeft + LIST_X;
-                int titleboxX = guiLeft + TITLEBOX_X;
-
-                if (mouseX >= checkboxX && mouseX < checkboxX + CHECKBOX_WIDTH
-                        && mouseY >= slotY && mouseY < slotY + ROW_HEIGHT) {
-                    if (index != selectedIndex) {
-                        selectedIndex = index;
-                        infoScrollOffset = 0;
-                        return true;
-                    }
-                    JournalEntry entry = visibleEntries.get(index);
-                    if (entry.status() == JournalEntry.Status.ACTIVE) {
-                        confirmCancelOpen = true;
-                        pendingCancelEntry = entry;
-                    }
-                    return true;
-                }
-
-                if (mouseX >= titleboxX && mouseX < titleboxX + TITLEBOX_WIDTH
-                        && mouseY >= slotY && mouseY < slotY + ROW_HEIGHT) {
-                    selectedIndex = (selectedIndex == index) ? -1 : index;
-                    infoScrollOffset = 0;
-                    return true;
-                }
+        if (view == View.LIST) {
+            boolean onFilterButton = NineSliceButton.contains(guiLeft + QuestScreenLayout.FILTER_BUTTON_X,
+                    guiTop + QuestScreenLayout.FILTER_BUTTON_Y, QuestScreenLayout.FILTER_BUTTON_WIDTH, mouseX, mouseY);
+            if (onFilterButton) {
+                filterPanel.toggle();
+                return true;
             }
+            if (filterPanel.isOpen()) {
+                filterPanel.mouseClicked(mouseX, mouseY);
+                return true;
+            }
+            if (listView.scrollbarClicked(mouseX, mouseY)) return true;
+            int row = listView.rowAt(mouseX, mouseY);
+            if (row >= 0 && row < visibleEntries.size()) {
+                openDescription(visibleEntries.get(row));
+                return true;
+            }
+            return super.mouseClicked(mouseX, mouseY, button);
+        }
 
-            int scrollbarX = guiLeft + SCROLLBAR_X;
-            boolean infoActive = isInfoScrollActive();
-            int maxScroll = infoActive ? maxInfoScroll : Math.max(0, visibleEntries.size() - VISIBLE_ROWS);
-            if (maxScroll > 0 && mouseX >= scrollbarX && mouseX < scrollbarX + SCROLLBAR_WIDTH
-                    && mouseY >= guiTop + SCROLLBAR_Y && mouseY < guiTop + SCROLLBAR_Y + SCROLLBAR_HEIGHT) {
-                draggingScrollbar = true;
+        JournalEntry selected = selectedEntry();
+        if (selected == null) return true;
+
+        if (NineSliceButton.contains(guiLeft + QuestScreenLayout.BACK_BUTTON_X, guiTop + QuestScreenLayout.BACK_BUTTON_Y,
+                QuestScreenLayout.BACK_BUTTON_WIDTH, mouseX, mouseY)) {
+            openList();
+            return true;
+        }
+
+        int dismissX = guiLeft + QuestScreenLayout.BAR_X + (QuestScreenLayout.BAR_WIDTH - DISMISS_BUTTON_WIDTH) / 2;
+        if (NineSliceButton.contains(dismissX, guiTop + QuestScreenLayout.BAR_Y, DISMISS_BUTTON_WIDTH, mouseX, mouseY)) {
+            if (selected.status() == JournalEntry.Status.ACTIVE) {
+                confirmCancelOpen = true;
+                pendingCancelEntry = selected;
+            }
+            return true;
+        }
+
+        List<InfoButton> buttons = visibleInfoButtons(selected);
+        int buttonY = guiTop + INFO_BUTTONS_Y + 1;
+        for (int slot = 0; slot < INFO_BUTTONS_PER_PAGE; slot++) {
+            int index = infoButtonPage * INFO_BUTTONS_PER_PAGE + slot;
+            if (index >= buttons.size()) break;
+            int x = infoButtonX(slot);
+            if (mouseX >= x && mouseX < x + INFO_BUTTON_SIZE && mouseY >= buttonY && mouseY < buttonY + INFO_BUTTON_SIZE) {
+                buttons.get(index).onClick().accept(selected);
                 return true;
             }
         }
+
+        if (infoScrollbar.clicked(mouseX, mouseY)) {
+            infoScrollOffset = infoScrollbar.value();
+            return true;
+        }
+        if (rewardStrip.clicked(mouseX, mouseY) != RewardStrip.NONE) return true;
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        if (confirmCancelOpen) {
+        if (confirmCancelOpen || filterPanel.isOpen()) {
             return true;
         }
-        if (draggingScrollbar) {
-            boolean infoActive = isInfoScrollActive();
-            int maxScroll = infoActive ? maxInfoScroll : Math.max(0, visibleEntries.size() - VISIBLE_ROWS);
-            if (maxScroll <= 0) return true;
-
-            float percent = (float) (mouseY - (guiTop + SCROLLBAR_Y)) / (SCROLLBAR_HEIGHT - CommonGuiTextures.SCROLLER_HEIGHT);
-            int newOffset = Math.round(percent * maxScroll);
-            newOffset = Math.max(0, Math.min(newOffset, maxScroll));
-            if (infoActive) {
-                infoScrollOffset = newOffset;
-            } else {
-                listScrollOffset = newOffset;
-            }
+        if (view == View.LIST && listView.dragged(mouseY)) return true;
+        if (view == View.DESCRIPTION && infoScrollbar.dragged(mouseY)) {
+            infoScrollOffset = infoScrollbar.value();
             return true;
         }
         return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
@@ -1626,29 +1458,33 @@ public class QuestJournalScreen extends Screen {
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        draggingScrollbar = false;
+        listView.released();
+        infoScrollbar.released();
         return super.mouseReleased(mouseX, mouseY, button);
     }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        if (confirmCancelOpen) {
+        if (confirmCancelOpen || filterPanel.isOpen()) {
             return true;
         }
-        int listX = guiLeft + LIST_X;
-        if (mouseX >= listX && mouseX < listX + CHECKBOX_WIDTH + TITLEBOX_WIDTH
-                && mouseY >= guiTop + LIST_Y && mouseY < guiTop + LIST_Y + VISIBLE_ROWS * ROW_HEIGHT) {
-            int maxScroll = Math.max(0, visibleEntries.size() - VISIBLE_ROWS);
-            listScrollOffset = Math.max(0, Math.min(listScrollOffset - (int) Math.signum(scrollY), maxScroll));
+        if (view == View.LIST) {
+            if (listView.scrolled(mouseX, mouseY, scrollY)) return true;
+            return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+        }
+
+        JournalEntry selected = selectedEntry();
+        if (selected != null && overInfoButtons(mouseX, mouseY)) {
+            int pages = infoButtonPageCount(selected);
+            infoButtonPage = Math.max(0, Math.min(infoButtonPage - (int) Math.signum(scrollY), pages - 1));
             return true;
         }
-        if (isInfoScrollActive() && maxInfoScroll > 0) {
-            int infoX = guiLeft + INFO_X;
-            if (mouseX >= infoX && mouseX < infoX + INFO_WIDTH
-                    && mouseY >= guiTop + INFO_Y && mouseY < guiTop + INFO_Y + INFO_HEIGHT) {
-                infoScrollOffset = Math.max(0, Math.min(infoScrollOffset - (int) (Math.signum(scrollY) * 10), maxInfoScroll));
-                return true;
-            }
+        if (rewardStrip.scrolled(mouseX, mouseY, scrollY)) return true;
+        boolean overInfo = mouseX >= guiLeft + INFO_X && mouseX < guiLeft + INFO_X + INFO_WIDTH
+                && mouseY >= guiTop + INFO_Y && mouseY < guiTop + INFO_Y + INFO_HEIGHT;
+        if (maxInfoScroll > 0 && (overInfo || infoScrollbar.contains(mouseX, mouseY))) {
+            infoScrollOffset = Math.max(0, Math.min(infoScrollOffset - (int) (Math.signum(scrollY) * 10), maxInfoScroll));
+            return true;
         }
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
     }

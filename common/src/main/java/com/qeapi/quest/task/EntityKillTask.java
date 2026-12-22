@@ -170,7 +170,7 @@ public record EntityKillTask(
     }
 
     public static final ResourceLocation DEFAULT_TEXTURE =
-            QuestAPI.id("textures/gui/quest_tasks/entity_kill_default.png");
+            QuestAPI.id("textures/gui/icons/tasks/entity_kill_default.png");
 
     @Override
     public Optional<ResourceLocation> getDisplayTexture() {

@@ -22,6 +22,7 @@ public final class FabricNetworking {
         PayloadTypeRegistry.playS2C().register(SyncEntityQuestsPacket.TYPE, SyncEntityQuestsPacket.STREAM_CODEC);
         PayloadTypeRegistry.playS2C().register(SyncDeliveryTargetPacket.TYPE, SyncDeliveryTargetPacket.STREAM_CODEC);
         PayloadTypeRegistry.playS2C().register(JournalPacket.TYPE, JournalPacket.STREAM_CODEC);
+        PayloadTypeRegistry.playS2C().register(com.qeapi.network.packet.TrackedQuestPacket.TYPE, com.qeapi.network.packet.TrackedQuestPacket.STREAM_CODEC);
         PayloadTypeRegistry.playS2C().register(com.qeapi.network.packet.CloseQuestScreenPacket.TYPE, com.qeapi.network.packet.CloseQuestScreenPacket.STREAM_CODEC);
         PayloadTypeRegistry.playS2C().register(com.qeapi.network.packet.SyncKillTargetsPacket.TYPE, com.qeapi.network.packet.SyncKillTargetsPacket.STREAM_CODEC);
 
@@ -34,6 +35,7 @@ public final class FabricNetworking {
         PayloadTypeRegistry.playC2S().register(RequestJournalPacket.TYPE, RequestJournalPacket.STREAM_CODEC);
         PayloadTypeRegistry.playC2S().register(DismissJournalQuestPacket.TYPE, DismissJournalQuestPacket.STREAM_CODEC);
         PayloadTypeRegistry.playC2S().register(ToggleFavoriteQuestPacket.TYPE, ToggleFavoriteQuestPacket.STREAM_CODEC);
+        PayloadTypeRegistry.playC2S().register(com.qeapi.network.packet.ToggleTrackQuestPacket.TYPE, com.qeapi.network.packet.ToggleTrackQuestPacket.STREAM_CODEC);
         PayloadTypeRegistry.playC2S().register(TeleportToJournalGiverPacket.TYPE, TeleportToJournalGiverPacket.STREAM_CODEC);
         PayloadTypeRegistry.playC2S().register(ChooseQuestLinePacket.TYPE, ChooseQuestLinePacket.STREAM_CODEC);
         PayloadTypeRegistry.playC2S().register(ClaimQuestLineRootPacket.TYPE, ClaimQuestLineRootPacket.STREAM_CODEC);
@@ -96,6 +98,12 @@ public final class FabricNetworking {
         ServerPlayNetworking.registerGlobalReceiver(ToggleFavoriteQuestPacket.TYPE, (packet, context) -> {
             context.server().execute(() -> {
                 QuestServerNetworking.handleToggleFavoriteQuest(context.player(), packet);
+            });
+        });
+
+        ServerPlayNetworking.registerGlobalReceiver(com.qeapi.network.packet.ToggleTrackQuestPacket.TYPE, (packet, context) -> {
+            context.server().execute(() -> {
+                QuestServerNetworking.handleToggleTrackQuest(context.player(), packet);
             });
         });
 

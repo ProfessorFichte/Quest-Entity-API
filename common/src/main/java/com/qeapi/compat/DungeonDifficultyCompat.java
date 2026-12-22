@@ -30,7 +30,9 @@ public final class DungeonDifficultyCompat {
     }
 
     public static void increasePowerLevel(ItemStack stack, int amount, int cap) {
-        int newLevel = Math.min(cap, getPowerLevel(stack) + amount);
+        int current = getPowerLevel(stack);
+        int newLevel = Math.min(cap, current + amount);
+        if (newLevel <= current) return;
         ItemScaling.rescale(stack, newLevel);
     }
 

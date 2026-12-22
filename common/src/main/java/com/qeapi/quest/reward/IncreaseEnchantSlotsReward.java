@@ -15,7 +15,7 @@ import java.util.Optional;
 
 public record IncreaseEnchantSlotsReward(int amount, int cap, Optional<ResourceLocation> textureOverrideId) implements QuestReward, TargetItemReward, EnhanceOperation {
 
-    public static final ResourceLocation DEFAULT_TEXTURE = QuestAPI.id("textures/gui/quest_rewards/increase_enchant_slots_default.png");
+    public static final ResourceLocation DEFAULT_TEXTURE = QuestAPI.id("textures/gui/icons/rewards/increase_enchant_slots_default.png");
 
     public IncreaseEnchantSlotsReward(int amount, int cap) {
         this(amount, cap, Optional.empty());
@@ -36,7 +36,8 @@ public record IncreaseEnchantSlotsReward(int amount, int cap, Optional<ResourceL
 
     @Override
     public boolean isValidTarget(Level level, ItemStack stack) {
-        return !stack.isEmpty();
+        return !stack.isEmpty()
+                && (!EnchantLimiterCompat.isLoaded() || EnchantLimiterCompat.getEnchantLimit(stack) < cap);
     }
 
     @Override

@@ -26,7 +26,7 @@ public record AnvilTask(
         Optional<ResourceLocation> textureOverrideId
 ) implements QuestTask {
 
-    public static final ResourceLocation DEFAULT_TEXTURE = QuestAPI.id("textures/gui/quest_tasks/anvil_repair_default.png");
+    public static final ResourceLocation DEFAULT_TEXTURE = QuestAPI.id("textures/gui/icons/tasks/anvil_repair_default.png");
 
     public static final MapCodec<AnvilTask> CODEC = RecordCodecBuilder.mapCodec(instance ->
             instance.group(

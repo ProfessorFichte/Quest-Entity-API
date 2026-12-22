@@ -1,8 +1,21 @@
 package com.qeapi.client.gui;
 
-import com.mojang.blaze3d.vertex.PoseStack;
 import com.qeapi.QuestAPI;
 import com.qeapi.client.ClientQuestCache;
+import com.qeapi.client.RewardIcons;
+import com.qeapi.client.gui.widget.CommonGuiTextures;
+import com.qeapi.client.gui.widget.ConfirmDialog;
+import com.qeapi.client.gui.widget.FilterPanel;
+import com.qeapi.client.gui.widget.MarqueeText;
+import com.qeapi.client.gui.widget.NineSliceButton;
+import com.qeapi.client.gui.widget.NineSlicePanel;
+import com.qeapi.client.gui.widget.QuestListView;
+import com.qeapi.client.gui.widget.QuestSearch;
+import com.qeapi.client.gui.widget.RewardStrip;
+import com.qeapi.client.gui.widget.ScreenTab;
+import com.qeapi.client.gui.widget.ShadowlessEditBox;
+import com.qeapi.client.gui.widget.SlotTextures;
+import com.qeapi.client.gui.widget.Scrollbar;
 import com.qeapi.component.EntityQuestComponent;
 import com.qeapi.config.QuestAPIVisualConfig;
 import com.qeapi.network.ClientPacketSender;
@@ -11,33 +24,21 @@ import com.qeapi.quest.Quest;
 import com.qeapi.quest.QuestProgress;
 import com.qeapi.quest.requirement.HasItemRequirement;
 import com.qeapi.quest.requirement.QuestRequirement;
-import com.qeapi.quest.reward.EnchantRandomlyReward;
-import com.qeapi.quest.reward.EnchantSpecificReward;
-import com.qeapi.quest.reward.EnhanceItemReward;
 import com.qeapi.quest.reward.OperationBundleReward;
 import com.qeapi.quest.reward.EnhanceOperation;
 import com.qeapi.quest.reward.ExperienceReward;
-import com.qeapi.quest.reward.IncreaseEnchantSlotsReward;
-import com.qeapi.quest.reward.IncreasePowerLevelReward;
-import com.qeapi.quest.reward.RepairItemReward;
-import com.qeapi.compat.LevelZCompat;
-import com.qeapi.quest.reward.LevelZSkillLevelReward;
 import com.qeapi.quest.reward.LootTableReward;
 import com.qeapi.quest.reward.QuestReward;
 import com.qeapi.quest.reward.RewardChoicePool;
-import com.qeapi.quest.reward.SetQuestGroupReward;
 import com.qeapi.quest.reward.SkillExperienceReward;
 import com.qeapi.quest.reward.SkillLevelReward;
 import com.qeapi.quest.reward.SpellBindReward;
 import com.qeapi.quest.reward.SpellScrollReward;
 import com.qeapi.quest.reward.StatusEffectReward;
 import com.qeapi.quest.reward.TargetItemReward;
-import com.qeapi.quest.reward.ItemReward;
 import com.qeapi.compat.DungeonDifficultyCompat;
-import com.qeapi.compat.ModCompatUtil;
 import com.qeapi.client.compat.SpellEngineClientCompat;
 import com.qeapi.quest.task.ApplyStatusEffectTask;
-import com.qeapi.quest.task.BlocksTraveledTask;
 import com.qeapi.quest.task.BrewPotionTask;
 import com.qeapi.quest.task.BringItemTask;
 import com.qeapi.quest.task.ConditionalDropTask;
@@ -65,9 +66,9 @@ import com.qeapi.quest.task.VisitBiomeTask;
 import net.minecraft.world.item.Items;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import net.minecraft.client.resources.MobEffectTextureManager;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -76,8 +77,8 @@ import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
+import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -87,52 +88,28 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 
 public class QuestScreen extends Screen {
 
-    private static net.minecraft.core.HolderLookup.Provider displayRegistries() {
-        var level = net.minecraft.client.Minecraft.getInstance().level;
-        return level != null ? level.registryAccess() : null;
-    }
+    private enum View { LIST, DIALOGUE }
 
-    private static final ResourceLocation TEXTURE = ResourceLocation.fromNamespaceAndPath(
-            QuestAPI.MOD_ID, "textures/gui/quests.png");
+    private enum ListStatus { OPEN, ACCEPTED, COMPLETED, LOCKED }
 
-    private static final int DEFAULT_GUI_WIDTH = 240;
-    private static final int GUI_HEIGHT = 222;
-    private static final int TEXTURE_SIZE = 256;
-
-    private final int guiWidth;
-
-    private static final int QUEST_LIST_X = 8;
-    private static final int QUEST_LIST_Y = 15;
-    private static final int CHECKBOX_SIZE = 19;
-    private static final int DEFAULT_QUEST_BOX_WIDTH = 190;
-    private static final int QUEST_BOX_HEIGHT = 19;
-    private static final int VISIBLE_QUESTS = 3;
-
-    private static final int STATE_BOX_U = 8;
-    private static final int STATE_BOX_ACCEPTED_V = 15;
-    private static final int STATE_BOX_FINISHED_OR_LOCKED_V = 34;
-    private static final int STATE_BOX_OPEN_V = 53;
-
-    private static final int SCROLLBAR_RIGHT_OFFSET = 21;
-    private static final int QUEST_SCROLLBAR_Y = 14;
-    private static final int QUEST_SCROLLBAR_WIDTH = 14;
-    private static final int QUEST_SCROLLBAR_HEIGHT = 59;
+    private static final ResourceLocation WIDGETS = CommonGuiTextures.QUEST_SCREEN_WIDGETS;
+    private static final int TEXTURE_SIZE = QuestScreenLayout.TEXTURE_SIZE;
+    private static final int WINDOW_WIDTH = Math.max(QuestScreenLayout.QUEST_LIST_WIDTH, QuestScreenLayout.QUEST_DIALOGUE_WIDTH);
+    private static final int WINDOW_HEIGHT = Math.max(QuestScreenLayout.QUEST_LIST_HEIGHT, QuestScreenLayout.QUEST_DIALOGUE_HEIGHT);
+    private static final int BAR_BUTTON_MIN_WIDTH = 60;
 
     private static final ResourceLocation WHITE_CHECKMARK_TEXTURE = ResourceLocation.fromNamespaceAndPath(
             QuestAPI.MOD_ID, "textures/gui/marker/white_checkmark.png");
     private static final ResourceLocation GREEN_CHECKMARK_TEXTURE = ResourceLocation.fromNamespaceAndPath(
             QuestAPI.MOD_ID, "textures/gui/marker/green_checkmark.png");
     private static final ResourceLocation COMPLETED_CHECKMARK_TEXTURE = ResourceLocation.fromNamespaceAndPath(
-            QuestAPI.MOD_ID, "textures/gui/completed_checkmark.png");
+            QuestAPI.MOD_ID, "textures/gui/marker/completed_checkmark.png");
     private static final ResourceLocation QUEST_LOCKED_TEXTURE = ResourceLocation.fromNamespaceAndPath(
             QuestAPI.MOD_ID, "textures/gui/marker/quest_locked.png");
-    private static final int CHECK_SIZE = 19;
-    private static final int CHECKMARK_SOURCE_SIZE = 16;
-    private static final int CHECKMARK_INSET = (CHECK_SIZE - CHECKMARK_SOURCE_SIZE) / 2;
-
     private static final int COMPLETION_BADGE_SIZE = 8;
 
     private static final ResourceLocation POWER_LEVEL_ICON = ResourceLocation.fromNamespaceAndPath(
@@ -140,78 +117,23 @@ public class QuestScreen extends Screen {
     private static final ResourceLocation LOCATION_DIFFICULTY_ICON = ResourceLocation.fromNamespaceAndPath(
             "dungeon_difficulty", "textures/symbol/skull_1.png");
 
-    private static final ResourceLocation SELECTION_TEXTURE = ResourceLocation.fromNamespaceAndPath(
-            QuestAPI.MOD_ID, "textures/gui/selection.png");
-    private static final int SELECTION_SIZE = 22;
-    private static final int SELECTION_INSET = (SELECTION_SIZE - 16) / 2;
+    private static final int SELECTION_SIZE = SlotTextures.LARGE_SIZE;
+    private static final int SELECTION_INSET = SlotTextures.LARGE_INSET;
 
     private static final int SELECTION_ICON_X_OFFSET = 5;
     private static final int SELECTION_TEXT_X_OFFSET = 10;
 
-    private static final ItemStack PICKER_PLACEHOLDER_STACK = new ItemStack(Items.BARRIER);
+    private static final int PICKER_MAX_COLUMNS = 10;
+    private static final int PICKER_MAX_VISIBLE_ROWS = 5;
+    private static final int PICKER_BACK_WIDTH = 42;
+    private static final int PICKER_GAP = 4;
 
-    private static final ResourceLocation ITEM_SELECTION_TEXTURE = ResourceLocation.fromNamespaceAndPath(
-            QuestAPI.MOD_ID, "textures/gui/item_selection.png");
-    private static final int ITEM_SELECTION_WIDTH = 210;
-    private static final int ITEM_SELECTION_HEIGHT = 109;
+    private static final int INFO_BOX_X = QuestScreenLayout.DIALOGUE_CONTENT_X - 1;
+    private static final int INFO_BOX_Y = QuestScreenLayout.DIALOGUE_CONTENT_Y - 1;
+    private static final int INFO_BOX_WIDTH = QuestScreenLayout.DIALOGUE_CONTENT_WIDTH + 2;
+    private static final int INFO_BOX_HEIGHT = QuestScreenLayout.DIALOGUE_CONTENT_HEIGHT + 2;
 
-    private static final int PICKER_TITLE_X = 13;
-    private static final int PICKER_BACK_ARROW_X = 160;
-    private static final int PICKER_BACK_ARROW_Y = 1;
-    private static final int PICKER_BACK_ARROW_WIDTH = 22;
-    private static final int PICKER_BACK_ARROW_HEIGHT = 16;
-    private static final int PICKER_BACK_TEXT_X = PICKER_BACK_ARROW_X + PICKER_BACK_ARROW_WIDTH + 2;
-    private static final int PICKER_BACK_TEXT_Y = PICKER_BACK_ARROW_Y + 4;
-    private static final int PICKER_TITLE_Y = PICKER_BACK_TEXT_Y;
-
-    private static final int PICKER_GRID_FRAME_X = 15;
-    private static final int PICKER_GRID_FRAME_Y = 18;
-    private static final int PICKER_GRID_FRAME_WIDTH = 180;
-    private static final int PICKER_GRID_FRAME_HEIGHT = 90;
-    private static final int PICKER_GRID_ICON_X = PICKER_GRID_FRAME_X + 1;
-    private static final int PICKER_GRID_ICON_Y = PICKER_GRID_FRAME_Y + 1;
-    private static final int PICKER_GRID_CELL_SIZE = 18;
-    private static final int PICKER_GRID_COLUMNS = 10;
-
-    private static final int INFO_BOX_X = 8;
-    private static final int INFO_BOX_Y = 82;
-    private static final int DEFAULT_INFO_BOX_WIDTH = 210;
-    private static final int INFO_BOX_HEIGHT = 109;
-
-    private static final int INFO_SCROLLBAR_RIGHT_OFFSET = 20;
-    private static final int INFO_SCROLLBAR_Y = 81;
-    private static final int INFO_SCROLLBAR_WIDTH = 14;
-    private static final int INFO_SCROLLBAR_HEIGHT = 110;
-
-    private static final int CLAIM_BUTTON_X = 43;
-    private static final int CLAIM_BUTTON_Y = 196;
-    private static final int CLAIM_BUTTON_WIDTH = 154;
-    private static final int CLAIM_BUTTON_HEIGHT = 19;
-
-    private static final int TRADE_BUTTON_RIGHT_OFFSET = 19;
-    private static final int TRADE_BUTTON_Y = 2;
-    private static final int TRADE_BUTTON_SIZE = 12;
-
-    private static final ResourceLocation CONFIRM_DIALOG_TEXTURE = ResourceLocation.fromNamespaceAndPath(
-            QuestAPI.MOD_ID, "textures/gui/confirm_dialog.png");
-    private static final int CONFIRM_DIALOG_ATLAS_SIZE = 256;
-    private static final int CONFIRM_DIALOG_WIDTH = 130;
-    private static final int CONFIRM_DIALOG_HEIGHT = 60;
-    private static final int CONFIRM_DIALOG_TEXT_BOX_X = 5;
-    private static final int CONFIRM_DIALOG_TEXT_BOX_Y = 5;
-    private static final int CONFIRM_DIALOG_TEXT_BOX_WIDTH = 120;
-    private static final int CONFIRM_DIALOG_TEXT_BOX_HEIGHT = 27;
-    private static final int CONFIRM_DIALOG_YES_X = 6;
-    private static final int CONFIRM_DIALOG_NO_X = 74;
-    private static final int CONFIRM_DIALOG_BUTTON_Y = 34;
-    private static final int CONFIRM_DIALOG_BUTTON_WIDTH = 50;
-    private static final int CONFIRM_DIALOG_BUTTON_HEIGHT = 19;
-    private static final int CONFIRM_DIALOG_HOVER_U = 0;
-    private static final int CONFIRM_DIALOG_HOVER_V = 60;
-
-    private static final long SCROLL_DELAY_MS = 0;
-    private static final long SCROLL_STEP_MS = 150;
-    private static final long SCROLL_PAUSE_MS = 2000;
+    private static final ConfirmDialog CONFIRM_DIALOG = new ConfirmDialog(CommonGuiTextures.QUEST_SCREEN_PANEL, WIDGETS);
 
     private final int entityId;
     private final List<Quest> availableQuests;
@@ -225,22 +147,32 @@ public class QuestScreen extends Screen {
     private final Set<ResourceLocation> claimedRoots;
     private final Set<ResourceLocation> acceptedRoots;
 
+    private final Component questGiverName;
+
     private int guiLeft;
     private int guiTop;
 
-    private int questBoxWidth;
-    private int questScrollbarX;
-    private int infoBoxWidth;
-    private int infoScrollbarX;
-    private int tradeButtonX;
+    private final int infoBoxWidth = INFO_BOX_WIDTH;
 
-    private int questScrollOffset = 0;
-    private boolean isDraggingQuestScrollbar = false;
+    private View view = View.LIST;
+    private final QuestListView listView = new QuestListView(WIDGETS);
+    private final List<Integer> visibleQuestIndices = new ArrayList<>();
+    private final Scrollbar infoScrollbar = new Scrollbar(WIDGETS);
+    private final Scrollbar pickerScrollbar = new Scrollbar(WIDGETS);
+    private final RewardStrip rewardStrip = new RewardStrip();
+    private final MarqueeText.Hover titleHover = new MarqueeText.Hover();
+    private final FilterPanel<ListStatus> filterPanel = new FilterPanel<>(WIDGETS,
+            CommonGuiTextures.QUEST_SCREEN_PANEL, List.of(
+            new FilterPanel.Option<>(ListStatus.OPEN, Component.translatable("gui.quest_api.filter.open")),
+            new FilterPanel.Option<>(ListStatus.ACCEPTED, Component.translatable("gui.quest_api.filter.accepted")),
+            new FilterPanel.Option<>(ListStatus.COMPLETED, Component.translatable("gui.quest_api.filter.completed")),
+            new FilterPanel.Option<>(ListStatus.LOCKED, Component.translatable("gui.quest_api.filter.locked"))), false,
+            () -> listView.setScrollOffset(0));
+    private EditBox searchBox;
+    private String searchText = "";
 
     private int infoScrollOffset = 0;
-    private int descriptionScrollOffset = 0;
     private int maxInfoScroll = 0;
-    private boolean isDraggingInfoScrollbar = false;
     private Quest measuredInfoQuest = null;
     private int measuredInfoHeight = 0;
 
@@ -254,13 +186,9 @@ public class QuestScreen extends Screen {
 
     private int lastSelectedIndex = -1;
 
-    private int hoveredNameBoxIndex = -1;
-    private long nameBoxHoverStartMs = 0;
-
     private final List<HoverArea> hoverAreas = new ArrayList<>();
 
     private final Map<Integer, List<Integer>> selectedPoolChoices = new HashMap<>();
-    private final List<ChoiceArea> choiceAreas = new ArrayList<>();
     private final List<LineOptionArea> lineOptionAreas = new ArrayList<>();
 
     private Integer activePickerRewardIndex = null;
@@ -271,16 +199,8 @@ public class QuestScreen extends Screen {
     private final List<PickerCandidateArea> pickerCandidateAreas = new ArrayList<>();
     private final List<PickerOpenArea> pickerOpenAreas = new ArrayList<>();
     private int[] pickerBackButtonBounds = null;
-    private int pickerGridY;
-    private int pickerGridVisibleHeight;
-    private int dragTrackY;
-    private int dragTrackHeight;
-
-    private boolean claimButtonHovered = false;
 
     private boolean confirmDismissOpen = false;
-    private boolean confirmDismissConfirmHovered = false;
-    private boolean confirmDismissCancelHovered = false;
     private Runnable confirmDismissAction;
 
     private static final int ENTITY_ROTATION_TICKS = 60;
@@ -298,17 +218,9 @@ public class QuestScreen extends Screen {
     private final Map<Integer, List<ResourceLocation>> taskEffectLists = new HashMap<>();
     private final Map<Integer, int[]> taskEffectIconBounds = new HashMap<>();
 
-    // Randomized reward functions roll on every call, so the display stack is cached per selection to avoid flicker.
-    private final Map<QuestReward, ItemStack> rewardDisplayItemCache = new HashMap<>();
-
-    private int lootTableRotationTicks = 0;
-    private final Map<Integer, Integer> rewardItemIndices = new HashMap<>();
-    private final Map<Integer, List<ItemStack>> rewardItemLists = new HashMap<>();
-
     private final Map<Integer, Integer> enhanceOperationIndices = new HashMap<>();
     private final Map<Integer, int[]> enhanceIconBounds = new HashMap<>();
 
-    private boolean tradeButtonHovered = false;
     private final boolean openedFromMerchant;
 
     private record RichEntityKillTooltip(EntityKillTask killTask, int taskIndex) {}
@@ -350,25 +262,19 @@ public class QuestScreen extends Screen {
         }
     }
 
-    private record ChoiceArea(int poolIndex, int optionIndex, int x, int y, int width, int height) {
-        boolean contains(int mouseX, int mouseY) {
-            return mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height;
-        }
-    }
-
     private record LineOptionArea(String lineId, int x, int y, int width, int height) {
         boolean contains(int mouseX, int mouseY) {
             return mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height;
         }
     }
 
-    private record PickerCandidateArea(int inventorySlot, int x, int y, int size) {
+    private record PickerCandidateArea(int inventorySlot, int x, int y, int width, int height) {
         boolean contains(int mouseX, int mouseY) {
-            return mouseX >= x && mouseX < x + size && mouseY >= y && mouseY < y + size;
+            return mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height;
         }
     }
 
-    private record PickerOpenArea(boolean isReward, int index, int x, int y, int width, int height) {
+    private record PickerOpenArea(int taskIndex, int x, int y, int width, int height) {
         boolean contains(int mouseX, int mouseY) {
             return mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height;
         }
@@ -390,8 +296,7 @@ public class QuestScreen extends Screen {
         this.resolvedLines = new HashSet<>(resolvedLines);
         this.claimedRoots = new HashSet<>(claimedRoots);
         this.acceptedRoots = new HashSet<>(acceptedRoots);
-
-        this.guiWidth = DEFAULT_GUI_WIDTH;
+        this.questGiverName = questGiverName;
 
         this.openedFromMerchant = ClientQuestCache.wasOpenedFromMerchant();
         ClientQuestCache.setOpenedFromMerchant(false);
@@ -409,9 +314,22 @@ public class QuestScreen extends Screen {
     }
 
     @Override
+    public void added() {
+        super.added();
+        // The server already closed the trade menu, but sent no close packet so the screens switch without a gap.
+        var player = net.minecraft.client.Minecraft.getInstance().player;
+        if (player != null) player.containerMenu = player.inventoryMenu;
+    }
+
+    @Override
     public void removed() {
         super.removed();
-        ClientQuestCache.saveScrollPositions(entityId, questScrollOffset, infoScrollOffset, selectedQuestIndex);
+        ClientQuestCache.saveScrollPositions(entityId, new ClientQuestCache.ScrollPositions(
+                listView.scrollOffset(), infoScrollOffset, selectedQuestIndex,
+                selectedQuest != null ? selectedQuest.id() : null, view == View.DIALOGUE,
+                searchBox != null ? searchBox.getValue() : searchText, rewardStrip.offset(),
+                filterPanel.selected().stream().map(Enum::name).collect(java.util.stream.Collectors.toSet()),
+                filterPanel.sortOrder()));
         // Queued so it runs after setScreen finished.
         net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
         int closedEntityId = entityId;
@@ -419,6 +337,7 @@ public class QuestScreen extends Screen {
             if (mc.getConnection() == null) return;
             if (!(mc.screen instanceof QuestScreen next) || next.entityId != closedEntityId) {
                 ClientPacketSender.sendCloseQuestMenu(closedEntityId);
+                ClientQuestCache.closeQuestDialogue(closedEntityId);
             }
         });
     }
@@ -426,44 +345,200 @@ public class QuestScreen extends Screen {
     @Override
     protected void init() {
         super.init();
-        guiLeft = (width - guiWidth) / 2;
-        int minTop = 5;
-        int maxTop = height - GUI_HEIGHT - 45;
-        int centeredTop = (height - GUI_HEIGHT) / 2 - 10;
+        guiLeft = (width - WINDOW_WIDTH) / 2;
+        int minTop = openedFromMerchant ? 10 : 5;
+        int maxTop = height - WINDOW_HEIGHT - 20;
+        int centeredTop = (height - WINDOW_HEIGHT) / 2;
         guiTop = Math.max(minTop, Math.min(centeredTop, maxTop));
 
-        int widthDiff = guiWidth - DEFAULT_GUI_WIDTH;
-        questBoxWidth = DEFAULT_QUEST_BOX_WIDTH + widthDiff;
-        questScrollbarX = guiWidth - SCROLLBAR_RIGHT_OFFSET;
-        infoBoxWidth = DEFAULT_INFO_BOX_WIDTH + widthDiff;
-        infoScrollbarX = guiWidth - INFO_SCROLLBAR_RIGHT_OFFSET;
-        tradeButtonX = guiWidth - TRADE_BUTTON_RIGHT_OFFSET;
-
+        boolean firstInit = searchBox == null;
         // Has to happen here, after the old screen's removed() saved them.
-        ClientQuestCache.ScrollPositions savedPositions = ClientQuestCache.getScrollPositions(entityId);
+        ClientQuestCache.ScrollPositions savedPositions = firstInit ? ClientQuestCache.getScrollPositions(entityId) : null;
         if (savedPositions != null) {
-            this.questScrollOffset = savedPositions.questScrollOffset();
             this.infoScrollOffset = savedPositions.infoScrollOffset();
-            if (savedPositions.selectedQuestIndex() >= 0 && savedPositions.selectedQuestIndex() < availableQuests.size()) {
-                this.selectedQuestIndex = savedPositions.selectedQuestIndex();
-                this.selectedQuest = availableQuests.get(savedPositions.selectedQuestIndex());
+            this.searchText = savedPositions.search() != null ? savedPositions.search() : "";
+            Set<ListStatus> statuses = new HashSet<>();
+            for (String name : savedPositions.filterStatuses()) {
+                try {
+                    statuses.add(ListStatus.valueOf(name));
+                } catch (IllegalArgumentException ignored) {}
+            }
+            filterPanel.setSelected(statuses);
+            filterPanel.setSortOrder(savedPositions.sortOrder());
+
+            int savedIndex = -1;
+            if (savedPositions.selectedQuestId() != null) {
+                for (int i = 0; i < availableQuests.size(); i++) {
+                    if (availableQuests.get(i).id().equals(savedPositions.selectedQuestId())) {
+                        savedIndex = i;
+                        break;
+                    }
+                }
+            }
+            if (savedIndex < 0 && savedPositions.selectedQuestId() == null
+                    && savedPositions.selectedQuestIndex() >= 0 && savedPositions.selectedQuestIndex() < availableQuests.size()) {
+                savedIndex = savedPositions.selectedQuestIndex();
+            }
+            if (savedIndex >= 0) {
+                this.selectedQuestIndex = savedIndex;
+                this.selectedQuest = availableQuests.get(savedIndex);
+                this.view = savedPositions.dialogueOpen() ? View.DIALOGUE : View.LIST;
+            } else {
+                this.infoScrollOffset = 0;
             }
         }
 
-        if (questComponent.hasActiveQuest(playerId)) {
+        if (firstInit && selectedQuest == null && questComponent.hasActiveQuest(playerId)) {
             questComponent.getActiveQuest(playerId).ifPresent(activeData -> {
                 for (int i = 0; i < availableQuests.size(); i++) {
                     if (availableQuests.get(i).id().equals(activeData.questId())) {
                         this.selectedQuestIndex = i;
                         this.selectedQuest = availableQuests.get(i);
-                        if (savedPositions == null && i >= VISIBLE_QUESTS) {
-                            this.questScrollOffset = Math.min(i, availableQuests.size() - VISIBLE_QUESTS);
-                        }
                         break;
                     }
                 }
             });
         }
+
+        if (firstInit && availableQuests.size() == 1) {
+            this.selectedQuestIndex = 0;
+            this.selectedQuest = availableQuests.get(0);
+            this.view = View.DIALOGUE;
+        }
+
+        if (searchBox != null) searchText = searchBox.getValue();
+        searchBox = new ShadowlessEditBox(font, guiLeft + QuestScreenLayout.SEARCH_X + 2, guiTop + QuestScreenLayout.SEARCH_Y + 2,
+                QuestScreenLayout.SEARCH_WIDTH - 4, QuestScreenLayout.SEARCH_HEIGHT - 2,
+                Component.translatable("gui.quest_api.journal_search"));
+        searchBox.setBordered(false);
+        searchBox.setTextColor(0x000000);
+        searchBox.setMaxLength(256);
+        searchBox.setHint(Component.translatable("gui.quest_api.journal_search"));
+        searchBox.setValue(searchText);
+        searchBox.setResponder(query -> {
+            searchText = query;
+            listView.setScrollOffset(0);
+        });
+        addRenderableWidget(searchBox);
+
+        listView.setBounds(guiLeft + QuestScreenLayout.LIST_X, guiTop + QuestScreenLayout.LIST_Y, QuestScreenLayout.LIST_WIDTH,
+                guiLeft + QuestScreenLayout.LIST_SCROLLBAR_X, guiTop + QuestScreenLayout.LIST_SCROLLBAR_Y,
+                QuestScreenLayout.LIST_SCROLLBAR_HEIGHT);
+        infoScrollbar.setBounds(guiLeft + QuestScreenLayout.DIALOGUE_SCROLLBAR_X, guiTop + QuestScreenLayout.DIALOGUE_SCROLLBAR_Y,
+                QuestScreenLayout.DIALOGUE_SCROLLBAR_HEIGHT);
+        rewardStrip.setBounds(guiLeft + QuestScreenLayout.DIALOGUE_REWARDS_X, guiTop + QuestScreenLayout.DIALOGUE_REWARDS_Y,
+                QuestScreenLayout.DIALOGUE_REWARDS_WIDTH);
+        filterPanel.setPosition(guiLeft + QuestScreenLayout.FILTER_PANEL_X, guiTop + QuestScreenLayout.FILTER_PANEL_Y);
+
+        if (savedPositions != null) {
+            refreshVisibleQuests();
+            listView.setRows(buildListRows());
+            listView.setScrollOffset(savedPositions.questScrollOffset());
+            rewardStrip.setOffset(savedPositions.rewardStripOffset());
+            lastSelectedIndex = selectedQuestIndex;
+            pendingRewardStripOffset = savedPositions.rewardStripOffset();
+        }
+        applyView();
+    }
+
+    private int pendingRewardStripOffset = -1;
+
+    private void applyView() {
+        boolean list = view == View.LIST;
+        searchBox.setVisible(list);
+        searchBox.active = list;
+        if (!list) {
+            searchBox.setFocused(false);
+            if (getFocused() == searchBox) setFocused(null);
+            filterPanel.close();
+        }
+    }
+
+    private void openList() {
+        view = View.LIST;
+        activePickerRewardIndex = null;
+        activePickerTaskIndex = null;
+        applyView();
+    }
+
+    private void openDialogue(int questIndex) {
+        if (questIndex != selectedQuestIndex) {
+            selectedQuestIndex = questIndex;
+            selectedQuest = availableQuests.get(questIndex);
+            infoScrollOffset = 0;
+            rewardStrip.setOffset(0);
+        }
+        view = View.DIALOGUE;
+        applyView();
+    }
+
+    private int windowWidth() {
+        return view == View.LIST ? QuestScreenLayout.QUEST_LIST_WIDTH : QuestScreenLayout.QUEST_DIALOGUE_WIDTH;
+    }
+
+    private int windowHeight() {
+        return view == View.LIST ? QuestScreenLayout.QUEST_LIST_HEIGHT : QuestScreenLayout.QUEST_DIALOGUE_HEIGHT;
+    }
+
+    private boolean isQuestActive(Quest quest) {
+        return isLineRootQuest(quest)
+                ? acceptedRoots.contains(quest.id()) && !claimedRoots.contains(quest.id())
+                : questComponent.getActiveQuest(playerId).map(data -> data.questId().equals(quest.id())).orElse(false);
+    }
+
+    private ListStatus listStatus(Quest quest) {
+        if (isQuestActive(quest)) return ListStatus.ACCEPTED;
+        if (isFinished(quest)) return ListStatus.COMPLETED;
+        if (isQuestLocked(quest) || isQuestNotOffered(quest)) return ListStatus.LOCKED;
+        return ListStatus.OPEN;
+    }
+
+    private String searchValue(Quest quest, String key) {
+        return switch (key) {
+            case "mod_id" -> quest.id().getNamespace();
+            case "tier" -> String.valueOf(quest.tier());
+            case "quest_id" -> quest.id().toString();
+            case "status" -> listStatus(quest).name().toLowerCase(java.util.Locale.ROOT);
+            default -> null;
+        };
+    }
+
+    private void refreshVisibleQuests() {
+        List<Integer> statusFiltered = new ArrayList<>();
+        for (int i = 0; i < availableQuests.size(); i++) {
+            if (filterPanel.accepts(listStatus(availableQuests.get(i)))) statusFiltered.add(i);
+        }
+        visibleQuestIndices.clear();
+        Function<Integer, String> name = i -> availableQuests.get(i).getDisplayName().getString();
+        visibleQuestIndices.addAll(filterPanel.sortOrder().sort(QuestSearch.filter(statusFiltered, searchText, name,
+                (i, key) -> searchValue(availableQuests.get(i), key)), name));
+    }
+
+    private List<QuestListView.Row> buildListRows() {
+        List<QuestListView.Row> rows = new ArrayList<>();
+        for (int questIndex : visibleQuestIndices) {
+            Quest quest = availableQuests.get(questIndex);
+            ListStatus status = listStatus(quest);
+            Optional<ResourceLocation> icon = Optional.empty();
+            List<Component> iconTooltip = List.of();
+            NineSliceButton.State state = NineSliceButton.State.DISABLED;
+            switch (status) {
+                case OPEN -> state = NineSliceButton.State.NORMAL;
+                case ACCEPTED -> {
+                    state = NineSliceButton.State.ACTIVE;
+                    icon = Optional.of(WHITE_CHECKMARK_TEXTURE);
+                }
+                case COMPLETED -> icon = Optional.of(GREEN_CHECKMARK_TEXTURE);
+                case LOCKED -> {
+                    if (isQuestLocked(quest)) {
+                        icon = Optional.of(QUEST_LOCKED_TEXTURE);
+                        iconTooltip = List.of(Component.translatable("gui.quest_api.quest_locked"));
+                    }
+                }
+            }
+            rows.add(new QuestListView.Row(quest.getDisplayName(), state, icon, iconTooltip));
+        }
+        return rows;
     }
 
     @Override
@@ -480,9 +555,6 @@ public class QuestScreen extends Screen {
             taskEffectIndices.clear();
             taskEffectLists.clear();
             taskEffectIconBounds.clear();
-            rewardItemIndices.clear();
-            rewardItemLists.clear();
-            rewardDisplayItemCache.clear();
             enhanceOperationIndices.clear();
             enhanceIconBounds.clear();
             selectedPoolChoices.clear();
@@ -553,19 +625,6 @@ public class QuestScreen extends Screen {
                 }
             }
         }
-
-        lootTableRotationTicks++;
-        if (lootTableRotationTicks >= ENTITY_ROTATION_TICKS) {
-            lootTableRotationTicks = 0;
-            for (Map.Entry<Integer, List<ItemStack>> entry : rewardItemLists.entrySet()) {
-                int rewardIndex = entry.getKey();
-                List<ItemStack> items = entry.getValue();
-                if (items.size() > 1) {
-                    int currentIndex = rewardItemIndices.getOrDefault(rewardIndex, 0);
-                    rewardItemIndices.put(rewardIndex, (currentIndex + 1) % items.size());
-                }
-            }
-        }
     }
 
     @Override
@@ -577,33 +636,183 @@ public class QuestScreen extends Screen {
         this.lastMouseY = mouseY;
 
         hoverAreas.clear();
-        choiceAreas.clear();
         pickerOpenAreas.clear();
         lineOptionAreas.clear();
 
-        graphics.blit(TEXTURE, guiLeft, guiTop, 0, 0, guiWidth, GUI_HEIGHT, TEXTURE_SIZE, TEXTURE_SIZE);
-        graphics.drawString(font, title, guiLeft + 8, guiTop + 4, 0x404040, false);
-
-        renderQuestList(graphics, mouseX, mouseY);
-
-        if (selectedQuest != null) {
-            if (activePickerRewardIndex != null || activePickerTaskIndex != null) {
-                renderItemPicker(graphics, mouseX, mouseY);
-            } else {
-                renderQuestInfo(graphics, mouseX, mouseY);
-            }
+        if (view == View.DIALOGUE && selectedQuest == null) {
+            openList();
         }
 
-        renderClaimButton(graphics, mouseX, mouseY);
+        boolean pickerOpen = activePickerRewardIndex != null || activePickerTaskIndex != null;
+        boolean overlayOpen = confirmDismissOpen || pickerOpen || filterPanel.isOpen();
+        int baseMouseX = overlayOpen ? -1 : mouseX;
+        int baseMouseY = overlayOpen ? -1 : mouseY;
+
+        if (view == View.LIST) {
+            graphics.blit(QuestScreenLayout.QUEST_LIST_TEXTURE, guiLeft, guiTop, 0, 0,
+                    QuestScreenLayout.QUEST_LIST_WIDTH, QuestScreenLayout.QUEST_LIST_HEIGHT, TEXTURE_SIZE, TEXTURE_SIZE);
+            renderListView(graphics, baseMouseX, baseMouseY);
+            // Not super.render(): on this NeoForge build it always runs the full-screen blur pass.
+            searchBox.render(graphics, mouseX, mouseY, partialTick);
+        } else {
+            graphics.blit(QuestScreenLayout.QUEST_DIALOGUE_TEXTURE, guiLeft, guiTop, 0, 0,
+                    QuestScreenLayout.QUEST_DIALOGUE_WIDTH, QuestScreenLayout.QUEST_DIALOGUE_HEIGHT, TEXTURE_SIZE, TEXTURE_SIZE);
+            renderDialogueView(graphics, baseMouseX, baseMouseY);
+        }
 
         if (openedFromMerchant) {
-            renderTradeButton(graphics, mouseX, mouseY);
+            renderScreenTabs(graphics, baseMouseX, baseMouseY);
         }
 
-        renderTooltips(graphics, mouseX, mouseY);
+        if (pickerOpen && selectedQuest != null) {
+            hoverAreas.clear();
+            renderItemPicker(graphics, mouseX, mouseY);
+        }
+
+        if (!filterPanel.isOpen() && !confirmDismissOpen) {
+            // The picker overlay sits at z 400, so its tooltips have to be lifted above it.
+            graphics.pose().pushPose();
+            graphics.pose().translate(0, 0, pickerOpen ? 400 : 0);
+            renderTooltips(graphics, mouseX, mouseY);
+            graphics.pose().popPose();
+        }
+        filterPanel.render(graphics, font, mouseX, mouseY);
 
         if (confirmDismissOpen) {
-            renderConfirmDismissDialog(graphics, mouseX, mouseY);
+            CONFIRM_DIALOG.render(graphics, font, windowCenterX(), windowCenterY(), mouseX, mouseY);
+        }
+    }
+
+    private void renderListView(GuiGraphics graphics, int mouseX, int mouseY) {
+        NineSliceButton.draw(graphics, font, WIDGETS, guiLeft + QuestScreenLayout.FILTER_BUTTON_X,
+                guiTop + QuestScreenLayout.FILTER_BUTTON_Y, QuestScreenLayout.FILTER_BUTTON_WIDTH,
+                Component.translatable("gui.quest_api.filter"), Optional.empty(), true, filterPanel.isFiltering(),
+                mouseX, mouseY);
+
+        refreshVisibleQuests();
+        listView.setRows(buildListRows());
+        listView.render(graphics, font, mouseX, mouseY,
+                (x, y, w, h, tooltip) -> hoverAreas.add(new HoverArea(x, y, w, h, tooltip)));
+    }
+
+    private void renderDialogueView(GuiGraphics graphics, int mouseX, int mouseY) {
+        NineSliceButton.draw(graphics, font, WIDGETS, guiLeft + QuestScreenLayout.BACK_BUTTON_X,
+                guiTop + QuestScreenLayout.BACK_BUTTON_Y, QuestScreenLayout.BACK_BUTTON_WIDTH,
+                Component.translatable("gui.quest_api.quest_list"), Optional.empty(), availableQuests.size() > 1, false,
+                mouseX, mouseY);
+
+        Component questName = selectedQuest.getDisplayName();
+        int titleX = guiLeft + QuestScreenLayout.TITLE_X;
+        int titleY = guiTop + QuestScreenLayout.TITLE_Y;
+        boolean titleHovered = mouseX >= titleX && mouseX < titleX + QuestScreenLayout.TITLE_WIDTH
+                && mouseY >= titleY && mouseY < titleY + QuestScreenLayout.TITLE_HEIGHT;
+        MarqueeText.render(graphics, font, questName, titleX + 2, titleY + 2, QuestScreenLayout.TITLE_WIDTH - 4, 0x404040,
+                false, titleHovered, titleHover.since(titleHovered ? questName.getString() : null));
+
+        renderQuestInfo(graphics, mouseX, mouseY);
+        renderRewardStrip(graphics, mouseX, mouseY);
+        renderBottomBar(graphics, mouseX, mouseY);
+    }
+
+    private Component acceptButtonLabel() {
+        return Component.translatable(selectedQuest != null && isQuestActive(selectedQuest)
+                ? "gui.quest_api.abandon" : "gui.quest_api.accept");
+    }
+
+    private Optional<Component> acceptBlockedReason() {
+        Quest quest = selectedQuest;
+        if (quest == null) return Optional.of(Component.empty());
+        if (isFinished(quest)) return Optional.of(Component.translatable("gui.quest_api.quest_already_completed"));
+        if (isQuestLocked(quest)) return Optional.of(Component.translatable("gui.quest_api.quest_locked"));
+        if (isQuestNotOffered(quest)) return Optional.of(Component.translatable("gui.quest_api.quest_screen.not_offered"));
+        if (isLineRootQuest(quest)) {
+            return acceptedRoots.contains(quest.id()) && claimedRoots.contains(quest.id())
+                    ? Optional.of(Component.translatable("gui.quest_api.quest_already_completed")) : Optional.empty();
+        }
+        if (!isQuestActive(quest) && questComponent.hasActiveQuest(playerId)) {
+            return Optional.of(Component.translatable("gui.quest_api.quest_blocked_other_active"));
+        }
+        return Optional.empty();
+    }
+
+    private int barButtonWidth(Component label) {
+        return Math.max(BAR_BUTTON_MIN_WIDTH, font.width(label) + 16);
+    }
+
+    private int acceptButtonX() {
+        return guiLeft + QuestScreenLayout.BAR_X;
+    }
+
+    private int claimButtonX() {
+        return guiLeft + QuestScreenLayout.BAR_X + QuestScreenLayout.BAR_WIDTH
+                - barButtonWidth(Component.translatable("gui.quest_api.claim"));
+    }
+
+    private void renderBottomBar(GuiGraphics graphics, int mouseX, int mouseY) {
+        int barY = guiTop + QuestScreenLayout.BAR_Y;
+        Component acceptLabel = acceptButtonLabel();
+        Optional<Component> blocked = acceptBlockedReason();
+        boolean acceptHovered = NineSliceButton.draw(graphics, font, WIDGETS, acceptButtonX(), barY, barButtonWidth(acceptLabel),
+                acceptLabel, Optional.empty(), blocked.isEmpty(), false, mouseX, mouseY);
+        if (acceptHovered && blocked.isPresent() && !blocked.get().getString().isEmpty()) {
+            hoverAreas.add(new HoverArea(acceptButtonX(), barY, barButtonWidth(acceptLabel), CommonGuiTextures.BUTTON_HEIGHT,
+                    List.of(blocked.get())));
+        }
+
+        Component claimLabel = Component.translatable("gui.quest_api.claim");
+        NineSliceButton.draw(graphics, font, WIDGETS, claimButtonX(), barY, barButtonWidth(claimLabel),
+                claimLabel, Optional.empty(), canClaimReward(), false, mouseX, mouseY);
+    }
+
+    private void onAcceptButton() {
+        Quest quest = selectedQuest;
+        if (quest == null || acceptBlockedReason().isPresent()) return;
+
+        if (isLineRootQuest(quest)) {
+            if (!acceptedRoots.contains(quest.id())) {
+                sendAcceptPacket(quest.id());
+            } else if (!claimedRoots.contains(quest.id())) {
+                ResourceLocation rootId = quest.id();
+                confirmDismissOpen = true;
+                confirmDismissAction = () -> ClientPacketSender.sendDismissQuestLineRoot(entityId, rootId);
+            }
+        } else {
+            boolean isActive = questComponent.getActiveQuest(playerId)
+                    .map(data -> data.questId().equals(quest.id()))
+                    .orElse(false);
+
+            if (isActive) {
+                confirmDismissOpen = true;
+                confirmDismissAction = this::sendDismissPacket;
+            } else if (!questComponent.hasActiveQuest(playerId)) {
+                sendAcceptPacket(quest.id());
+            }
+        }
+    }
+
+    private int tradeTabX() {
+        return guiLeft + QuestScreenLayout.TRADE_TAB_X;
+    }
+
+    private int tradeTabY() {
+        return guiTop + QuestScreenLayout.TRADE_TAB_Y;
+    }
+
+    private boolean overTradeTab(double mouseX, double mouseY) {
+        return ScreenTab.contains(tradeTabX(), tradeTabY(), mouseX, mouseY);
+    }
+
+    private void renderScreenTabs(GuiGraphics graphics, int mouseX, int mouseY) {
+        renderScreenTab(graphics, tradeTabX(), ScreenTab.TRADE_ICON, "gui.quest_api.trade", false, mouseX, mouseY);
+        renderScreenTab(graphics, tradeTabX() + ScreenTab.STEP, ScreenTab.QUESTS_ICON, "gui.quest_api.quests", true, mouseX, mouseY);
+    }
+
+    private void renderScreenTab(GuiGraphics graphics, int x, ResourceLocation icon, String labelKey, boolean selected, int mouseX, int mouseY) {
+        boolean hovered = ScreenTab.contains(x, tradeTabY(), mouseX, mouseY);
+        ScreenTab.render(graphics, CommonGuiTextures.QUEST_SCREEN_TABS, x, tradeTabY(), icon, selected, hovered);
+        if (hovered) {
+            hoverAreas.add(new HoverArea(x, tradeTabY(), ScreenTab.WIDTH, ScreenTab.HEIGHT - ScreenTab.WINDOW_OVERLAP,
+                    List.of(Component.translatable(labelKey))));
         }
     }
 
@@ -613,111 +822,6 @@ public class QuestScreen extends Screen {
 
     private boolean isQuestNotOffered(Quest quest) {
         return notOfferedQuests.contains(quest.id());
-    }
-
-    private void renderQuestList(GuiGraphics graphics, int mouseX, int mouseY) {
-        int maxScroll = Math.max(0, availableQuests.size() - VISIBLE_QUESTS);
-        questScrollOffset = Math.max(0, Math.min(questScrollOffset, maxScroll));
-
-        int hoveredIndexThisFrame = -1;
-        for (int i = 0; i < VISIBLE_QUESTS; i++) {
-            int questIndex = questScrollOffset + i;
-            if (questIndex >= availableQuests.size()) continue;
-            int slotY = guiTop + QUEST_LIST_Y + (i * CHECKBOX_SIZE);
-            int nameBoxX = guiLeft + 28;
-            if (mouseX >= nameBoxX && mouseX < nameBoxX + questBoxWidth
-                    && mouseY >= slotY && mouseY < slotY + QUEST_BOX_HEIGHT) {
-                hoveredIndexThisFrame = questIndex;
-            }
-        }
-        if (hoveredIndexThisFrame != hoveredNameBoxIndex) {
-            hoveredNameBoxIndex = hoveredIndexThisFrame;
-            nameBoxHoverStartMs = System.currentTimeMillis();
-        }
-
-        for (int i = 0; i < VISIBLE_QUESTS; i++) {
-            int questIndex = questScrollOffset + i;
-            int slotY = guiTop + QUEST_LIST_Y + (i * CHECKBOX_SIZE);
-            int checkboxX = guiLeft + QUEST_LIST_X;
-            int nameBoxX = guiLeft + 28;
-
-            if (questIndex < availableQuests.size()) {
-                Quest quest = availableQuests.get(questIndex);
-                boolean isActive = isLineRootQuest(quest)
-                        ? acceptedRoots.contains(quest.id()) && !claimedRoots.contains(quest.id())
-                        : questComponent.getActiveQuest(playerId)
-                                .map(data -> data.questId().equals(quest.id()))
-                                .orElse(false);
-                boolean isCompleted = isFinished(quest);
-                boolean isLocked = !isCompleted && isQuestLocked(quest);
-                boolean isNotOffered = !isCompleted && !isLocked && isQuestNotOffered(quest);
-
-                int stateBoxV = isActive ? STATE_BOX_ACCEPTED_V
-                        : (isCompleted || isLocked || isNotOffered) ?STATE_BOX_FINISHED_OR_LOCKED_V
-                        : STATE_BOX_OPEN_V;
-                graphics.blit(TEXTURE, checkboxX, slotY, STATE_BOX_U, stateBoxV,
-                        (nameBoxX - checkboxX) + questBoxWidth, QUEST_BOX_HEIGHT, TEXTURE_SIZE, TEXTURE_SIZE);
-
-                if (isActive) {
-                    graphics.blit(WHITE_CHECKMARK_TEXTURE, checkboxX + CHECKMARK_INSET, slotY + CHECKMARK_INSET,
-                            0, 0, CHECKMARK_SOURCE_SIZE, CHECKMARK_SOURCE_SIZE, CHECKMARK_SOURCE_SIZE, CHECKMARK_SOURCE_SIZE);
-                } else if (isCompleted) {
-                    graphics.blit(GREEN_CHECKMARK_TEXTURE, checkboxX + CHECKMARK_INSET, slotY + CHECKMARK_INSET,
-                            0, 0, CHECKMARK_SOURCE_SIZE, CHECKMARK_SOURCE_SIZE, CHECKMARK_SOURCE_SIZE, CHECKMARK_SOURCE_SIZE);
-                } else if (isLocked) {
-                    graphics.blit(QUEST_LOCKED_TEXTURE, checkboxX + CHECKMARK_INSET, slotY + CHECKMARK_INSET,
-                            0, 0, CHECKMARK_SOURCE_SIZE, CHECKMARK_SOURCE_SIZE, CHECKMARK_SOURCE_SIZE, CHECKMARK_SOURCE_SIZE);
-                    hoverAreas.add(new HoverArea(checkboxX, slotY, CHECKBOX_SIZE, CHECKBOX_SIZE,
-                            List.of(Component.translatable("gui.quest_api.quest_locked"))));
-                }
-
-                String questName = quest.getDisplayName().getString();
-                int maxTextWidth = questBoxWidth - 6;
-                int textColor = isActive ? 0xFFFFFF : (isCompleted ? 0x808080 : 0x000000);
-
-                graphics.enableScissor(nameBoxX + 2, slotY + 1, nameBoxX + questBoxWidth - 2, slotY + QUEST_BOX_HEIGHT - 1);
-
-                if (hoveredNameBoxIndex == questIndex && font.width(questName) > maxTextWidth) {
-                    int maxScrollOffset = font.width(questName) - maxTextWidth + 10;
-                    long elapsedMs = System.currentTimeMillis() - nameBoxHoverStartMs;
-                    int scrollOffset = computeMarqueeOffset(elapsedMs, maxScrollOffset);
-                    graphics.drawString(font, questName, nameBoxX + 3 - scrollOffset, slotY + 6, textColor, false);
-                } else {
-                    String displayName = questName;
-                    if (font.width(questName) > maxTextWidth) {
-                        displayName = font.plainSubstrByWidth(questName, maxTextWidth - 6) + "...";
-                    }
-                    graphics.drawString(font, displayName, nameBoxX + 3, slotY + 6, textColor, false);
-                }
-
-                graphics.disableScissor();
-            } else {
-                graphics.blit(TEXTURE, checkboxX, slotY, STATE_BOX_U, STATE_BOX_FINISHED_OR_LOCKED_V,
-                        (nameBoxX - checkboxX) + questBoxWidth, QUEST_BOX_HEIGHT, TEXTURE_SIZE, TEXTURE_SIZE);
-            }
-        }
-
-        if (availableQuests.size() > VISIBLE_QUESTS) {
-            renderScrollbar(graphics, guiLeft + questScrollbarX, guiTop + QUEST_SCROLLBAR_Y,
-                    QUEST_SCROLLBAR_WIDTH, QUEST_SCROLLBAR_HEIGHT,
-                    questScrollOffset, maxScroll);
-        }
-    }
-
-    private int computeMarqueeOffset(long elapsedMs, int maxScrollOffset) {
-        if (maxScrollOffset <= 0) return 0;
-        long scrollDurationMs = maxScrollOffset * SCROLL_STEP_MS;
-        long cycleMs = SCROLL_DELAY_MS + scrollDurationMs + SCROLL_PAUSE_MS + scrollDurationMs + SCROLL_PAUSE_MS;
-        long t = elapsedMs % cycleMs;
-
-        if (t < SCROLL_DELAY_MS) return 0;
-        t -= SCROLL_DELAY_MS;
-        if (t < scrollDurationMs) return (int) (t / SCROLL_STEP_MS);
-        t -= scrollDurationMs;
-        if (t < SCROLL_PAUSE_MS) return maxScrollOffset;
-        t -= SCROLL_PAUSE_MS;
-        if (t < scrollDurationMs) return (int) (maxScrollOffset - t / SCROLL_STEP_MS);
-        return 0;
     }
 
     private boolean isFinished(Quest quest) {
@@ -758,14 +862,6 @@ public class QuestScreen extends Screen {
                 guiLeft + INFO_BOX_X + infoBoxWidth - 1, guiTop + INFO_BOX_Y + INFO_BOX_HEIGHT - 1);
 
         int currentY = infoY - infoScrollOffset;
-
-        List<FormattedCharSequence> nameLines = font.split(
-                selectedQuest.getDisplayName().copy().withStyle(ChatFormatting.BOLD), infoWidth);
-        for (var line : nameLines) {
-            graphics.drawString(font, line, infoX, currentY, 0x000000, false);
-            currentY += 10;
-        }
-        currentY += 4;
 
         List<FormattedCharSequence> descLines = font.split(getAnimatedDescription(), infoWidth);
         for (var line : descLines) {
@@ -975,6 +1071,17 @@ public class QuestScreen extends Screen {
                         .orElse(true);
                 if (!itemStack.isEmpty()) {
                     int pickerIconX = iconX + SELECTION_ICON_X_OFFSET;
+                    // Always offer the picker, even with one matching stack, otherwise the server consumes whichever it hits first.
+                    // A locked task or a choice_group member skips the "has matching items" check.
+                    boolean pickable = minecraft.player != null && isSelectedQuestActive() && !taskLocked
+                            && (task.choiceGroup().isPresent() || bringTask.countMatchingItems(minecraft.player.getInventory().items) > 0)
+                            && currentY >= guiTop + INFO_BOX_Y && currentY + 16 <= guiTop + INFO_BOX_Y + INFO_BOX_HEIGHT;
+                    if (pickable) {
+                        boolean picked = task.choiceGroup().isPresent() ? isChosenAlternative
+                                : !selectedBringItemSlots.getOrDefault(taskIndex, List.of()).isEmpty();
+                        SlotTextures.renderLarge(graphics, pickerIconX - 2, currentY, SlotTextures.State.of(picked,
+                                SlotTextures.overLarge(pickerIconX - 2, currentY, mouseX, mouseY)));
+                    }
                     if (!renderTextureOverride(graphics, bringTask.textureOverrideId(), pickerIconX - 2, currentY, complete)) {
                         graphics.renderItem(itemStack, pickerIconX - 2, currentY);
                         if (complete && isChosenAlternative) {
@@ -988,15 +1095,8 @@ public class QuestScreen extends Screen {
                     }
                     textX = iconX + 18 + SELECTION_TEXT_X_OFFSET;
 
-                    // Always offer the picker, even with one matching stack, otherwise the server consumes whichever it hits first.
-                    // A locked task or a choice_group member skips the "has matching items" check.
-                    if (minecraft.player != null && isSelectedQuestActive() && !taskLocked
-                            && (task.choiceGroup().isPresent() || bringTask.countMatchingItems(minecraft.player.getInventory().items) > 0)
-                            && currentY >= guiTop + INFO_BOX_Y && currentY + 16 <= guiTop + INFO_BOX_Y + INFO_BOX_HEIGHT) {
-                        if (isChosenAlternative) {
-                            renderSelectionBorder(graphics, pickerIconX - 2, currentY);
-                        }
-                        pickerOpenAreas.add(new PickerOpenArea(false, i,
+                    if (pickable) {
+                        pickerOpenAreas.add(new PickerOpenArea(i,
                                 pickerIconX - 2 - SELECTION_INSET, currentY - SELECTION_INSET, SELECTION_SIZE, SELECTION_SIZE));
                     }
                 }
@@ -1333,33 +1433,14 @@ public class QuestScreen extends Screen {
             }
         }
 
-        currentY += 6;
-
-        graphics.drawString(font, Component.translatable("gui.quest_api.rewards")
-                .withStyle(ChatFormatting.UNDERLINE), infoX, currentY, 0x000000, false);
-        currentY += 14;
-
-        List<QuestReward> rewards = selectedQuest.rewards();
-        for (int i = 0; i < rewards.size(); i++) {
-            int rowStartY = currentY;
-            currentY = renderReward(graphics, rewards.get(i), i, infoX, currentY, infoWidth, mouseX, mouseY);
-            currentY = Math.max(currentY, rowStartY + 16 + SELECTION_INSET + 3);
-        }
-
-        if (!selectedQuest.rewardChoicePools().isEmpty()) {
-            currentY = renderRewardChoicePools(graphics, infoX, currentY, infoWidth, mouseX, mouseY);
-        }
-
         measuredInfoQuest = selectedQuest;
         measuredInfoHeight = currentY - (infoY - infoScrollOffset);
 
         graphics.disableScissor();
 
-        if (maxInfoScroll > 0) {
-            renderScrollbar(graphics, guiLeft + infoScrollbarX, guiTop + INFO_SCROLLBAR_Y,
-                    INFO_SCROLLBAR_WIDTH, INFO_SCROLLBAR_HEIGHT,
-                    infoScrollOffset, maxInfoScroll);
-        }
+        infoScrollbar.setMax(maxInfoScroll);
+        infoScrollbar.setValue(infoScrollOffset);
+        infoScrollbar.render(graphics);
     }
 
     private static final int LINE_OPTION_ICON_SIZE = 16;
@@ -1379,15 +1460,14 @@ public class QuestScreen extends Screen {
                 rowY += LINE_OPTION_STEP;
             }
             int iconX = startX + offset;
-
+            boolean isResolved = resolvedLines.contains(option.id());
+            SlotTextures.renderSmall(graphics, iconX, rowY, SlotTextures.State.of(
+                    !isResolved && activeLine.equals(Optional.of(option.id())),
+                    !isResolved && SlotTextures.overSmall(iconX, rowY, mouseX, mouseY)));
             graphics.blit(option.iconTextureId(), iconX, rowY, 0, 0,
                     LINE_OPTION_ICON_SIZE, LINE_OPTION_ICON_SIZE, LINE_OPTION_ICON_SIZE, LINE_OPTION_ICON_SIZE);
-
-            boolean isResolved = resolvedLines.contains(option.id());
             if (isResolved) {
                 renderCompletionBadge(graphics, iconX, rowY);
-            } else if (activeLine.equals(Optional.of(option.id()))) {
-                renderSelectionBorder(graphics, iconX, rowY);
             }
 
             if (rowY >= guiTop + INFO_BOX_Y && rowY + LINE_OPTION_ICON_SIZE <= guiTop + INFO_BOX_Y + INFO_BOX_HEIGHT) {
@@ -1459,10 +1539,6 @@ public class QuestScreen extends Screen {
 
         int height = 0;
 
-        List<FormattedCharSequence> nameLines = font.split(
-                selectedQuest.getDisplayName().copy().withStyle(ChatFormatting.BOLD), infoBoxWidth - 8);
-        height += nameLines.size() * 10 + 4;
-
         List<FormattedCharSequence> descLines = font.split(getAnimatedDescription(), infoBoxWidth - 8);
         height += descLines.size() * 10 + 6;
 
@@ -1530,310 +1606,7 @@ public class QuestScreen extends Screen {
             }
         }
 
-        height += 6;
-        height += 14;
-
-        for (QuestReward reward : selectedQuest.rewards()) {
-            height += Math.max(rewardRowHeight(reward, false), 16 + SELECTION_INSET + 3);
-        }
-
-        for (RewardChoicePool pool : selectedQuest.rewardChoicePools()) {
-            height += 12;
-            for (RewardChoicePool.Option option : pool.options()) {
-                if (option.isAvailable()) {
-                    height += rewardRowHeight(option.reward(), true);
-                }
-            }
-            height += 4;
-        }
-
         return height;
-    }
-
-    private int rewardRowHeight(QuestReward reward, boolean inPool) {
-        boolean hasIcon = rewardHasIcon(reward);
-        int textWidth = hasIcon ? (infoBoxWidth - 8 - 20 - SELECTION_TEXT_X_OFFSET) : (infoBoxWidth - 8);
-        String displayText = RewardTexts.text(reward).getString();
-        String rewardStr = hasIcon ? displayText : "• " + displayText;
-        List<FormattedCharSequence> rewardLines = font.split(Component.literal(rewardStr), textWidth);
-        int lineHeight = 4 + rewardLines.size() * 10 + 4;
-        TargetItemReward targeted = TargetItemReward.picker(reward);
-        return targeted != null ? Math.max(lineHeight, SELECTION_SIZE + 3) : lineHeight;
-    }
-
-    private int renderReward(GuiGraphics graphics, QuestReward reward, int rewardIndex, int x, int y, int maxWidth, int mouseX, int mouseY) {
-        if (reward instanceof LootTableReward lootReward) {
-            return renderLootTableReward(graphics, lootReward, x, y, maxWidth, mouseX, mouseY);
-        }
-
-        TargetItemReward targeted = TargetItemReward.picker(reward);
-        if (targeted != null && rewardIndex >= 0) {
-            return renderTargetItemReward(graphics, reward, targeted, rewardIndex, x, y, maxWidth);
-        }
-
-        int iconX = x + SELECTION_ICON_X_OFFSET - 2;
-        int textX = x + 18 + SELECTION_TEXT_X_OFFSET;
-        int wrapWidth = maxWidth - 20 - SELECTION_TEXT_X_OFFSET;
-
-        if (reward instanceof OperationBundleReward bundle && reward.textureOverrideId().isEmpty()) {
-            EnhanceOperation current = getCurrentEnhanceOperation(Math.max(rewardIndex, 0), bundle);
-            if (rewardIndex >= 0) {
-                enhanceIconBounds.put(rewardIndex, new int[]{iconX, y});
-            }
-            if (current == null || !renderTargetItemPlaceholderIcon(graphics, current, iconX, y)) {
-                graphics.blit(RepairItemReward.DEFAULT_TEXTURE, iconX, y, 0, 0, 16, 16, 16, 16);
-            }
-
-            List<FormattedCharSequence> bundleLines = font.split(Component.literal(RewardTexts.text(reward).getString()), wrapWidth);
-            for (int lineIdx = 0; lineIdx < bundleLines.size(); lineIdx++) {
-                graphics.drawString(font, bundleLines.get(lineIdx), textX, y + 4 + (lineIdx * 10), 0x404040, false);
-            }
-            return y + 4 + bundleLines.size() * 10 + 4;
-        }
-
-        if (reward.textureOverrideId().isPresent()) {
-            graphics.blit(reward.textureOverrideId().get(), iconX, y, 0, 0, 16, 16, 16, 16);
-
-            Optional<ResourceLocation> skillTreeId = reward instanceof SkillExperienceReward skillExp
-                    ? Optional.of(skillExp.skillTreeId())
-                    : reward instanceof SkillLevelReward skillLevel ? Optional.of(skillLevel.skillTreeId()) : Optional.empty();
-            if (skillTreeId.isPresent() && y >= guiTop + INFO_BOX_Y && y + 16 <= guiTop + INFO_BOX_Y + INFO_BOX_HEIGHT) {
-                hoverAreas.add(new HoverArea(iconX, y, 16, 16,
-                        List.of(Component.literal(skillTreeId.get().toString()).withStyle(ChatFormatting.GRAY))));
-            }
-
-            String rewardStr = RewardTexts.text(reward).getString();
-            List<FormattedCharSequence> rewardLines = font.split(Component.literal(rewardStr), wrapWidth);
-            for (int lineIdx = 0; lineIdx < rewardLines.size(); lineIdx++) {
-                graphics.drawString(font, rewardLines.get(lineIdx), textX, y + 4 + (lineIdx * 10), 0x404040, false);
-            }
-            return y + 4 + rewardLines.size() * 10 + 4;
-        }
-
-        ItemStack cachedDisplayItem = rewardDisplayItemCache.computeIfAbsent(reward,
-                r -> r.getDisplayItem(displayRegistries()).orElse(ItemStack.EMPTY));
-        boolean isExperienceReward = reward instanceof ExperienceReward;
-
-        if (!cachedDisplayItem.isEmpty()) {
-            ItemStack stack = cachedDisplayItem;
-            graphics.renderItem(stack, iconX, y);
-
-            if (!isExperienceReward && y >= guiTop + INFO_BOX_Y && y + 16 <= guiTop + INFO_BOX_Y + INFO_BOX_HEIGHT) {
-                hoverAreas.add(new HoverArea(iconX, y, 16, 16,
-                        Screen.getTooltipFromItem(minecraft, stack)));
-            }
-
-            String rewardStr = RewardTexts.text(reward).getString();
-            List<FormattedCharSequence> rewardLines = font.split(Component.literal(rewardStr), wrapWidth);
-
-            for (int lineIdx = 0; lineIdx < rewardLines.size(); lineIdx++) {
-                graphics.drawString(font, rewardLines.get(lineIdx), textX, y + 4 + (lineIdx * 10), 0x404040, false);
-            }
-
-            return y + 4 + rewardLines.size() * 10 + 4;
-
-        } else if (reward instanceof StatusEffectReward effectReward) {
-            MobEffect effect = effectReward.getEffect();
-            if (effect != null) {
-                MobEffectTextureManager textureManager = minecraft.getMobEffectTextures();
-                TextureAtlasSprite sprite = textureManager.get(BuiltInRegistries.MOB_EFFECT.wrapAsHolder(effect));
-                graphics.blit(iconX, y, 0, 16, 16, sprite);
-
-                if (y >= guiTop + INFO_BOX_Y && y + 16 <= guiTop + INFO_BOX_Y + INFO_BOX_HEIGHT) {
-                    List<Component> effectTooltip = new ArrayList<>();
-
-                    String levelText = effectReward.amplifier() > 0 ? " " + com.qeapi.util.TextFormatting.toRomanNumeral(effectReward.amplifier() + 1) : "";
-                    effectTooltip.add(effect.getDisplayName().copy().append(levelText).withStyle(ChatFormatting.WHITE));
-
-                    String durationText = formatDuration(effectReward.duration());
-                    effectTooltip.add(Component.translatable("gui.quest_api.effect_duration", durationText)
-                            .withStyle(ChatFormatting.GRAY));
-
-                    effectTooltip.add(Component.translatable("gui.quest_api.effect_level", effectReward.amplifier() + 1)
-                            .withStyle(ChatFormatting.GRAY));
-
-                    effectReward.getEffectDescription().ifPresent(desc ->
-                            effectTooltip.add(desc.copy().withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC)));
-
-                    hoverAreas.add(new HoverArea(iconX, y, 16, 16, effectTooltip));
-                }
-
-                String rewardStr = RewardTexts.text(reward).getString();
-                List<FormattedCharSequence> rewardLines = font.split(Component.literal(rewardStr), wrapWidth);
-
-                for (int lineIdx = 0; lineIdx < rewardLines.size(); lineIdx++) {
-                    graphics.drawString(font, rewardLines.get(lineIdx), textX, y + 4 + (lineIdx * 10), 0x404040, false);
-                }
-                return y + 4 + rewardLines.size() * 10 + 4;
-            } else {
-                String rewardStr = "\u2022 " + RewardTexts.text(reward).getString();
-                List<FormattedCharSequence> rewardLines = font.split(Component.literal(rewardStr), maxWidth);
-
-                for (int lineIdx = 0; lineIdx < rewardLines.size(); lineIdx++) {
-                    graphics.drawString(font, rewardLines.get(lineIdx), x, y + 4 + (lineIdx * 10), 0x404040, false);
-                }
-                return y + 4 + rewardLines.size() * 10 + 4;
-            }
-        } else if (reward instanceof SkillExperienceReward || reward instanceof SkillLevelReward
-                || reward instanceof SetQuestGroupReward) {
-            Optional<ResourceLocation> skillTreeId = reward instanceof SkillExperienceReward skillExp
-                    ? Optional.of(skillExp.skillTreeId())
-                    : reward instanceof SkillLevelReward skillLevel ? Optional.of(skillLevel.skillTreeId()) : Optional.empty();
-            return renderSkillTreeReward(graphics, Optional.empty(), RewardTexts.text(reward).getString(), x, y, maxWidth, skillTreeId);
-        } else if (reward instanceof LevelZSkillLevelReward levelZSkillLevel) {
-            Optional<ResourceLocation> icon = LevelZCompat.isLoaded()
-                    ? Optional.of(LevelZCompat.skillIcon(levelZSkillLevel.skillId())) : Optional.empty();
-            return renderSkillTreeReward(graphics, icon, RewardTexts.text(reward).getString(), x, y, maxWidth, Optional.empty());
-        } else if (reward instanceof SpellScrollReward spellScrollReward && SpellEngineClientCompat.isLoaded()) {
-            return renderSpellScrollReward(graphics, spellScrollReward, x, y, maxWidth);
-        } else {
-            String rewardStr = "\u2022 " + RewardTexts.text(reward).getString();
-            List<FormattedCharSequence> rewardLines = font.split(Component.literal(rewardStr), maxWidth);
-
-            for (int lineIdx = 0; lineIdx < rewardLines.size(); lineIdx++) {
-                graphics.drawString(font, rewardLines.get(lineIdx), x, y + 4 + (lineIdx * 10), 0x404040, false);
-            }
-
-            return y + 4 + rewardLines.size() * 10 + 4;
-        }
-    }
-
-    private int renderSkillTreeReward(GuiGraphics graphics, Optional<ResourceLocation> icon, String rewardStr,
-                                       int x, int y, int maxWidth, Optional<ResourceLocation> tooltipId) {
-        int iconX = x + SELECTION_ICON_X_OFFSET - 2;
-        int textX = x + 18 + SELECTION_TEXT_X_OFFSET;
-        int wrapWidth = maxWidth - 20 - SELECTION_TEXT_X_OFFSET;
-
-        if (icon.isPresent()) {
-            graphics.blit(icon.get(), iconX, y, 0, 0, 16, 16, 16, 16);
-        } else {
-            graphics.renderItem(new ItemStack(Items.EXPERIENCE_BOTTLE), iconX, y);
-        }
-
-        if (tooltipId.isPresent() && y >= guiTop + INFO_BOX_Y && y + 16 <= guiTop + INFO_BOX_Y + INFO_BOX_HEIGHT) {
-            hoverAreas.add(new HoverArea(iconX, y, 16, 16,
-                    List.of(Component.literal(tooltipId.get().toString()).withStyle(ChatFormatting.GRAY))));
-        }
-
-        List<FormattedCharSequence> rewardLines = font.split(Component.literal(rewardStr), wrapWidth);
-        for (int lineIdx = 0; lineIdx < rewardLines.size(); lineIdx++) {
-            graphics.drawString(font, rewardLines.get(lineIdx), textX, y + 4 + (lineIdx * 10), 0x404040, false);
-        }
-
-        return y + 4 + rewardLines.size() * 10 + 4;
-    }
-
-    private int renderSpellScrollReward(GuiGraphics graphics, SpellScrollReward reward, int x, int y, int maxWidth) {
-        int iconX = x + SELECTION_ICON_X_OFFSET - 2;
-        int textX = x + 18 + SELECTION_TEXT_X_OFFSET;
-        int wrapWidth = maxWidth - 20 - SELECTION_TEXT_X_OFFSET;
-
-        graphics.renderItem(reward.picksFromBook() ? SpellEngineClientCompat.bookScrollItemStack(reward) : SpellEngineClientCompat.genericScrollItemStack(reward.pool()), iconX, y);
-
-        if (!reward.picksFromBook() && minecraft.level != null && y >= guiTop + INFO_BOX_Y && y + 16 <= guiTop + INFO_BOX_Y + INFO_BOX_HEIGHT) {
-            List<ResourceLocation> spells = reward.spellId().map(List::of).orElseGet(() ->
-                    reward.pool().map(pool -> SpellEngineClientCompat.spellsInPool(minecraft.level, pool,
-                            reward.tierMin(), reward.tierMax(), reward.excludedSpells())).orElse(List.of()));
-            if (!spells.isEmpty()) {
-                List<Component> tooltip = List.of(RewardTexts.text(reward).copy().withStyle(ChatFormatting.WHITE));
-                hoverAreas.add(reward.pool().isPresent()
-                        ? HoverArea.withSpellPool(iconX, y, 16, 16, tooltip, reward.pool().get(), spells)
-                        : HoverArea.withSpellPool(iconX, y, 16, 16, tooltip, spells));
-            }
-        }
-
-        String rewardStr = RewardTexts.text(reward).getString();
-        List<FormattedCharSequence> rewardLines = font.split(Component.literal(rewardStr), wrapWidth);
-        for (int lineIdx = 0; lineIdx < rewardLines.size(); lineIdx++) {
-            graphics.drawString(font, rewardLines.get(lineIdx), textX, y + 4 + (lineIdx * 10), 0x404040, false);
-        }
-
-        return y + 4 + rewardLines.size() * 10 + 4;
-    }
-
-    private int renderRewardChoicePools(GuiGraphics graphics, int x, int y, int maxWidth, int mouseX, int mouseY) {
-        List<RewardChoicePool> pools = selectedQuest.rewardChoicePools();
-        int currentY = y;
-
-        for (int poolIndex = 0; poolIndex < pools.size(); poolIndex++) {
-            RewardChoicePool pool = pools.get(poolIndex);
-            List<Integer> selected = selectedPoolChoices.computeIfAbsent(poolIndex, k -> new ArrayList<>());
-
-            boolean isPathChoice = !pool.options().isEmpty()
-                    && pool.options().stream().allMatch(option -> option.reward() instanceof SetQuestGroupReward);
-            int availableCount = (int) pool.options().stream().filter(RewardChoicePool.Option::isAvailable).count();
-            Component header = isPathChoice
-                    ? Component.translatable("gui.quest_api.choose_quest_path")
-                    : Component.translatable("gui.quest_api.choose_rewards",
-                            selected.size(), pool.pick(), availableCount);
-
-            graphics.drawString(font, header, x, currentY, 0x000000, false);
-            currentY += 12;
-
-            for (int optionIndex = 0; optionIndex < pool.options().size(); optionIndex++) {
-                if (!pool.options().get(optionIndex).isAvailable()) continue;
-                QuestReward option = pool.options().get(optionIndex).reward();
-                boolean isSelected = selected.contains(optionIndex);
-                int optionStartY = currentY;
-
-                currentY = renderReward(graphics, option, poolOptionKey(poolIndex, optionIndex), x, currentY, maxWidth, mouseX, mouseY);
-
-                boolean picker = TargetItemReward.picker(option) != null;
-                if (isSelected && rewardHasIcon(option) && !picker) {
-                    renderSelectionBorder(graphics, x + SELECTION_ICON_X_OFFSET - 2, optionStartY);
-                }
-                if (isPickerOptionLocked(option) && optionStartY >= guiTop + INFO_BOX_Y
-                        && currentY <= guiTop + INFO_BOX_Y + INFO_BOX_HEIGHT) {
-                    hoverAreas.add(new HoverArea(x - 2, optionStartY, maxWidth + 2, currentY - optionStartY,
-                            List.of(Component.translatable("gui.quest_api.no_valid_target_item").withStyle(ChatFormatting.RED))));
-                }
-
-                int boxTop = guiTop + INFO_BOX_Y;
-                int boxBottom = guiTop + INFO_BOX_Y + INFO_BOX_HEIGHT;
-                int areaTop = Math.max(optionStartY - 1, boxTop);
-                int areaBottom = Math.min(currentY, boxBottom);
-                if (areaBottom > areaTop) {
-                    choiceAreas.add(new ChoiceArea(poolIndex, optionIndex, x - 2, areaTop,
-                            maxWidth + 2, areaBottom - areaTop));
-                }
-            }
-
-            currentY += 4;
-        }
-
-        return currentY;
-    }
-
-    private int renderLootTableReward(GuiGraphics graphics, LootTableReward lootReward, int x, int y, int maxWidth, int mouseX, int mouseY) {
-        int iconX = x + SELECTION_ICON_X_OFFSET - 2;
-        int textX = x + 18 + SELECTION_TEXT_X_OFFSET;
-        int wrapWidth = maxWidth - 20 - SELECTION_TEXT_X_OFFSET;
-
-        if (!renderTextureOverride(graphics, lootReward.textureOverrideId(), iconX, y, false)) {
-            ItemStack displayItem = lootReward.getDisplayItem(displayRegistries()).orElse(ItemStack.EMPTY);
-            if (!displayItem.isEmpty()) {
-                graphics.renderItem(displayItem, iconX, y);
-            }
-
-            if (y >= guiTop + INFO_BOX_Y && y + 16 <= guiTop + INFO_BOX_Y + INFO_BOX_HEIGHT) {
-                List<Component> lootTooltip = new ArrayList<>();
-                lootTooltip.add(Component.translatable("gui.quest_api.loot_table_reward")
-                        .withStyle(ChatFormatting.GOLD));
-                lootTooltip.add(Component.literal(lootReward.lootTableId().toString())
-                        .withStyle(ChatFormatting.GRAY));
-                hoverAreas.add(new HoverArea(iconX, y, 16, 16, lootTooltip));
-            }
-        }
-
-        String formattedName = formatLootTableName(lootReward.lootTableId());
-        String rewardStr = Component.translatable("reward.quest_api.loot_table_formatted", formattedName).getString();
-        List<FormattedCharSequence> rewardLines = font.split(Component.literal(rewardStr), wrapWidth);
-
-        for (int lineIdx = 0; lineIdx < rewardLines.size(); lineIdx++) {
-            graphics.drawString(font, rewardLines.get(lineIdx), textX, y + 4 + (lineIdx * 10), 0x404040, false);
-        }
-
-        return y + 18;
     }
 
     private EnhanceOperation getCurrentEnhanceOperation(int rewardIndex, OperationBundleReward reward) {
@@ -1843,39 +1616,6 @@ public class QuestScreen extends Screen {
         return operations.get(index % operations.size());
     }
 
-    private boolean renderTargetItemPlaceholderIcon(GuiGraphics graphics, TargetItemReward targetItemReward, int x, int y) {
-        if (targetItemReward instanceof EnchantRandomlyReward || targetItemReward instanceof EnchantSpecificReward) {
-            graphics.renderItem(new ItemStack(Items.ENCHANTED_BOOK), x, y);
-            return true;
-        }
-        if (targetItemReward instanceof RepairItemReward) {
-            graphics.blit(RepairItemReward.DEFAULT_TEXTURE, x, y, 0, 0, 16, 16, 16, 16);
-            return true;
-        }
-        if (targetItemReward instanceof IncreasePowerLevelReward) {
-            if (!ModCompatUtil.isModLoaded("dungeon_difficulty")) return false;
-            graphics.blit(POWER_LEVEL_ICON, x, y, 0, 0, 16, 16, 16, 16);
-            return true;
-        }
-        if (targetItemReward instanceof IncreaseEnchantSlotsReward) {
-            graphics.blit(IncreaseEnchantSlotsReward.DEFAULT_TEXTURE, x, y, 0, 0, 16, 16, 16, 16);
-            return true;
-        }
-        if (targetItemReward instanceof SpellBindReward spellBind && SpellEngineClientCompat.isLoaded() && minecraft.player != null) {
-            renderSpellBindIcon(graphics, spellBind, x, y);
-            return true;
-        }
-        return false;
-    }
-
-    private void renderSpellBindIcon(GuiGraphics graphics, SpellBindReward spellBind, int x, int y) {
-        if (spellBind.spellId().isPresent()) {
-            graphics.blit(SpellEngineClientCompat.iconTexture(spellBind.spellId().get()), x, y, 0, 0, 16, 16, 16, 16);
-        } else {
-            graphics.renderItem(SpellEngineClientCompat.genericSpellBookItemStack(spellBind.spellPool().orElseThrow()), x, y);
-        }
-    }
-
     private HoverArea spellBindHoverArea(SpellBindReward spellBind, int x, int y) {
         if (spellBind.spellId().isPresent()) {
             return new HoverArea(x, y, 16, 16, SpellEngineClientCompat.tooltipLines(spellBind.spellId().get(), minecraft.player));
@@ -1883,84 +1623,6 @@ public class QuestScreen extends Screen {
         ResourceLocation pool = spellBind.spellPool().orElseThrow();
         List<Component> tooltip = List.of(SpellEngineClientCompat.spellBindText(spellBind, minecraft.player).copy().withStyle(ChatFormatting.WHITE));
         return HoverArea.withSpellPool(x, y, 16, 16, tooltip, pool, SpellEngineClientCompat.spellsInPool(minecraft.level, pool));
-    }
-
-    private int renderTargetItemReward(GuiGraphics graphics, QuestReward reward, TargetItemReward targeted,
-                                        int rewardIndex, int x, int y, int maxWidth) {
-        Integer slot = rewardIndex >= 0 ? selectedTargetSlots.get(rewardIndex) : null;
-        ItemStack chosen = ItemStack.EMPTY;
-        if (slot != null && minecraft.player != null && TargetItemReward.isCandidate(targeted, minecraft.player, slot)) {
-            chosen = TargetItemReward.stackAt(minecraft.player, slot);
-        }
-
-        int pickerIconX = x + SELECTION_ICON_X_OFFSET;
-
-        if (!renderTextureOverride(graphics, reward.textureOverrideId(), pickerIconX - 2, y, false)) {
-            boolean showSpellIcon = chosen.isEmpty() && reward instanceof SpellBindReward spellBind
-                    && SpellEngineClientCompat.isLoaded() && minecraft.player != null;
-
-            if (!chosen.isEmpty()) {
-                graphics.renderItem(chosen, pickerIconX - 2, y);
-                if (y >= guiTop + INFO_BOX_Y && y + 16 <= guiTop + INFO_BOX_Y + INFO_BOX_HEIGHT) {
-                    hoverAreas.add(new HoverArea(pickerIconX - 2, y, 16, 16, Screen.getTooltipFromItem(minecraft, chosen)));
-                }
-            } else if (showSpellIcon) {
-                renderSpellBindIcon(graphics, (SpellBindReward) reward, pickerIconX - 2, y);
-                if (minecraft.level != null && y >= guiTop + INFO_BOX_Y && y + 16 <= guiTop + INFO_BOX_Y + INFO_BOX_HEIGHT) {
-                    hoverAreas.add(spellBindHoverArea((SpellBindReward) reward, pickerIconX - 2, y));
-                }
-            } else {
-                TargetItemReward placeholderSource = targeted;
-                if (targeted instanceof OperationBundleReward enhanceReward && rewardIndex >= 0) {
-                    enhanceIconBounds.put(rewardIndex, new int[]{pickerIconX - 2, y});
-                    placeholderSource = getCurrentEnhanceOperation(rewardIndex, enhanceReward);
-                }
-
-                if (placeholderSource == null || !renderTargetItemPlaceholderIcon(graphics, placeholderSource, pickerIconX - 2, y)) {
-                    graphics.renderItem(PICKER_PLACEHOLDER_STACK, pickerIconX - 2, y);
-                }
-            }
-        }
-
-        boolean active = !isPoolOptionKey(rewardIndex) || isPoolOptionSelected(rewardIndex);
-        if (active) {
-            renderSelectionBorder(graphics, pickerIconX - 2, y);
-        }
-
-        boolean hasValidTarget = hasAnyValidCandidate(reward);
-        if (active && isSelectedQuestActive() && hasValidTarget
-                && y >= guiTop + INFO_BOX_Y && y + 16 <= guiTop + INFO_BOX_Y + INFO_BOX_HEIGHT) {
-            pickerOpenAreas.add(new PickerOpenArea(true, rewardIndex,
-                    pickerIconX - 2 - SELECTION_INSET, y - SELECTION_INSET, SELECTION_SIZE, SELECTION_SIZE));
-        }
-
-        String rewardStr = RewardTexts.text(reward).getString();
-        List<FormattedCharSequence> rewardLines = font.split(Component.literal(rewardStr), maxWidth - 20 - SELECTION_TEXT_X_OFFSET);
-        for (int lineIdx = 0; lineIdx < rewardLines.size(); lineIdx++) {
-            graphics.drawString(font, rewardLines.get(lineIdx), x + 18 + SELECTION_TEXT_X_OFFSET, y + 4 + (lineIdx * 10), 0x404040, false);
-        }
-        return Math.max(y + 4 + rewardLines.size() * 10 + 4, y + SELECTION_SIZE + 3);
-    }
-
-    private static boolean rewardHasIcon(QuestReward reward) {
-        return reward.textureOverrideId().isPresent()
-                || reward.getDisplayItem().isPresent()
-                || reward instanceof LootTableReward
-                || (reward instanceof StatusEffectReward statusEffectReward && statusEffectReward.getEffect() != null)
-                || reward instanceof SkillExperienceReward || reward instanceof SkillLevelReward
-                || (reward instanceof LevelZSkillLevelReward && LevelZCompat.isLoaded())
-                || reward instanceof SetQuestGroupReward
-                || (reward instanceof SpellScrollReward && SpellEngineClientCompat.isLoaded())
-                || reward instanceof TargetItemReward
-                || reward instanceof OperationBundleReward;
-    }
-
-    private void renderSelectionBorder(GuiGraphics graphics, int iconX, int iconY) {
-        graphics.pose().pushPose();
-        graphics.pose().translate(0, 0, 200);
-        graphics.blit(SELECTION_TEXTURE, iconX - SELECTION_INSET, iconY - SELECTION_INSET,
-                0, 0, SELECTION_SIZE, SELECTION_SIZE, SELECTION_SIZE, SELECTION_SIZE);
-        graphics.pose().popPose();
     }
 
     private boolean hasAnyValidCandidate(QuestTask task) {
@@ -2009,84 +1671,246 @@ public class QuestScreen extends Screen {
             }
         }
 
-        int panelX = guiLeft + INFO_BOX_X;
-        int panelY = guiTop + INFO_BOX_Y;
+        Component title = Component.translatable("gui.quest_api.pick_item");
+        Component emptyText = Component.translatable("gui.quest_api.no_matching_items");
+        int columns = Math.max(1, Math.min(PICKER_MAX_COLUMNS, candidateSlots.size()));
+        int rows = Math.max(1, (candidateSlots.size() + columns - 1) / columns);
+        int visibleRows = Math.min(rows, PICKER_MAX_VISIBLE_ROWS);
+        int gridWidth = columns * SlotTextures.SMALL_SIZE;
+        int gridHeight = visibleRows * SlotTextures.SMALL_SIZE;
+        int scrollbarSpace = rows > visibleRows ? Scrollbar.WIDTH + 2 : 0;
+        int innerWidth = Math.max(gridWidth + scrollbarSpace, font.width(title) + PICKER_GAP + PICKER_BACK_WIDTH);
+        if (candidateSlots.isEmpty()) innerWidth = Math.max(innerWidth, font.width(emptyText));
+        int panelWidth = innerWidth + 2 * NineSlicePanel.CORNER;
+        int headerHeight = CommonGuiTextures.BUTTON_HEIGHT + PICKER_GAP;
+        int panelHeight = headerHeight + gridHeight + 2 * NineSlicePanel.CORNER;
+        int panelX = guiLeft + (windowWidth() - panelWidth) / 2;
+        int panelY = guiTop + (windowHeight() - panelHeight) / 2;
+        int innerX = panelX + NineSlicePanel.CORNER;
+        int innerY = panelY + NineSlicePanel.CORNER;
 
-        graphics.blit(ITEM_SELECTION_TEXTURE, panelX, panelY, 0, 0,
-                ITEM_SELECTION_WIDTH, ITEM_SELECTION_HEIGHT, TEXTURE_SIZE, TEXTURE_SIZE);
+        graphics.flush();
+        graphics.pose().pushPose();
+        graphics.pose().translate(0, 0, 400);
+        graphics.fill(0, 0, width, height, 0x80000000);
 
-        graphics.drawString(font, Component.translatable("gui.quest_api.pick_item"),
-                panelX + PICKER_TITLE_X, panelY + PICKER_TITLE_Y, 0x000000, false);
+        NineSlicePanel.render(graphics, CommonGuiTextures.QUEST_SCREEN_PANEL, panelX, panelY, panelWidth, panelHeight);
+        graphics.drawString(font, title, innerX, innerY + (CommonGuiTextures.BUTTON_HEIGHT - 8) / 2, 0x000000, false);
 
-        Component backLabel = Component.translatable("gui.quest_api.back");
-        int backTextX = panelX + PICKER_BACK_TEXT_X;
-        int backTextY = panelY + PICKER_BACK_TEXT_Y;
-        graphics.drawString(font, backLabel, backTextX, backTextY, 0x000000, false);
+        int backX = innerX + innerWidth - PICKER_BACK_WIDTH;
+        NineSliceButton.draw(graphics, font, WIDGETS, backX, innerY, PICKER_BACK_WIDTH,
+                Component.translatable("gui.quest_api.back"), Optional.empty(), true, false, mouseX, mouseY);
+        pickerBackButtonBounds = new int[]{backX, innerY, PICKER_BACK_WIDTH, CommonGuiTextures.BUTTON_HEIGHT};
 
-        int backAreaX = panelX + PICKER_BACK_ARROW_X;
-        int backAreaY = panelY + PICKER_BACK_ARROW_Y;
-        int backAreaWidth = backTextX + font.width(backLabel) - backAreaX;
-        pickerBackButtonBounds = new int[]{backAreaX, backAreaY, backAreaWidth, PICKER_BACK_ARROW_HEIGHT};
+        int gridX = innerX + (innerWidth - gridWidth - scrollbarSpace) / 2;
+        int gridY = innerY + headerHeight;
+        pickerScrollbar.setBounds(gridX + gridWidth + 2, gridY, gridHeight);
+        pickerScrollbar.setMax((rows - visibleRows) * SlotTextures.SMALL_SIZE);
 
-        int gridX = panelX + PICKER_GRID_FRAME_X;
-        int gridY = panelY + PICKER_GRID_FRAME_Y;
-        pickerGridY = gridY;
-        pickerGridVisibleHeight = PICKER_GRID_FRAME_HEIGHT;
-
-        int rows = (candidateSlots.size() + PICKER_GRID_COLUMNS - 1) / PICKER_GRID_COLUMNS;
-        int contentHeight = rows * PICKER_GRID_CELL_SIZE;
-        maxInfoScroll = Math.max(0, contentHeight - PICKER_GRID_FRAME_HEIGHT);
-        infoScrollOffset = Math.max(0, Math.min(infoScrollOffset, maxInfoScroll));
+        if (candidateSlots.isEmpty()) {
+            graphics.drawString(font, emptyText, innerX, gridY + (gridHeight - 8) / 2, 0x404040, false);
+        }
 
         Integer currentRewardSelection = activePickerRewardIndex != null
                 ? selectedTargetSlots.get(activePickerRewardIndex) : null;
         List<Integer> currentBringSelection = activePickerTaskIndex != null
                 ? selectedBringItemSlots.getOrDefault(activePickerTaskIndex, List.of()) : List.of();
 
-        graphics.enableScissor(gridX, gridY, gridX + PICKER_GRID_FRAME_WIDTH, gridY + PICKER_GRID_FRAME_HEIGHT);
-
-        int iconOriginX = panelX + PICKER_GRID_ICON_X;
-        int iconOriginY = panelY + PICKER_GRID_ICON_Y;
-
+        graphics.enableScissor(gridX, gridY, gridX + gridWidth, gridY + gridHeight);
         for (int i = 0; i < candidateSlots.size(); i++) {
             int slot = candidateSlots.get(i);
-            int col = i % PICKER_GRID_COLUMNS;
-            int row = i / PICKER_GRID_COLUMNS;
-            int iconX = iconOriginX + col * PICKER_GRID_CELL_SIZE;
-            int iconY = iconOriginY + row * PICKER_GRID_CELL_SIZE - infoScrollOffset;
+            int cellX = gridX + i % columns * SlotTextures.SMALL_SIZE;
+            int cellY = gridY + i / columns * SlotTextures.SMALL_SIZE - pickerScrollbar.value();
+            int visibleTop = Math.max(cellY, gridY);
+            int visibleBottom = Math.min(cellY + SlotTextures.SMALL_SIZE, gridY + gridHeight);
+            if (visibleTop >= visibleBottom) continue;
 
-            if (iconY + 16 < gridY || iconY > gridY + PICKER_GRID_FRAME_HEIGHT) {
-                continue;
-            }
+            PickerCandidateArea area = new PickerCandidateArea(slot, cellX, visibleTop,
+                    SlotTextures.SMALL_SIZE, visibleBottom - visibleTop);
+            pickerCandidateAreas.add(area);
+            boolean hovered = area.contains(mouseX, mouseY);
+            boolean isSelected = activePickerRewardIndex != null
+                    ? Integer.valueOf(slot).equals(currentRewardSelection)
+                    : currentBringSelection.contains(slot);
 
+            int iconX = cellX + SlotTextures.SMALL_INSET;
+            int iconY = cellY + SlotTextures.SMALL_INSET;
             ItemStack stack = TargetItemReward.stackAt(minecraft.player, slot);
+            SlotTextures.renderSmall(graphics, iconX, iconY, SlotTextures.State.of(isSelected, hovered));
             graphics.renderItem(stack, iconX, iconY);
             graphics.renderItemDecorations(font, stack, iconX, iconY);
 
-            boolean isSelected = activePickerRewardIndex != null
-                    ? slot == (currentRewardSelection != null ? currentRewardSelection : -1)
-                    : currentBringSelection.contains(slot);
-
-            if (isSelected) {
-                renderSelectionBorder(graphics, iconX, iconY);
-            }
-
-            if (mouseX >= iconX - 1 && mouseX < iconX + PICKER_GRID_CELL_SIZE - 1
-                    && mouseY >= iconY - 1 && mouseY < iconY + PICKER_GRID_CELL_SIZE - 1) {
-                hoverAreas.add(new HoverArea(iconX - 1, iconY - 1, PICKER_GRID_CELL_SIZE, PICKER_GRID_CELL_SIZE,
+            if (hovered) {
+                hoverAreas.add(new HoverArea(area.x(), area.y(), area.width(), area.height(),
                         Screen.getTooltipFromItem(minecraft, stack)));
             }
-
-            pickerCandidateAreas.add(new PickerCandidateArea(slot,
-                    iconX - 1, iconY - 1, PICKER_GRID_CELL_SIZE));
         }
-
         graphics.disableScissor();
 
-        if (maxInfoScroll > 0) {
-            renderScrollbar(graphics, guiLeft + infoScrollbarX, gridY, INFO_SCROLLBAR_WIDTH, PICKER_GRID_FRAME_HEIGHT,
-                    infoScrollOffset, maxInfoScroll);
+        if (rows > visibleRows) pickerScrollbar.render(graphics);
+        graphics.flush();
+        graphics.pose().popPose();
+    }
+
+    private boolean isPickerOpen() {
+        return activePickerRewardIndex != null || activePickerTaskIndex != null;
+    }
+
+    private void closePicker() {
+        activePickerRewardIndex = null;
+        activePickerTaskIndex = null;
+    }
+
+    private void openRewardPicker(int key) {
+        activePickerRewardIndex = key;
+        pickerScrollbar.setValue(0);
+    }
+
+    private void renderRewardStrip(GuiGraphics graphics, int mouseX, int mouseY) {
+        boolean claimable = isSelectedQuestActive() && selectedQuest.isComplete(getProgressForQuest(selectedQuest));
+
+        List<RewardStrip.Cell> fixed = new ArrayList<>();
+        List<QuestReward> rewards = selectedQuest.rewards();
+        for (int i = 0; i < rewards.size(); i++) {
+            fixed.add(rewardCell(rewards.get(i), i, !chosenPickerStack(i, rewards.get(i)).isEmpty()));
         }
+
+        List<RewardStrip.Group> groups = new ArrayList<>();
+        List<RewardChoicePool> pools = selectedQuest.rewardChoicePools();
+        for (int poolIndex = 0; poolIndex < pools.size(); poolIndex++) {
+            RewardChoicePool pool = pools.get(poolIndex);
+            List<Integer> selected = selectedPoolChoices.computeIfAbsent(poolIndex, k -> new ArrayList<>());
+            List<RewardStrip.Cell> options = new ArrayList<>();
+            for (int optionIndex = 0; optionIndex < pool.options().size(); optionIndex++) {
+                if (!pool.options().get(optionIndex).isAvailable()) continue;
+                options.add(rewardCell(pool.options().get(optionIndex).reward(), poolOptionKey(poolIndex, optionIndex),
+                        selected.contains(optionIndex)));
+            }
+            int labelColor = claimable && selected.size() < pool.pick() ? 0xC02020 : 0x404040;
+            groups.add(new RewardStrip.Group(Component.literal(selected.size() + "/" + pool.pick()), labelColor, options));
+        }
+
+        rewardStrip.setContent(font, fixed, groups);
+        if (pendingRewardStripOffset >= 0) {
+            rewardStrip.setOffset(pendingRewardStripOffset);
+            pendingRewardStripOffset = -1;
+        }
+        QuestScreenLayout.renderRewardsLabel(graphics, font, guiLeft, guiTop, selectedQuest);
+        boolean selectable = isSelectedQuestActive();
+        rewardStrip.render(graphics, font, selectable ? mouseX : -1, selectable ? mouseY : -1);
+    }
+
+    private RewardStrip.Cell rewardCell(QuestReward reward, int key, boolean selected) {
+        boolean framed = isPoolOptionKey(key) || TargetItemReward.picker(reward) != null;
+        return new RewardStrip.Cell(key, (g, x, y) -> paintReward(g, reward, key, x, y),
+                (x, y) -> hoverAreas.add(rewardHoverArea(reward, key, x, y)), framed, selected);
+    }
+
+    private ItemStack chosenPickerStack(int key, QuestReward reward) {
+        TargetItemReward targeted = TargetItemReward.picker(reward);
+        Integer slot = selectedTargetSlots.get(key);
+        if (targeted == null || slot == null || minecraft.player == null
+                || !TargetItemReward.isCandidate(targeted, minecraft.player, slot)) {
+            return ItemStack.EMPTY;
+        }
+        return TargetItemReward.stackAt(minecraft.player, slot);
+    }
+
+    private void paintReward(GuiGraphics graphics, QuestReward reward, int key, int x, int y) {
+        ItemStack chosen = chosenPickerStack(key, reward);
+        if (chosen.isEmpty() && reward.textureOverrideId().isEmpty() && reward instanceof OperationBundleReward bundle) {
+            if (!isPoolOptionKey(key)) {
+                enhanceIconBounds.put(key, new int[]{x, y});
+            }
+            EnhanceOperation current = getCurrentEnhanceOperation(key, bundle);
+            if (current != null) {
+                RewardIcons.render(graphics, (QuestReward) current, x, y, null);
+                return;
+            }
+        }
+        RewardIcons.render(graphics, reward, x, y, chosen);
+    }
+
+    private HoverArea rewardHoverArea(QuestReward reward, int key, int x, int y) {
+        List<Component> tooltip = new ArrayList<>();
+        ItemStack chosen = chosenPickerStack(key, reward);
+        HoverArea area = null;
+
+        if (!chosen.isEmpty()) {
+            tooltip.add(RewardTexts.text(reward).copy().withStyle(ChatFormatting.WHITE));
+            tooltip.addAll(Screen.getTooltipFromItem(minecraft, chosen));
+        } else if (reward instanceof SpellBindReward spellBind && SpellEngineClientCompat.isLoaded()
+                && minecraft.player != null && minecraft.level != null) {
+            area = spellBindHoverArea(spellBind, x, y);
+        } else if (reward instanceof SpellScrollReward scroll && !scroll.picksFromBook()
+                && SpellEngineClientCompat.isLoaded() && minecraft.level != null) {
+            List<ResourceLocation> spells = scroll.spellId().map(List::of).orElseGet(() ->
+                    scroll.pool().map(pool -> SpellEngineClientCompat.spellsInPool(minecraft.level, pool,
+                            scroll.tierMin(), scroll.tierMax(), scroll.excludedSpells())).orElse(List.of()));
+            List<Component> text = new ArrayList<>(List.of(RewardTexts.text(reward).copy().withStyle(ChatFormatting.WHITE)));
+            if (!spells.isEmpty()) {
+                area = scroll.pool().isPresent()
+                        ? HoverArea.withSpellPool(x, y, 16, 16, text, scroll.pool().get(), spells)
+                        : HoverArea.withSpellPool(x, y, 16, 16, text, spells);
+            } else {
+                tooltip.addAll(text);
+            }
+        } else if (reward instanceof StatusEffectReward effectReward && effectReward.getEffect() != null) {
+            MobEffect effect = effectReward.getEffect();
+            String levelText = effectReward.amplifier() > 0
+                    ? " " + com.qeapi.util.TextFormatting.toRomanNumeral(effectReward.amplifier() + 1) : "";
+            tooltip.add(effect.getDisplayName().copy().append(levelText).withStyle(ChatFormatting.WHITE));
+            tooltip.add(Component.translatable("gui.quest_api.effect_duration", formatDuration(effectReward.duration()))
+                    .withStyle(ChatFormatting.GRAY));
+            tooltip.add(Component.translatable("gui.quest_api.effect_level", effectReward.amplifier() + 1)
+                    .withStyle(ChatFormatting.GRAY));
+            effectReward.getEffectDescription().ifPresent(desc ->
+                    tooltip.add(desc.copy().withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC)));
+        } else if (reward instanceof LootTableReward lootReward) {
+            tooltip.add(Component.translatable("reward.quest_api.loot_table_formatted",
+                    formatLootTableName(lootReward.lootTableId())).withStyle(ChatFormatting.WHITE));
+            tooltip.add(Component.translatable("gui.quest_api.loot_table_reward").withStyle(ChatFormatting.GOLD));
+            tooltip.add(Component.literal(lootReward.lootTableId().toString()).withStyle(ChatFormatting.GRAY));
+        } else if (RewardIcons.isItemReward(reward) && !(reward instanceof ExperienceReward)) {
+            tooltip.addAll(Screen.getTooltipFromItem(minecraft, RewardIcons.displayItem(reward)));
+        } else {
+            tooltip.add(RewardTexts.text(reward).copy().withStyle(ChatFormatting.WHITE));
+            if (reward instanceof SkillExperienceReward skillExp) {
+                tooltip.add(Component.literal(skillExp.skillTreeId().toString()).withStyle(ChatFormatting.GRAY));
+            } else if (reward instanceof SkillLevelReward skillLevel) {
+                tooltip.add(Component.literal(skillLevel.skillTreeId().toString()).withStyle(ChatFormatting.GRAY));
+            }
+        }
+
+        if (area == null) {
+            area = new HoverArea(x, y, 16, 16, tooltip);
+        }
+        if (isPoolOptionKey(key) && isPickerOptionLocked(reward)) {
+            List<Component> lines = new ArrayList<>(area.tooltip());
+            lines.add(Component.translatable("gui.quest_api.no_valid_target_item").withStyle(ChatFormatting.RED));
+            area = new HoverArea(area.x(), area.y(), area.width(), area.height(), lines, area.richEntityKill(),
+                    area.richIcon(), area.richSpellPool());
+        }
+        return area;
+    }
+
+    private void onRewardCellClicked(int key, int button) {
+        if (!isSelectedQuestActive() || !isValidRewardKey(key)) return;
+        QuestReward reward = rewardForKey(key);
+        boolean picker = TargetItemReward.picker(reward) != null;
+        boolean canPick = picker && hasAnyValidCandidate(reward);
+
+        if (!isPoolOptionKey(key)) {
+            if (canPick) openRewardPicker(key);
+            return;
+        }
+
+        int offset = key - POOL_KEY_BASE;
+        if (button == 0 && canPick && isPoolOptionSelected(key)) {
+            openRewardPicker(key);
+            return;
+        }
+        toggleRewardChoice(offset / 256, offset % 256);
     }
 
     private String formatLootTableName(ResourceLocation lootTableId) {
@@ -2111,120 +1935,12 @@ public class QuestScreen extends Screen {
         }
     }
 
-    private void renderScrollbar(GuiGraphics graphics, int x, int y, int width, int height, int scrollOffset, int maxScroll) {
-        if (maxScroll <= 0) return;
-
-        int trackHeight = height - CommonGuiTextures.SCROLLER_HEIGHT;
-        float scrollPercent = (float) scrollOffset / maxScroll;
-        int thumbY = y + (int) (scrollPercent * trackHeight);
-
-        graphics.blit(CommonGuiTextures.SCROLLER, x, thumbY, CommonGuiTextures.SCROLLER_U, CommonGuiTextures.SCROLLER_V,
-                CommonGuiTextures.SCROLLER_WIDTH, CommonGuiTextures.SCROLLER_HEIGHT,
-                CommonGuiTextures.SCROLLER_ATLAS_SIZE, CommonGuiTextures.SCROLLER_ATLAS_SIZE);
+    private int windowCenterX() {
+        return guiLeft + windowWidth() / 2;
     }
 
-    private void renderClaimButton(GuiGraphics graphics, int mouseX, int mouseY) {
-        int buttonX = guiLeft + CLAIM_BUTTON_X;
-        int buttonY = guiTop + CLAIM_BUTTON_Y;
-
-        claimButtonHovered = mouseX >= buttonX && mouseX < buttonX + CLAIM_BUTTON_WIDTH
-                && mouseY >= buttonY && mouseY < buttonY + CLAIM_BUTTON_HEIGHT;
-
-        boolean canClaim = canClaimReward();
-
-        if (canClaim) {
-            graphics.blit(TEXTURE, buttonX, buttonY, 0, 222,
-                    CLAIM_BUTTON_WIDTH, CLAIM_BUTTON_HEIGHT, TEXTURE_SIZE, TEXTURE_SIZE);
-        }
-
-        if (claimButtonHovered && canClaim) {
-            graphics.fill(buttonX + 1, buttonY + 1, buttonX + CLAIM_BUTTON_WIDTH - 1,
-                    buttonY + CLAIM_BUTTON_HEIGHT - 1, 0x40FFFFFF);
-        }
-
-        Component buttonText = Component.translatable("gui.quest_api.claim");
-        int textWidth = font.width(buttonText);
-        int textX = buttonX + (CLAIM_BUTTON_WIDTH - textWidth) / 2;
-        int textY = buttonY + (CLAIM_BUTTON_HEIGHT - 8) / 2;
-        int textColor = canClaim ? 0x404040 : 0xFFFFFF;
-        graphics.drawString(font, buttonText, textX, textY, textColor, false);
-    }
-
-    private void renderTradeButton(GuiGraphics graphics, int mouseX, int mouseY) {
-        int buttonX = guiLeft + tradeButtonX;
-        int buttonY = guiTop + TRADE_BUTTON_Y;
-
-        tradeButtonHovered = mouseX >= buttonX && mouseX < buttonX + TRADE_BUTTON_SIZE
-                && mouseY >= buttonY && mouseY < buttonY + TRADE_BUTTON_SIZE;
-
-        graphics.fill(buttonX, buttonY, buttonX + TRADE_BUTTON_SIZE, buttonY + TRADE_BUTTON_SIZE, 0xFF8B8B8B);
-        graphics.fill(buttonX + 1, buttonY + 1, buttonX + TRADE_BUTTON_SIZE - 1, buttonY + TRADE_BUTTON_SIZE - 1, 0xFFC6C6C6);
-
-        if (tradeButtonHovered) {
-            graphics.fill(buttonX + 1, buttonY + 1, buttonX + TRADE_BUTTON_SIZE - 1,
-                    buttonY + TRADE_BUTTON_SIZE - 1, 0x40FFFFFF);
-        }
-
-        Component buttonText = Component.literal("T");
-        int textWidth = font.width(buttonText);
-        int textX = buttonX + (TRADE_BUTTON_SIZE - textWidth) / 2;
-        int textY = buttonY + (TRADE_BUTTON_SIZE - 8) / 2;
-        graphics.drawString(font, buttonText, textX, textY, 0x404040, false);
-    }
-
-    private void renderConfirmDismissDialog(GuiGraphics graphics, int mouseX, int mouseY) {
-        // drawString only flushes at the end of render(), so earlier text would draw on top of this dialog.
-        graphics.flush();
-
-        graphics.fill(0, 0, width, height, 0x80000000);
-
-        int dialogX = guiLeft + (guiWidth - CONFIRM_DIALOG_WIDTH) / 2;
-        int dialogY = guiTop + (GUI_HEIGHT - CONFIRM_DIALOG_HEIGHT) / 2;
-
-        graphics.blit(CONFIRM_DIALOG_TEXTURE, dialogX, dialogY, 0, 0,
-                CONFIRM_DIALOG_WIDTH, CONFIRM_DIALOG_HEIGHT,
-                CONFIRM_DIALOG_ATLAS_SIZE, CONFIRM_DIALOG_ATLAS_SIZE);
-
-        int yesX = dialogX + CONFIRM_DIALOG_YES_X;
-        int noX = dialogX + CONFIRM_DIALOG_NO_X;
-        int buttonY = dialogY + CONFIRM_DIALOG_BUTTON_Y;
-
-        confirmDismissConfirmHovered = mouseX >= yesX && mouseX < yesX + CONFIRM_DIALOG_BUTTON_WIDTH
-                && mouseY >= buttonY && mouseY < buttonY + CONFIRM_DIALOG_BUTTON_HEIGHT;
-        confirmDismissCancelHovered = mouseX >= noX && mouseX < noX + CONFIRM_DIALOG_BUTTON_WIDTH
-                && mouseY >= buttonY && mouseY < buttonY + CONFIRM_DIALOG_BUTTON_HEIGHT;
-
-        graphics.blit(CONFIRM_DIALOG_TEXTURE, yesX, buttonY, CONFIRM_DIALOG_YES_X, CONFIRM_DIALOG_BUTTON_Y,
-                CONFIRM_DIALOG_BUTTON_WIDTH, CONFIRM_DIALOG_BUTTON_HEIGHT,
-                CONFIRM_DIALOG_ATLAS_SIZE, CONFIRM_DIALOG_ATLAS_SIZE);
-        graphics.blit(CONFIRM_DIALOG_TEXTURE, noX, buttonY, CONFIRM_DIALOG_NO_X, CONFIRM_DIALOG_BUTTON_Y,
-                CONFIRM_DIALOG_BUTTON_WIDTH, CONFIRM_DIALOG_BUTTON_HEIGHT,
-                CONFIRM_DIALOG_ATLAS_SIZE, CONFIRM_DIALOG_ATLAS_SIZE);
-
-        if (confirmDismissConfirmHovered) {
-            graphics.blit(CONFIRM_DIALOG_TEXTURE, yesX, buttonY, CONFIRM_DIALOG_HOVER_U, CONFIRM_DIALOG_HOVER_V,
-                    CONFIRM_DIALOG_BUTTON_WIDTH, CONFIRM_DIALOG_BUTTON_HEIGHT,
-                    CONFIRM_DIALOG_ATLAS_SIZE, CONFIRM_DIALOG_ATLAS_SIZE);
-        }
-        if (confirmDismissCancelHovered) {
-            graphics.blit(CONFIRM_DIALOG_TEXTURE, noX, buttonY, CONFIRM_DIALOG_HOVER_U, CONFIRM_DIALOG_HOVER_V,
-                    CONFIRM_DIALOG_BUTTON_WIDTH, CONFIRM_DIALOG_BUTTON_HEIGHT,
-                    CONFIRM_DIALOG_ATLAS_SIZE, CONFIRM_DIALOG_ATLAS_SIZE);
-        }
-
-        Component message = Component.translatable("gui.quest_api.confirm_dismiss_message");
-        drawWrappedCenteredText(graphics, message, dialogX + CONFIRM_DIALOG_TEXT_BOX_X,
-                dialogY + CONFIRM_DIALOG_TEXT_BOX_Y, CONFIRM_DIALOG_TEXT_BOX_WIDTH,
-                CONFIRM_DIALOG_TEXT_BOX_HEIGHT, 0x404040);
-
-        Component confirmText = Component.translatable("gui.quest_api.confirm_dismiss");
-        Component cancelText = Component.translatable("gui.quest_api.cancel_dismiss");
-        graphics.drawString(font, confirmText,
-                yesX + (CONFIRM_DIALOG_BUTTON_WIDTH - font.width(confirmText)) / 2,
-                buttonY + (CONFIRM_DIALOG_BUTTON_HEIGHT - 8) / 2, 0x404040, false);
-        graphics.drawString(font, cancelText,
-                noX + (CONFIRM_DIALOG_BUTTON_WIDTH - font.width(cancelText)) / 2,
-                buttonY + (CONFIRM_DIALOG_BUTTON_HEIGHT - 8) / 2, 0x404040, false);
+    private int windowCenterY() {
+        return guiTop + windowHeight() / 2;
     }
 
     private int drawWrappedLine(GuiGraphics graphics, Component text, int x, int y, int maxWidth, int color) {
@@ -2238,18 +1954,6 @@ public class QuestScreen extends Screen {
 
     private int wrappedLineHeight(Component text, int maxWidth) {
         return font.split(text, maxWidth).size() * 10;
-    }
-
-    private void drawWrappedCenteredText(GuiGraphics graphics, Component text, int boxX, int boxY,
-                                          int boxWidth, int boxHeight, int color) {
-        List<FormattedCharSequence> lines = font.split(text, boxWidth);
-        int totalHeight = lines.size() * font.lineHeight;
-        int startY = boxY + Math.max(0, (boxHeight - totalHeight) / 2);
-        for (int i = 0; i < lines.size(); i++) {
-            FormattedCharSequence line = lines.get(i);
-            int lineX = boxX + (boxWidth - font.width(line)) / 2;
-            graphics.drawString(font, line, lineX, startY + i * font.lineHeight, color, false);
-        }
     }
 
     private boolean isSelectedQuestActive() {
@@ -2386,9 +2090,7 @@ public class QuestScreen extends Screen {
         TargetItemReward targeted = TargetItemReward.picker(option);
         if (added && targeted != null && isSelectedQuestActive()
                 && resolveTargetSlot(poolOptionKey(poolIndex, optionIndex), targeted) < 0 && hasAnyValidCandidate(option)) {
-            activePickerRewardIndex = poolOptionKey(poolIndex, optionIndex);
-            descriptionScrollOffset = infoScrollOffset;
-            infoScrollOffset = 0;
+            openRewardPicker(poolOptionKey(poolIndex, optionIndex));
         }
     }
 
@@ -2761,199 +2463,149 @@ public class QuestScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == 0) {
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
             if (confirmDismissOpen) {
-                int dialogX = guiLeft + (guiWidth - CONFIRM_DIALOG_WIDTH) / 2;
-                int dialogY = guiTop + (GUI_HEIGHT - CONFIRM_DIALOG_HEIGHT) / 2;
-                int buttonY = dialogY + CONFIRM_DIALOG_BUTTON_Y;
-                int confirmX = dialogX + CONFIRM_DIALOG_YES_X;
-                int cancelX = dialogX + CONFIRM_DIALOG_NO_X;
+                confirmDismissOpen = false;
+                return true;
+            }
+            if (isPickerOpen()) {
+                closePicker();
+                return true;
+            }
+            if (filterPanel.isOpen()) {
+                filterPanel.close();
+                return true;
+            }
+            if (view == View.DIALOGUE && availableQuests.size() > 1) {
+                openList();
+                return true;
+            }
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
 
-                if (mouseX >= confirmX && mouseX < confirmX + CONFIRM_DIALOG_BUTTON_WIDTH
-                        && mouseY >= buttonY && mouseY < buttonY + CONFIRM_DIALOG_BUTTON_HEIGHT) {
-                    confirmDismissOpen = false;
-                    if (confirmDismissAction != null) {
-                        confirmDismissAction.run();
-                    }
-                    return true;
-                }
-                if (mouseX >= cancelX && mouseX < cancelX + CONFIRM_DIALOG_BUTTON_WIDTH
-                        && mouseY >= buttonY && mouseY < buttonY + CONFIRM_DIALOG_BUTTON_HEIGHT) {
-                    confirmDismissOpen = false;
-                    return true;
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (confirmDismissOpen) {
+            if (button != 0) return true;
+            ConfirmDialog.Choice choice = CONFIRM_DIALOG.choiceAt(font, windowCenterX(), windowCenterY(), mouseX, mouseY);
+            if (choice == ConfirmDialog.Choice.CONFIRM) {
+                confirmDismissOpen = false;
+                if (confirmDismissAction != null) {
+                    confirmDismissAction.run();
                 }
                 return true;
             }
-
-            if (activePickerRewardIndex != null || activePickerTaskIndex != null) {
-                if (pickerBackButtonBounds != null) {
-                    int[] b = pickerBackButtonBounds;
-                    if (mouseX >= b[0] && mouseX < b[0] + b[2] && mouseY >= b[1] && mouseY < b[1] + b[3]) {
-                        activePickerRewardIndex = null;
-                        activePickerTaskIndex = null;
-                        infoScrollOffset = descriptionScrollOffset;
-                        return true;
-                    }
-                }
-                for (PickerCandidateArea area : pickerCandidateAreas) {
-                    if (area.contains((int) mouseX, (int) mouseY)) {
-                        if (activePickerRewardIndex != null) {
-                            selectedTargetSlots.put(activePickerRewardIndex, area.inventorySlot());
-                            activePickerRewardIndex = null;
-                            infoScrollOffset = descriptionScrollOffset;
-                        } else {
-                            List<Integer> slots = selectedBringItemSlots.computeIfAbsent(activePickerTaskIndex, k -> new ArrayList<>());
-                            if (slots.contains(area.inventorySlot())) {
-                                slots.remove(Integer.valueOf(area.inventorySlot()));
-                            } else {
-                                slots.add(area.inventorySlot());
-                            }
-                        }
-                        return true;
-                    }
-                }
-
-                if (maxInfoScroll > 0) {
-                    int scrollX = guiLeft + infoScrollbarX;
-                    if (mouseX >= scrollX && mouseX < scrollX + INFO_SCROLLBAR_WIDTH
-                            && mouseY >= guiTop + INFO_BOX_Y && mouseY < guiTop + INFO_BOX_Y + INFO_BOX_HEIGHT) {
-                        isDraggingInfoScrollbar = true;
-                        dragTrackY = pickerGridY;
-                        dragTrackHeight = pickerGridVisibleHeight;
-                        updateInfoScrollFromMouse(mouseY, dragTrackY, dragTrackHeight);
-                        return true;
-                    }
-                }
-
-                return true;
+            if (choice == ConfirmDialog.Choice.CANCEL) {
+                confirmDismissOpen = false;
             }
+            return true;
+        }
 
-            for (int i = 0; i < VISIBLE_QUESTS; i++) {
-                int questIndex = questScrollOffset + i;
-                if (questIndex >= availableQuests.size()) continue;
-
-                int slotY = guiTop + QUEST_LIST_Y + (i * CHECKBOX_SIZE);
-                int checkboxX = guiLeft + QUEST_LIST_X;
-
-                if (mouseX >= checkboxX && mouseX < checkboxX + CHECKBOX_SIZE
-                        && mouseY >= slotY && mouseY < slotY + CHECKBOX_SIZE) {
-
-                    if (questIndex != selectedQuestIndex) {
-                        selectedQuestIndex = questIndex;
-                        selectedQuest = availableQuests.get(questIndex);
-                        infoScrollOffset = 0;
-                        return true;
-                    }
-
-                    Quest quest = availableQuests.get(questIndex);
-                    if (isQuestLocked(quest) || isQuestNotOffered(quest)) {
-                        return true;
-                    }
-                    boolean isCompleted = isFinished(quest);
-
-                    if (!isCompleted) {
-                        if (isLineRootQuest(quest)) {
-                            if (!acceptedRoots.contains(quest.id())) {
-                                sendAcceptPacket(quest.id());
-                            } else if (!claimedRoots.contains(quest.id())) {
-                                ResourceLocation rootId = quest.id();
-                                confirmDismissOpen = true;
-                                confirmDismissAction = () -> ClientPacketSender.sendDismissQuestLineRoot(entityId, rootId);
-                            }
-                        } else {
-                            boolean isActive = questComponent.getActiveQuest(playerId)
-                                    .map(data -> data.questId().equals(quest.id()))
-                                    .orElse(false);
-
-                            if (isActive) {
-                                confirmDismissOpen = true;
-                                confirmDismissAction = this::sendDismissPacket;
-                            } else if (!questComponent.hasActiveQuest(playerId)) {
-                                sendAcceptPacket(quest.id());
-                            }
-                        }
-                    }
-                    return true;
-                }
-
-                int nameBoxX = guiLeft + 28;
-                if (mouseX >= nameBoxX && mouseX < nameBoxX + questBoxWidth
-                        && mouseY >= slotY && mouseY < slotY + QUEST_BOX_HEIGHT) {
-                    selectedQuestIndex = questIndex;
-                    selectedQuest = availableQuests.get(questIndex);
-                    infoScrollOffset = 0;
+        if (isPickerOpen()) {
+            if (button != 0) return true;
+            if (pickerBackButtonBounds != null) {
+                int[] b = pickerBackButtonBounds;
+                if (mouseX >= b[0] && mouseX < b[0] + b[2] && mouseY >= b[1] && mouseY < b[1] + b[3]) {
+                    closePicker();
                     return true;
                 }
             }
-
-            if (handlePickerOpenClick(mouseX, mouseY)) return true;
-
-            for (ChoiceArea area : choiceAreas) {
+            for (PickerCandidateArea area : pickerCandidateAreas) {
                 if (area.contains((int) mouseX, (int) mouseY)) {
-                    toggleRewardChoice(area.poolIndex(), area.optionIndex());
-                    return true;
-                }
-            }
-
-            for (LineOptionArea area : lineOptionAreas) {
-                if (area.contains((int) mouseX, (int) mouseY) && selectedQuest != null) {
-                    if (activeLine.equals(Optional.of(area.lineId()))) {
-                        ResourceLocation rootId = selectedQuest.id();
-                        String lineId = area.lineId();
-                        confirmDismissOpen = true;
-                        confirmDismissAction = () -> ClientPacketSender.sendCancelQuestLine(entityId, rootId, lineId);
-                    } else if (activeLine.isEmpty()) {
-                        ClientPacketSender.sendChooseQuestLine(entityId, selectedQuest.id(), area.lineId());
+                    if (activePickerRewardIndex != null) {
+                        selectedTargetSlots.put(activePickerRewardIndex, area.inventorySlot());
+                        activePickerRewardIndex = null;
+                    } else {
+                        List<Integer> slots = selectedBringItemSlots.computeIfAbsent(activePickerTaskIndex, k -> new ArrayList<>());
+                        if (slots.contains(area.inventorySlot())) {
+                            slots.remove(Integer.valueOf(area.inventorySlot()));
+                        } else {
+                            slots.add(area.inventorySlot());
+                        }
                     }
                     return true;
                 }
             }
+            pickerScrollbar.clicked(mouseX, mouseY);
+            return true;
+        }
 
+        if (openedFromMerchant && button == 0 && overTradeTab(mouseX, mouseY)) {
+            ClientPacketSender.sendRequestMerchantMenu(entityId);
+            return true;
+        }
 
-            int buttonX = guiLeft + CLAIM_BUTTON_X;
-            int buttonY = guiTop + CLAIM_BUTTON_Y;
-            if (mouseX >= buttonX && mouseX < buttonX + CLAIM_BUTTON_WIDTH
-                    && mouseY >= buttonY && mouseY < buttonY + CLAIM_BUTTON_HEIGHT) {
-                if (canClaimReward()) {
-                    sendClaimPacket();
-                    return true;
-                }
+        if (view == View.LIST) {
+            if (button != 0) return super.mouseClicked(mouseX, mouseY, button);
+            if (NineSliceButton.contains(guiLeft + QuestScreenLayout.FILTER_BUTTON_X, guiTop + QuestScreenLayout.FILTER_BUTTON_Y,
+                    QuestScreenLayout.FILTER_BUTTON_WIDTH, mouseX, mouseY)) {
+                filterPanel.toggle();
+                return true;
             }
-
-            if (openedFromMerchant) {
-                int tradeX = guiLeft + tradeButtonX;
-                int tradeY = guiTop + TRADE_BUTTON_Y;
-                if (mouseX >= tradeX && mouseX < tradeX + TRADE_BUTTON_SIZE
-                        && mouseY >= tradeY && mouseY < tradeY + TRADE_BUTTON_SIZE) {
-                    ClientPacketSender.sendRequestMerchantMenu(entityId);
-                    return true;
-                }
+            if (filterPanel.isOpen()) {
+                filterPanel.mouseClicked(mouseX, mouseY);
+                return true;
             }
-
-            if (availableQuests.size() > VISIBLE_QUESTS) {
-                int scrollX = guiLeft + questScrollbarX;
-                int scrollY = guiTop + QUEST_SCROLLBAR_Y;
-                if (mouseX >= scrollX && mouseX < scrollX + QUEST_SCROLLBAR_WIDTH
-                        && mouseY >= scrollY && mouseY < scrollY + QUEST_SCROLLBAR_HEIGHT) {
-                    isDraggingQuestScrollbar = true;
-                    updateQuestScrollFromMouse(mouseY);
-                    return true;
-                }
+            if (listView.scrollbarClicked(mouseX, mouseY)) return true;
+            int row = listView.rowAt(mouseX, mouseY);
+            if (row >= 0 && row < visibleQuestIndices.size()) {
+                openDialogue(visibleQuestIndices.get(row));
+                return true;
             }
+            return super.mouseClicked(mouseX, mouseY, button);
+        }
 
-            if (maxInfoScroll > 0) {
-                int scrollX = guiLeft + infoScrollbarX;
-                int scrollY = guiTop + INFO_SCROLLBAR_Y;
-                if (mouseX >= scrollX && mouseX < scrollX + INFO_SCROLLBAR_WIDTH
-                        && mouseY >= scrollY && mouseY < scrollY + INFO_SCROLLBAR_HEIGHT) {
-                    isDraggingInfoScrollbar = true;
-                    dragTrackY = scrollY;
-                    dragTrackHeight = INFO_SCROLLBAR_HEIGHT;
-                    updateInfoScrollFromMouse(mouseY, dragTrackY, dragTrackHeight);
-                    return true;
-                }
+        if (selectedQuest == null) return super.mouseClicked(mouseX, mouseY, button);
+
+        int stripHit = rewardStrip.clicked(mouseX, mouseY);
+        if (stripHit >= 0) {
+            onRewardCellClicked(stripHit, button);
+            return true;
+        }
+        if (stripHit == RewardStrip.CONSUMED) return true;
+
+        if (button != 0) return super.mouseClicked(mouseX, mouseY, button);
+
+        if (availableQuests.size() > 1 && NineSliceButton.contains(guiLeft + QuestScreenLayout.BACK_BUTTON_X,
+                guiTop + QuestScreenLayout.BACK_BUTTON_Y, QuestScreenLayout.BACK_BUTTON_WIDTH, mouseX, mouseY)) {
+            openList();
+            return true;
+        }
+
+        int barY = guiTop + QuestScreenLayout.BAR_Y;
+        if (NineSliceButton.contains(acceptButtonX(), barY, barButtonWidth(acceptButtonLabel()), mouseX, mouseY)) {
+            onAcceptButton();
+            return true;
+        }
+        if (NineSliceButton.contains(claimButtonX(), barY, barButtonWidth(Component.translatable("gui.quest_api.claim")),
+                mouseX, mouseY)) {
+            if (canClaimReward()) {
+                sendClaimPacket();
             }
+            return true;
+        }
+
+        if (handlePickerOpenClick(mouseX, mouseY)) return true;
+
+        for (LineOptionArea area : lineOptionAreas) {
+            if (area.contains((int) mouseX, (int) mouseY)) {
+                if (activeLine.equals(Optional.of(area.lineId()))) {
+                    ResourceLocation rootId = selectedQuest.id();
+                    String lineId = area.lineId();
+                    confirmDismissOpen = true;
+                    confirmDismissAction = () -> ClientPacketSender.sendCancelQuestLine(entityId, rootId, lineId);
+                } else if (activeLine.isEmpty()) {
+                    ClientPacketSender.sendChooseQuestLine(entityId, selectedQuest.id(), area.lineId());
+                }
+                return true;
+            }
+        }
+
+        if (infoScrollbar.clicked(mouseX, mouseY)) {
+            infoScrollOffset = infoScrollbar.value();
+            return true;
         }
 
         return super.mouseClicked(mouseX, mouseY, button);
@@ -2962,68 +2614,49 @@ public class QuestScreen extends Screen {
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         if (button == 0) {
-            isDraggingQuestScrollbar = false;
-            isDraggingInfoScrollbar = false;
+            listView.released();
+            infoScrollbar.released();
+            pickerScrollbar.released();
         }
         return super.mouseReleased(mouseX, mouseY, button);
     }
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        if (button == 0 && !confirmDismissOpen) {
-            if (isDraggingQuestScrollbar) {
-                updateQuestScrollFromMouse(mouseY);
+        if (confirmDismissOpen || filterPanel.isOpen()) return true;
+        if (button == 0) {
+            if (isPickerOpen()) {
+                pickerScrollbar.dragged(mouseY);
                 return true;
             }
-            if (isDraggingInfoScrollbar) {
-                updateInfoScrollFromMouse(mouseY, dragTrackY, dragTrackHeight);
+            if (view == View.LIST && listView.dragged(mouseY)) return true;
+            if (view == View.DIALOGUE && infoScrollbar.dragged(mouseY)) {
+                infoScrollOffset = infoScrollbar.value();
                 return true;
             }
         }
         return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
     }
 
-    private void updateQuestScrollFromMouse(double mouseY) {
-        int maxScroll = Math.max(0, availableQuests.size() - VISIBLE_QUESTS);
-        if (maxScroll <= 0) return;
-
-        int scrollY = guiTop + QUEST_SCROLLBAR_Y;
-        int trackHeight = QUEST_SCROLLBAR_HEIGHT - CommonGuiTextures.SCROLLER_HEIGHT;
-
-        float percent = (float) (mouseY - scrollY - CommonGuiTextures.SCROLLER_HEIGHT / 2) / trackHeight;
-        percent = Math.max(0, Math.min(1, percent));
-
-        questScrollOffset = Math.round(percent * maxScroll);
-    }
-
-    private void updateInfoScrollFromMouse(double mouseY, int trackY, int trackHeight) {
-        if (maxInfoScroll <= 0) return;
-
-        int scrollY = trackY;
-        int trackHeightPx = trackHeight - CommonGuiTextures.SCROLLER_HEIGHT;
-
-        float percent = (float) (mouseY - scrollY - CommonGuiTextures.SCROLLER_HEIGHT / 2) / trackHeightPx;
-        percent = Math.max(0, Math.min(1, percent));
-
-        infoScrollOffset = Math.round(percent * maxInfoScroll);
-    }
-
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        if (confirmDismissOpen) {
+        if (confirmDismissOpen || filterPanel.isOpen()) {
             return true;
         }
-
-        if (mouseX >= guiLeft + QUEST_LIST_X && mouseX < guiLeft + QUEST_LIST_X + questBoxWidth + CHECKBOX_SIZE + 20
-                && mouseY >= guiTop + QUEST_LIST_Y && mouseY < guiTop + QUEST_LIST_Y + (VISIBLE_QUESTS * CHECKBOX_SIZE)) {
-            int maxScroll = Math.max(0, availableQuests.size() - VISIBLE_QUESTS);
-            questScrollOffset -= (int) scrollY;
-            questScrollOffset = Math.max(0, Math.min(questScrollOffset, maxScroll));
+        if (isPickerOpen()) {
+            pickerScrollbar.scrolled(scrollY, SlotTextures.SMALL_SIZE);
             return true;
         }
+        if (view == View.LIST) {
+            if (listView.scrolled(mouseX, mouseY, scrollY)) return true;
+            return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+        }
 
-        if (mouseX >= guiLeft + INFO_BOX_X && mouseX < guiLeft + INFO_BOX_X + infoBoxWidth
-                && mouseY >= guiTop + INFO_BOX_Y && mouseY < guiTop + INFO_BOX_Y + INFO_BOX_HEIGHT) {
+        if (rewardStrip.scrolled(mouseX, mouseY, scrollY)) return true;
+
+        boolean overInfo = mouseX >= guiLeft + INFO_BOX_X && mouseX < guiLeft + INFO_BOX_X + infoBoxWidth
+                && mouseY >= guiTop + INFO_BOX_Y && mouseY < guiTop + INFO_BOX_Y + INFO_BOX_HEIGHT;
+        if (overInfo || infoScrollbar.contains(mouseX, mouseY)) {
             infoScrollOffset -= (int) (scrollY * 16);
             infoScrollOffset = Math.max(0, Math.min(infoScrollOffset, maxInfoScroll));
             return true;
@@ -3088,22 +2721,14 @@ public class QuestScreen extends Screen {
             if (!area.contains((int) mouseX, (int) mouseY)) continue;
             if (selectedQuest == null) return true;
 
-            if (area.isReward()) {
-                if (!isValidRewardKey(area.index()) || !hasAnyValidCandidate(rewardForKey(area.index()))) {
-                    return true;
-                }
-                activePickerRewardIndex = area.index();
-            } else {
-                if (area.index() >= selectedQuest.tasks().size()
-                        || !hasAnyValidCandidate(selectedQuest.tasks().get(area.index()))) {
-                    return true;
-                }
-                activePickerTaskIndex = area.index();
-                selectedQuest.tasks().get(area.index()).choiceGroup()
-                        .ifPresent(groupId -> selectedChoiceGroupTask.put(groupId, area.index()));
+            if (area.taskIndex() >= selectedQuest.tasks().size()
+                    || !hasAnyValidCandidate(selectedQuest.tasks().get(area.taskIndex()))) {
+                return true;
             }
-            descriptionScrollOffset = infoScrollOffset;
-            infoScrollOffset = 0;
+            activePickerTaskIndex = area.taskIndex();
+            selectedQuest.tasks().get(area.taskIndex()).choiceGroup()
+                    .ifPresent(groupId -> selectedChoiceGroupTask.put(groupId, area.taskIndex()));
+            pickerScrollbar.setValue(0);
             return true;
         }
         return false;

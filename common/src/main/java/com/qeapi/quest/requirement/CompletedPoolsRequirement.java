@@ -24,7 +24,7 @@ public record CompletedPoolsRequirement(
         Optional<ResourceLocation> textureOverrideId
 ) implements QuestRequirement {
 
-    public static final ResourceLocation DEFAULT_TEXTURE = QuestAPI.id("textures/gui/quest_requirements/completed_pools.png");
+    public static final ResourceLocation DEFAULT_TEXTURE = QuestAPI.id("textures/gui/icons/requirements/completed_pools.png");
 
     public static final MapCodec<CompletedPoolsRequirement> CODEC = RecordCodecBuilder.mapCodec(instance ->
             instance.group(

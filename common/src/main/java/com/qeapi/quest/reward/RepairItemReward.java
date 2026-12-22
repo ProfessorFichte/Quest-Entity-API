@@ -14,7 +14,7 @@ import java.util.Optional;
 
 public record RepairItemReward(Optional<ResourceLocation> textureOverrideId) implements QuestReward, TargetItemReward, EnhanceOperation {
 
-    public static final ResourceLocation DEFAULT_TEXTURE = QuestAPI.id("textures/gui/quest_rewards/repair_item_default.png");
+    public static final ResourceLocation DEFAULT_TEXTURE = QuestAPI.id("textures/gui/icons/rewards/repair_item_default.png");
 
     public RepairItemReward() {
         this(Optional.empty());

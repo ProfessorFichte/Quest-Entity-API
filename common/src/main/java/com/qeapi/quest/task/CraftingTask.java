@@ -26,7 +26,7 @@ public record CraftingTask(
         Optional<ResourceLocation> textureOverrideId
 ) implements QuestTask {
 
-    public static final ResourceLocation DEFAULT_TEXTURE = QuestAPI.id("textures/gui/quest_tasks/crafting_default.png");
+    public static final ResourceLocation DEFAULT_TEXTURE = QuestAPI.id("textures/gui/icons/tasks/crafting_default.png");
 
     public static final MapCodec<CraftingTask> CODEC = RecordCodecBuilder.mapCodec(instance ->
             instance.group(

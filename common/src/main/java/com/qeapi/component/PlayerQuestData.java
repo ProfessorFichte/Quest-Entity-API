@@ -55,6 +55,8 @@ public class PlayerQuestData {
 
     private Collection<FavoriteQuestRef> favoriteQuests;
 
+    private Optional<FavoriteQuestRef> trackedQuest = Optional.empty();
+
     public record FavoriteQuestRef(UUID giverUuid, ResourceLocation questId) {
         public static final Codec<FavoriteQuestRef> CODEC = RecordCodecBuilder.create(instance ->
                 instance.group(
@@ -209,7 +211,9 @@ public class PlayerQuestData {
                     FavoriteQuestRef.CODEC.listOf().optionalFieldOf("favorite_quests", List.of())
                             .forGetter(d -> new ArrayList<>(d.favoriteQuests)),
                     ResourceLocation.CODEC.listOf().optionalFieldOf("claimed_quests", List.of())
-                            .forGetter(d -> new ArrayList<>(d.claimedQuests))
+                            .forGetter(d -> new ArrayList<>(d.claimedQuests)),
+                    FavoriteQuestRef.CODEC.optionalFieldOf("tracked_quest")
+                            .forGetter(d -> d.trackedQuest)
             ).apply(instance, PlayerQuestData::new)
     );
 
@@ -338,6 +342,18 @@ public class PlayerQuestData {
         this.completedQuestHistory = new LinkedHashMap<>(completedQuestHistory);
         this.favoriteQuests = new LinkedHashSet<>(favoriteQuests);
         this.claimedQuests = new HashSet<>(claimedQuests);
+    }
+
+    public PlayerQuestData(Map<UUID, QuestProgress> entityProgress, List<String> mapsGranted,
+                            Map<UUID, QuestGiverLocation> entityLocations, Map<UUID, DeliveryTargets> deliveryTargets,
+                            Map<UUID, Map<Integer, Set<ResourceLocation>>> visitedBiomes,
+                            Map<UUID, LineSelectionState> lineSelections,
+                            Map<ResourceLocation, CompletedQuestRecord> completedQuestHistory,
+                            Collection<FavoriteQuestRef> favoriteQuests, Collection<ResourceLocation> claimedQuests,
+                            Optional<FavoriteQuestRef> trackedQuest) {
+        this(entityProgress, mapsGranted, entityLocations, deliveryTargets, visitedBiomes, lineSelections,
+                completedQuestHistory, favoriteQuests, claimedQuests);
+        this.trackedQuest = trackedQuest;
     }
 
     public void recordEntityLocation(UUID entityUuid, QuestGiverLocation location) {
@@ -531,6 +547,33 @@ public class PlayerQuestData {
         });
     }
 
+    public Optional<FavoriteQuestRef> getTrackedQuest() {
+        return trackedQuest;
+    }
+
+    public boolean isTrackedQuest(UUID giverUuid, ResourceLocation questId) {
+        return trackedQuest.equals(Optional.of(new FavoriteQuestRef(giverUuid, questId)));
+    }
+
+    public void setTrackedQuest(UUID giverUuid, ResourceLocation questId) {
+        trackedQuest = Optional.of(new FavoriteQuestRef(giverUuid, questId));
+    }
+
+    public void clearTrackedQuest() {
+        trackedQuest = Optional.empty();
+    }
+
+    public boolean pruneTracked(java.util.function.Predicate<ResourceLocation> questExists) {
+        if (trackedQuest.isEmpty()) return false;
+        FavoriteQuestRef ref = trackedQuest.get();
+        QuestProgress progress = entityProgress.get(ref.giverUuid());
+        if (questExists.test(ref.questId()) && progress != null && progress.getQuestId().equals(ref.questId())) {
+            return false;
+        }
+        trackedQuest = Optional.empty();
+        return true;
+    }
+
     public PlayerQuestData copy() {
         Map<UUID, QuestProgress> newProgress = new HashMap<>();
         entityProgress.forEach((k, v) -> newProgress.put(k, v.copy()));
@@ -547,7 +590,7 @@ public class PlayerQuestData {
 
         return new PlayerQuestData(newProgress, new ArrayList<>(mapsGranted), new HashMap<>(entityLocations),
                 new HashMap<>(deliveryTargets), newVisitedBiomes, newLineSelections,
-                new LinkedHashMap<>(completedQuestHistory), favoriteQuests, claimedQuests);
+                new LinkedHashMap<>(completedQuestHistory), favoriteQuests, claimedQuests, trackedQuest);
     }
 
     public boolean isEmpty() {

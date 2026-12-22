@@ -1,5 +1,6 @@
 package com.qeapi.client;
 
+import com.qeapi.client.gui.widget.SortOrder;
 import com.qeapi.component.EntityQuestComponent;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
@@ -177,10 +178,21 @@ public final class ClientQuestCache {
 
     private static final Map<Integer, ScrollPositions> SCROLL_POSITIONS = new ConcurrentHashMap<>();
 
-    public record ScrollPositions(int questScrollOffset, int infoScrollOffset, int selectedQuestIndex) {}
+    public record ScrollPositions(int questScrollOffset, int infoScrollOffset, int selectedQuestIndex,
+                                  ResourceLocation selectedQuestId, boolean dialogueOpen, String search,
+                                  int rewardStripOffset, Set<String> filterStatuses, SortOrder sortOrder) {
+        public ScrollPositions withDialogueOpen(boolean open) {
+            return new ScrollPositions(questScrollOffset, infoScrollOffset, selectedQuestIndex, selectedQuestId, open,
+                    search, rewardStripOffset, filterStatuses, sortOrder);
+        }
+    }
 
-    public static void saveScrollPositions(int entityId, int questScroll, int infoScroll, int selectedIndex) {
-        SCROLL_POSITIONS.put(entityId, new ScrollPositions(questScroll, infoScroll, selectedIndex));
+    public static void saveScrollPositions(int entityId, ScrollPositions positions) {
+        SCROLL_POSITIONS.put(entityId, positions);
+    }
+
+    public static void closeQuestDialogue(int entityId) {
+        SCROLL_POSITIONS.computeIfPresent(entityId, (id, positions) -> positions.withDialogueOpen(false));
     }
 
     public static ScrollPositions getScrollPositions(int entityId) {

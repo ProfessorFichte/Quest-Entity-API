@@ -1437,5 +1437,6 @@ public static void onPlayerMove(ServerPlayer player, Vec3 from, Vec3 to, double 
         if (progressSyncHandler != null) {
             progressSyncHandler.accept(player, entityUuid);
         }
+        com.qeapi.quest.tracking.QuestTracking.onProgress(player, entityUuid, progress);
     }
 }

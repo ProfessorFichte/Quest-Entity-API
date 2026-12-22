@@ -16,13 +16,13 @@
         {
           "description": "Hunt down the Wither and prove your mastery over the undead.",
           "display_name": "Trial of the Wither",
-          "icon_texture_id": "quest_api:textures/gui/quest_tasks/find_structure_default.png",
+          "icon_texture_id": "quest_api:textures/gui/icons/tasks/find_structure_default.png",
           "id": "wither_story"
         },
         {
           "description": "Journey to the End and slay the dragon itself.",
           "display_name": "Trial of the Ender Dragon",
-          "icon_texture_id": "quest_api:textures/gui/quest_tasks/travel.png",
+          "icon_texture_id": "quest_api:textures/gui/icons/tasks/travel.png",
           "id": "ender_dragon_story",
           "required_mod": "dungeon_difficulty"
         }

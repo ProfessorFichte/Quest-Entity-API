@@ -31,7 +31,7 @@ public record DoHealingAmountTask(
         Optional<ResourceLocation> textureOverrideId
 ) implements QuestTask {
 
-    public static final ResourceLocation DEFAULT_TEXTURE = QuestAPI.id("textures/gui/quest_tasks/do_healing_amount_default.png");
+    public static final ResourceLocation DEFAULT_TEXTURE = QuestAPI.id("textures/gui/icons/tasks/do_healing_amount_default.png");
 
     public enum HealTarget implements StringRepresentable {
         SELF("self"),

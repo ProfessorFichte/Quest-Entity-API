@@ -4,6 +4,7 @@ import com.qeapi.QuestAPI;
 import com.qeapi.block.QuestBlockEntities;
 import com.qeapi.client.ClientQuestCache;
 import com.qeapi.client.QuestKeybinds;
+import com.qeapi.client.gui.widget.ShadowlessEditBox;
 import com.qeapi.client.render.QuestBlockEntityRenderer;
 import com.qeapi.network.ClientPacketSender;
 import com.qeapi.network.packet.AcceptQuestPacket;
@@ -31,6 +32,7 @@ import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -87,6 +89,11 @@ public final class QuestAPINeoForgeClient {
             }
 
             @Override
+            public void sendToggleTrackQuest(java.util.UUID entityUuid, net.minecraft.resources.ResourceLocation questId) {
+                PacketDistributor.sendToServer(new com.qeapi.network.packet.ToggleTrackQuestPacket(entityUuid, questId));
+            }
+
+            @Override
             public void sendToggleFavoriteQuest(java.util.UUID entityUuid, net.minecraft.resources.ResourceLocation questId) {
                 PacketDistributor.sendToServer(new com.qeapi.network.packet.ToggleFavoriteQuestPacket(entityUuid, questId));
             }
@@ -123,6 +130,7 @@ public final class QuestAPINeoForgeClient {
             @Override public void syncEntityQuests(SyncEntityQuestsPacket packet) { handleSyncEntityQuests(packet); }
             @Override public void syncDeliveryTarget(SyncDeliveryTargetPacket packet) { handleSyncDeliveryTarget(packet); }
             @Override public void journal(JournalPacket packet) { handleJournal(packet); }
+            @Override public void trackedQuest(com.qeapi.network.packet.TrackedQuestPacket packet) { com.qeapi.client.QuestTrackerClient.handle(packet.data()); }
             @Override public void closeQuestScreen(com.qeapi.network.packet.CloseQuestScreenPacket packet) { com.qeapi.client.gui.QuestScreen.closeFor(packet.entityId()); }
             @Override public void syncKillTargets(com.qeapi.network.packet.SyncKillTargetsPacket packet) { ClientQuestCache.setKillTargets(packet.targets()); }
         });
@@ -145,9 +153,14 @@ public final class QuestAPINeoForgeClient {
             QuestAPI.LOGGER.debug("Clearing client quest cache on disconnect");
             ClientQuestCache.clear();
             com.qeapi.client.QuestJournalClient.reset();
+            com.qeapi.client.QuestTrackerClient.reset();
         });
 
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> QuestKeybinds.tick());
+
+        NeoForge.EVENT_BUS.addListener((ScreenEvent.Init.Post event) -> event.getListenersList().forEach(listener -> {
+            if (listener instanceof ShadowlessEditBox editBox) editBox.setTextShadow(false);
+        }));
     }
 
     private void registerKeyMappings(RegisterKeyMappingsEvent event) {

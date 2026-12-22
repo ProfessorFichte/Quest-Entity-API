@@ -68,6 +68,12 @@ public final class NeoForgeNetworking {
                     if (h != null) h.journal(packet);
                 }));
 
+        registrar.playToClient(com.qeapi.network.packet.TrackedQuestPacket.TYPE, com.qeapi.network.packet.TrackedQuestPacket.STREAM_CODEC,
+                (packet, context) -> context.enqueueWork(() -> {
+                    var h = NeoForgeClientBridge.get();
+                    if (h != null) h.trackedQuest(packet);
+                }));
+
         registrar.playToClient(com.qeapi.network.packet.CloseQuestScreenPacket.TYPE, com.qeapi.network.packet.CloseQuestScreenPacket.STREAM_CODEC,
                 (packet, context) -> context.enqueueWork(() -> {
                     var h = NeoForgeClientBridge.get();
@@ -121,6 +127,9 @@ public final class NeoForgeNetworking {
 
         registrar.playToServer(ToggleFavoriteQuestPacket.TYPE, ToggleFavoriteQuestPacket.STREAM_CODEC,
                 (packet, context) -> context.enqueueWork(() -> QuestServerNetworking.handleToggleFavoriteQuest((ServerPlayer) context.player(), packet)));
+
+        registrar.playToServer(com.qeapi.network.packet.ToggleTrackQuestPacket.TYPE, com.qeapi.network.packet.ToggleTrackQuestPacket.STREAM_CODEC,
+                (packet, context) -> context.enqueueWork(() -> QuestServerNetworking.handleToggleTrackQuest((ServerPlayer) context.player(), packet)));
 
         registrar.playToServer(TeleportToJournalGiverPacket.TYPE, TeleportToJournalGiverPacket.STREAM_CODEC,
                 (packet, context) -> context.enqueueWork(() -> QuestServerNetworking.handleTeleportToJournalGiver((ServerPlayer) context.player(), packet)));

@@ -84,6 +84,17 @@ public class QuestCommands {
                                 .executes(ctx -> resetQuestProgress(ctx, ctx.getSource().getPlayerOrException()))
                                 .then(Commands.argument("player", EntityArgument.player())
                                         .executes(ctx -> resetQuestProgress(ctx, EntityArgument.getPlayer(ctx, "player"))))))
+                .then(Commands.literal("track")
+                        .then(Commands.argument("entity", EntityArgument.entity())
+                                .then(Commands.argument("quest_id", ResourceLocationArgument.id())
+                                        .suggests(QUEST_IDS)
+                                        .executes(ctx -> trackQuest(ctx, ctx.getSource().getPlayerOrException()))
+                                        .then(Commands.argument("player", EntityArgument.player())
+                                                .executes(ctx -> trackQuest(ctx, EntityArgument.getPlayer(ctx, "player")))))))
+                .then(Commands.literal("untrack")
+                        .executes(ctx -> untrackQuest(ctx, ctx.getSource().getPlayerOrException()))
+                        .then(Commands.argument("player", EntityArgument.player())
+                                .executes(ctx -> untrackQuest(ctx, EntityArgument.getPlayer(ctx, "player")))))
                 .then(Commands.literal("reset_all_data")
                         .executes(ctx -> resetAllPlayerData(ctx, ctx.getSource().getPlayerOrException()))
                         .then(Commands.argument("player", EntityArgument.player())
@@ -223,6 +234,37 @@ public class QuestCommands {
             context.getSource().sendFailure(Component.literal("Error: " + e.getMessage()));
             return 0;
         }
+    }
+
+    private static int trackQuest(CommandContext<CommandSourceStack> context, ServerPlayer player) {
+        try {
+            Entity entity = EntityArgument.getEntity(context, "entity");
+            ResourceLocation questId = ResourceLocationArgument.getId(context, "quest_id");
+            PlayerQuestData playerData = QuestEntityAccess.getPlayerData(player);
+            boolean active = playerData.getProgressForEntity(entity.getUUID())
+                    .map(progress -> progress.getQuestId().equals(questId)).orElse(false);
+            if (!active) {
+                context.getSource().sendFailure(Component.literal(player.getName().getString()
+                        + " has no active quest " + questId + " from this entity."));
+                return 0;
+            }
+            playerData.setTrackedQuest(entity.getUUID(), questId);
+            QuestEntityAccess.setPlayerData(player, playerData);
+            com.qeapi.quest.tracking.QuestTracking.sync(player);
+            context.getSource().sendSuccess(() ->
+                    Component.literal("Tracking '" + questId + "' for " + player.getName().getString()), true);
+            return 1;
+        } catch (Exception e) {
+            context.getSource().sendFailure(Component.literal("Error: " + e.getMessage()));
+            return 0;
+        }
+    }
+
+    private static int untrackQuest(CommandContext<CommandSourceStack> context, ServerPlayer player) {
+        com.qeapi.quest.tracking.QuestTracking.untrack(player);
+        context.getSource().sendSuccess(() ->
+                Component.literal("Stopped tracking for " + player.getName().getString()), true);
+        return 1;
     }
 
     private static int resetAllPlayerData(CommandContext<CommandSourceStack> context, ServerPlayer player) {

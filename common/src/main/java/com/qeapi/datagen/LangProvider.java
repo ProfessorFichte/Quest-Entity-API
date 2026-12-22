@@ -61,19 +61,17 @@ public class LangProvider implements DataProvider {
         LangEntries.add("gui.quest_api.stage", "Stage %s/%s");
         LangEntries.add("gui.quest_api.choose_tasks", "Choose Tasks: (%d/%d)");
         LangEntries.add("gui.quest_api.rewards", "Rewards:");
-        LangEntries.add("gui.quest_api.choose_rewards", "Choose %d/%d of %d:");
-        LangEntries.add("gui.quest_api.choose_quest_path", "Choose a future Quest Path");
         LangEntries.add("gui.quest_api.requirements", "Requirements:");
         LangEntries.add("gui.quest_api.effect_duration", "Duration: %s");
         LangEntries.add("gui.quest_api.effect_level", "Level: %d");
         LangEntries.add("gui.quest_api.entity_rotating", "Showing %1$d of %2$d possible targets");
         LangEntries.add("gui.quest_api.loot_table_reward", "Loot Table Reward");
         LangEntries.add("gui.quest_api.pick_item", "Pick an item:");
+        LangEntries.add("gui.quest_api.no_matching_items", "No matching items");
         LangEntries.add("gui.quest_api.back", "Back");
         LangEntries.add("gui.quest_api.journal_screen.title", "Quest Journal");
-        LangEntries.add("gui.quest_api.journal_title", "%s's Quest Journal");
         LangEntries.add("gui.quest_api.journal_search", "Search...");
-        LangEntries.add("gui.quest_api.no_active_quests", "Select a Quest on the left for information.");
+        LangEntries.add("gui.quest_api.no_active_quests", "No quests found.");
         LangEntries.add("gui.quest_api.quest_line_finished", "Finished all Tasks!");
         LangEntries.add("gui.quest_api.quest_line_not_accepted", "Accept this quest to choose a line.");
         LangEntries.add("gui.quest_api.quest_screen.not_offered", "Not offered right now");
@@ -84,12 +82,29 @@ public class LangProvider implements DataProvider {
         LangEntries.add("gui.quest_api.confirm_dismiss_message", "Confirm to dismiss Quest, all progress will be lost");
         LangEntries.add("gui.quest_api.confirm_dismiss", "Yes");
         LangEntries.add("gui.quest_api.cancel_dismiss", "No");
-        LangEntries.add("gui.quest_api.show_description", "Show Description");
         LangEntries.add("gui.quest_api.coordinates_line", "Coordinates: %d, %d, %d");
         LangEntries.add("gui.quest_api.dimension_line", "Dimension: %s");
         LangEntries.add("gui.quest_api.favorite_quest_enable", "Click to highlight this Quest.");
         LangEntries.add("gui.quest_api.favorite_quest_disable", "Click to not highlight this Quest anymore.");
+        LangEntries.add("gui.quest_api.track_quest_enable", "Click to track this Quest on your screen.");
+        LangEntries.add("gui.quest_api.track_quest_disable", "Click to stop tracking this Quest.");
         LangEntries.add("gui.quest_api.teleport_to_entity", "Teleport to Entity.");
+        LangEntries.add("gui.quest_api.filter", "Filter");
+        LangEntries.add("gui.quest_api.filter.open", "Open");
+        LangEntries.add("gui.quest_api.filter.accepted", "Accepted");
+        LangEntries.add("gui.quest_api.filter.completed", "Completed");
+        LangEntries.add("gui.quest_api.filter.locked", "Locked");
+        LangEntries.add("gui.quest_api.filter.favorites", "Favorites");
+        LangEntries.add("gui.quest_api.filter.ascending", "Ascending");
+        LangEntries.add("gui.quest_api.filter.descending", "Descending");
+        LangEntries.add("gui.quest_api.quest_list", "Quest List");
+        LangEntries.add("gui.quest_api.accept", "Accept");
+        LangEntries.add("gui.quest_api.abandon", "Abandon");
+        LangEntries.add("gui.quest_api.dismiss", "Dismiss");
+        LangEntries.add("gui.quest_api.trade", "Trade");
+        LangEntries.add("gui.quest_api.quests", "Quests");
+        LangEntries.add("gui.quest_api.quest_blocked_other_active", "Finish or abandon your active quest first.");
+        LangEntries.add("gui.quest_api.quest_already_completed", "You already completed this quest.");
 
         LangEntries.add("key.categories.quest_api", "Quest API");
         LangEntries.add("key.quest_api.open_active_quests", "Open Active Quests");
@@ -263,6 +278,9 @@ public class LangProvider implements DataProvider {
         LangEntries.add("text.autoconfig.quest_api/visual-client.option.text_typewriter_speed_ms", "Typewriter speed (ms/character)");
         LangEntries.add("text.autoconfig.quest_api/visual-client.option.text_typewriter_speed_ms.@Tooltip",
                 "Milliseconds per revealed character for the typewriter effect.");
+        LangEntries.add("text.autoconfig.quest_api/visual-client.option.show_quest_tracker", "Quest tracker panel");
+        LangEntries.add("text.autoconfig.quest_api/visual-client.option.show_quest_tracker.@Tooltip",
+                "Show the tracked quest as a panel on the HUD. Position and size are set in the More RPG Library HUD config.");
         LangEntries.add("text.autoconfig.quest_api/visual-client.option.kill_marker_enabled", "Kill target marker");
         LangEntries.add("text.autoconfig.quest_api/visual-client.option.kill_marker_enabled.@Tooltip",
                 "Show a marker above mobs you still have to kill for an active quest.");
@@ -310,6 +328,9 @@ public class LangProvider implements DataProvider {
                 "How far the shadow is offset down and to the right of the marker.");
 
         LangEntries.add("hud.quest_api.source", "Quest messages");
+        LangEntries.add("hud.quest_api.tracker_source", "Quest tracker");
+        LangEntries.add("hud.quest_api.tracker_return", "Return to %s");
+        LangEntries.add("hud.quest_api.tracker_giver_fallback", "the quest giver");
         LangEntries.add("hud.quest_api.all_tasks_completed", "Completed all tasks for %s, visit the %s to claim your rewards!");
         LangEntries.add("hud.quest_api.quest_entity_enraged", "%s does not interact with you for the next %s minutes.");
 
@@ -318,6 +339,7 @@ public class LangProvider implements DataProvider {
         LangEntries.add("message.quest_api.enhance_equipment_nothing", "Nothing you are wearing or holding could be improved.");
         LangEntries.add("message.quest_api.too_far_away", "You're too far away.");
         LangEntries.add("message.quest_api.quest_cancelled", "Your quest has been cancelled because the quest giver is no longer available.");
+        LangEntries.add("message.quest_api.quest_entity_died", "The quest giver has died - your quest has been cancelled.");
         LangEntries.add("message.quest_api.requirements_not_met", "You don't meet the requirements for this quest.");
         LangEntries.add("message.quest_api.not_offered", "This quest isn't offered right now.");
         LangEntries.add("message.quest_api.already_has_quest", "You already have an active quest with this entity.");

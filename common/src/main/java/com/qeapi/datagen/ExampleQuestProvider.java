@@ -340,14 +340,14 @@ public class ExampleQuestProvider extends QuestProvider {
                         .reward(experience(100))
                         .rewardChoicePoolOptions(1,
                                 RewardChoicePool.Option.of(setQuestGroup("fire",
-                                        ResourceLocation.fromNamespaceAndPath("quest_api", "textures/gui/quest_paths/fire.png"))),
+                                        ResourceLocation.withDefaultNamespace("textures/item/blaze_powder.png"))),
                                 RewardChoicePool.Option.of(setQuestGroup("frost",
-                                        ResourceLocation.fromNamespaceAndPath("quest_api", "textures/gui/quest_paths/frost.png"))),
+                                        ResourceLocation.withDefaultNamespace("textures/item/snowball.png"))),
                                 new RewardChoicePool.Option(setQuestGroup("water",
-                                        ResourceLocation.fromNamespaceAndPath("quest_api", "textures/gui/quest_paths/water.png")),
+                                        ResourceLocation.withDefaultNamespace("textures/item/heart_of_the_sea.png")),
                                         Optional.of("elemental_wizards_rpg")),
                                 new RewardChoicePool.Option(setQuestGroup("earth",
-                                        ResourceLocation.fromNamespaceAndPath("quest_api", "textures/gui/quest_paths/earth.png")),
+                                        ResourceLocation.withDefaultNamespace("textures/item/clay_ball.png")),
                                         Optional.of("elemental_wizards_rpg")))
                         .weight(100)
                         .add()
@@ -574,11 +574,11 @@ public class ExampleQuestProvider extends QuestProvider {
                                 .line("wither_story",
                                         Component.literal("Trial of the Wither"),
                                         Component.literal("Hunt down the Wither and prove your mastery over the undead."),
-                                        ResourceLocation.fromNamespaceAndPath("quest_api", "textures/gui/quest_tasks/find_structure_default.png"))
+                                        ResourceLocation.fromNamespaceAndPath("quest_api", "textures/gui/icons/tasks/find_structure_default.png"))
                                 .line("ender_dragon_story",
                                         Component.literal("Trial of the Ender Dragon"),
                                         Component.literal("Journey to the End and slay the dragon itself."),
-                                        ResourceLocation.fromNamespaceAndPath("quest_api", "textures/gui/quest_tasks/travel.png"),
+                                        ResourceLocation.fromNamespaceAndPath("quest_api", "textures/gui/icons/tasks/travel.png"),
                                         "dungeon_difficulty")
                                 .build())
                         .reward(item(Items.NETHERITE_INGOT, 1))
@@ -830,6 +830,45 @@ public class ExampleQuestProvider extends QuestProvider {
                                         List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET),
                                         increasePowerLevel(1, 3)))
                         .weight(100)
+                        .add()
+                .build();
+
+        createPool("reward_overflow_test")
+                .tier(1)
+                    .quest("royal_treasury")
+                        .name("Royal Treasury")
+                        .description("Test - many fixed rewards and three choice groups in one quest, so the reward row has to scroll.")
+                        .task(bringItem(Items.DIRT, 1))
+                        .reward(experience(100))
+                        .reward(item(Items.EMERALD, 16))
+                        .reward(item(Items.DIAMOND, 3))
+                        .reward(item(Items.GOLDEN_APPLE, 2))
+                        .reward(item(Items.ENDER_PEARL, 8))
+                        .reward(item(Items.EXPERIENCE_BOTTLE, 12))
+                        .reward(statusEffect(MobEffects.REGENERATION, 60 * 20, 1))
+                        .reward(lootTable("minecraft:chests/simple_dungeon"))
+                        .reward(enhanceItemRestricted(ItemTags.ARMOR_ENCHANTABLE, repairItem()))
+                        .rewardChoicePool(1,
+                                item(Items.DIAMOND_SWORD, 1),
+                                item(Items.BOW, 1),
+                                item(Items.TRIDENT, 1))
+                        .rewardChoicePool(2,
+                                enhanceItemRestricted(ItemTags.ARMOR_ENCHANTABLE, enchantSpecific("minecraft:protection", 3)),
+                                enhanceItemRestricted(ItemTags.ARMOR_ENCHANTABLE, enchantSpecific("minecraft:unbreaking", 3)),
+                                statusEffect(MobEffects.DAMAGE_BOOST, 60 * 20, 1),
+                                experience(250),
+                                item(Items.TOTEM_OF_UNDYING, 1))
+                        .rewardChoicePool(3,
+                                item(Items.IRON_INGOT, 32),
+                                item(Items.GOLD_INGOT, 24),
+                                item(Items.REDSTONE, 64),
+                                item(Items.LAPIS_LAZULI, 48),
+                                item(Items.COAL, 64),
+                                item(Items.QUARTZ, 40),
+                                item(Items.AMETHYST_SHARD, 20),
+                                item(Items.COPPER_INGOT, 64))
+                        .weight(100)
+                        .repeatable()
                         .add()
                 .build();
 

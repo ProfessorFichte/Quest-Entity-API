@@ -19,6 +19,8 @@ public final class NeoForgeClientBridge {
 
         void journal(JournalPacket packet);
 
+        void trackedQuest(com.qeapi.network.packet.TrackedQuestPacket packet);
+
         void closeQuestScreen(com.qeapi.network.packet.CloseQuestScreenPacket packet);
 
         void syncKillTargets(com.qeapi.network.packet.SyncKillTargetsPacket packet);

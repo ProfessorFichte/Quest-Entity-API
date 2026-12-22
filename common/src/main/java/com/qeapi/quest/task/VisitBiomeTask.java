@@ -34,7 +34,7 @@ public record VisitBiomeTask(
         Optional<ResourceLocation> textureOverrideId
 ) implements QuestTask {
 
-    public static final ResourceLocation DEFAULT_TEXTURE = QuestAPI.id("textures/gui/quest_tasks/visit_biome_default.png");
+    public static final ResourceLocation DEFAULT_TEXTURE = QuestAPI.id("textures/gui/icons/tasks/visit_biome_default.png");
 
     public static final MapCodec<VisitBiomeTask> CODEC = RecordCodecBuilder.mapCodec(instance ->
             instance.group(

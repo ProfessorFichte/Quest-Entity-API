@@ -19,7 +19,7 @@ public record BlocksTraveledTask(
         Optional<ResourceLocation> textureOverrideId
 ) implements QuestTask {
 
-    public static final ResourceLocation DEFAULT_TEXTURE = QuestAPI.id("textures/gui/quest_tasks/travel.png");
+    public static final ResourceLocation DEFAULT_TEXTURE = QuestAPI.id("textures/gui/icons/tasks/travel.png");
 
     public static final MapCodec<BlocksTraveledTask> CODEC = RecordCodecBuilder.mapCodec(instance ->
             instance.group(

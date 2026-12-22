@@ -10,6 +10,8 @@ All commands need permission level 2. `<entity>` accepts any entity selector.
 | `/quest_api spawn <entity_type> <tag>` | Summons an entity and gives it a tag in one step. Tags and entity types are suggested |
 | `/quest_api spawn_quest <entity_type> <quest_id>` | Summons a giver that only offers that quest. It skips prerequisites, tier locks and the target check when offering. Quest IDs are suggested. Villagers become nitwits, so right-clicking one opens the quest window directly. The giver survives a reload. Delivery quests still need a target within 64 blocks when accepted, unless they spawn one. The root quest of a quest line can't be used |
 | `/quest_api reset <entity> [player]` | Forgets everything the player did with that entity. Defaults to you |
+| `/quest_api track <entity> <quest_id> [player]` | Tracks an active quest of that player on the HUD. Defaults to you |
+| `/quest_api untrack [player]` | Stops tracking. Defaults to you |
 | `/quest_api reset_all_data [player]` | Wipes the player's whole quest data: active quests, the full completed history and favorites. Defaults to you. Givers forget the player too (completed quests, hit cooldown, group). Loaded givers are updated at once, others as soon as the player comes near them. A hit cooldown on a giver that isn't loaded lasts until it runs out |
 | `/quest_api force_complete <entity> <quest_id> [player]` | Grants a quest's rewards directly, skipping progress. Reward choice pools and target-item rewards are left unfulfilled |
 | `/quest_api force_complete_all [player]` | Completes all accepted quests at once and grants their rewards. Choice rewards and item choices are skipped, as with `force_complete`. Quests of givers that aren't loaded stay open, and the message counts them |
@@ -66,4 +68,5 @@ Mod Menu's config button (on Fabric) and the mod list in NeoForge open a choice 
 | `overworld_text_shadow_enabled` | `true` | Draws a shadow behind the overworld text, so it stays readable over any background |
 | `overworld_text_shadow_offset` | `0.6` | Offset of that shadow, down and to the right. Keep it small, values above about 1 detach it from the text |
 | `overworld_text_shadow_opacity` | `0.5` | Opacity of that shadow, from `0` (invisible) to `1` (solid black) |
+| `show_quest_tracker` | `true` | Shows the tracked quest as a panel on the HUD |
 | `kill_marker_enabled` | `true` | Draws a kill marker over mobs that count for an open entity kill task. Range follows `entity_sync_radius` |
