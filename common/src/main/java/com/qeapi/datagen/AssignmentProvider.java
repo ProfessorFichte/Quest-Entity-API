@@ -96,7 +96,7 @@ public abstract class AssignmentProvider implements DataProvider {
         private Optional<ResourceLocation> finishQuestSoundOverride = Optional.empty();
         private Optional<EntityQuestAssignment.OverworldMessage> overworldMessage = Optional.empty();
         private Optional<MarkerTextureOverrides> markerTextureOverride = Optional.empty();
-        private final PoolBehaviorBuilder behavior = new PoolBehaviorBuilder();
+        private final PoolBehaviorBuilder behavior = new PoolBehaviorBuilder(PoolBehavior.DEFAULT);
 
         AssignmentBuilder(String fileName, ResourceLocation entityId) {
             this.fileName = fileName;
@@ -192,7 +192,7 @@ public abstract class AssignmentProvider implements DataProvider {
         private Optional<ResourceLocation> acceptQuestSoundOverride = Optional.empty();
         private Optional<ResourceLocation> finishQuestSoundOverride = Optional.empty();
         private Optional<MarkerTextureOverrides> markerTextureOverride = Optional.empty();
-        private final PoolBehaviorBuilder behavior = new PoolBehaviorBuilder();
+        private final PoolBehaviorBuilder behavior = new PoolBehaviorBuilder(PoolBehavior.BLOCK_DEFAULT);
 
         BlockAssignmentBuilder(String fileName, ResourceLocation blockId) {
             this.fileName = fileName;
@@ -246,10 +246,15 @@ public abstract class AssignmentProvider implements DataProvider {
     }
 
     private static class PoolBehaviorBuilder {
-        private PoolBehavior.TierGating tierGating = PoolBehavior.TierGating.ORDER;
-        private PoolBehavior.Selection selection = PoolBehavior.Selection.ONE_PER_TIER;
+        private PoolBehavior.TierGating tierGating;
+        private PoolBehavior.Selection selection;
         private Optional<Integer> count = Optional.empty();
         private int refreshDays = 1;
+
+        PoolBehaviorBuilder(PoolBehavior defaults) {
+            this.tierGating = defaults.tierGating();
+            this.selection = defaults.selection();
+        }
 
         void select(PoolBehavior.Selection selection, Optional<Integer> count, int refreshDays) {
             this.selection = selection;

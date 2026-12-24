@@ -11,10 +11,12 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
-// How a giver offers its pool, set on assignments with "tier_gating" and "selection" (default: tier order + one_per_tier).
+// How a giver offers its pool, set on assignments with "tier_gating" and "selection".
+// Default for entities: order + one_per_tier, for quest blocks: free + all.
 // A quest's own follow_quest_order still wins.
 public record PoolBehavior(TierGating tierGating, Selection selection, Optional<Integer> count, int refreshDays) {
     public static final PoolBehavior DEFAULT = new PoolBehavior(TierGating.ORDER, Selection.ONE_PER_TIER, Optional.empty(), 1);
+    public static final PoolBehavior BLOCK_DEFAULT = new PoolBehavior(TierGating.FREE, Selection.ALL, Optional.empty(), 1);
 
     public enum TierGating implements StringRepresentable {
         ORDER("order"),
@@ -58,16 +60,21 @@ public record PoolBehavior(TierGating tierGating, Selection selection, Optional<
     }
 
     // Flat fields, so they sit directly in the assignment JSON.
-    public static final MapCodec<PoolBehavior> MAP_CODEC = RecordCodecBuilder.<PoolBehavior>mapCodec(instance ->
-            instance.group(
-                    TierGating.CODEC.optionalFieldOf("tier_gating", TierGating.ORDER).forGetter(PoolBehavior::tierGating),
-                    Selection.CODEC.optionalFieldOf("selection", Selection.ONE_PER_TIER).forGetter(PoolBehavior::selection),
-                    Codec.intRange(1, 64).optionalFieldOf("count").forGetter(PoolBehavior::count),
-                    Codec.intRange(1, Integer.MAX_VALUE).optionalFieldOf("refresh_days", 1).forGetter(PoolBehavior::refreshDays)
-            ).apply(instance, PoolBehavior::new)
-    ).validate(PoolBehavior::validate);
+    public static final MapCodec<PoolBehavior> MAP_CODEC = mapCodec(DEFAULT);
+    public static final MapCodec<PoolBehavior> BLOCK_MAP_CODEC = mapCodec(BLOCK_DEFAULT);
 
     public static final Codec<PoolBehavior> CODEC = MAP_CODEC.codec();
+
+    private static MapCodec<PoolBehavior> mapCodec(PoolBehavior defaults) {
+        return RecordCodecBuilder.<PoolBehavior>mapCodec(instance ->
+                instance.group(
+                        TierGating.CODEC.optionalFieldOf("tier_gating", defaults.tierGating).forGetter(PoolBehavior::tierGating),
+                        Selection.CODEC.optionalFieldOf("selection", defaults.selection).forGetter(PoolBehavior::selection),
+                        Codec.intRange(1, 64).optionalFieldOf("count").forGetter(PoolBehavior::count),
+                        Codec.intRange(1, Integer.MAX_VALUE).optionalFieldOf("refresh_days", defaults.refreshDays).forGetter(PoolBehavior::refreshDays)
+                ).apply(instance, PoolBehavior::new)
+        ).validate(PoolBehavior::validate);
+    }
 
     private static DataResult<PoolBehavior> validate(PoolBehavior behavior) {
         if (behavior.selection.usesCount() && behavior.count.isEmpty()) {

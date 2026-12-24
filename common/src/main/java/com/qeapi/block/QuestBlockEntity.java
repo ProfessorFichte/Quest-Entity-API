@@ -6,6 +6,7 @@ import com.qeapi.component.EntityQuestComponent;
 import com.qeapi.data.BlockQuestAssignment;
 import com.qeapi.data.BlockQuestAssignmentManager;
 import com.qeapi.registry.QEDataComponents;
+import com.qeapi.quest.PoolBehavior;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.HolderLookup;
@@ -51,7 +52,8 @@ public class QuestBlockEntity extends BlockEntity {
     public void assignPoolFromPlacement(ItemStack stack) {
         ResourceLocation componentPool = stack.get(QEDataComponents.QUEST_POOL);
         if (componentPool != null) {
-            this.questComponent = EntityQuestComponent.create(componentPool);
+            this.questComponent = EntityQuestComponent.create(componentPool, Optional.empty(), Optional.empty(),
+                    Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), PoolBehavior.BLOCK_DEFAULT);
             setChanged();
             return;
         }

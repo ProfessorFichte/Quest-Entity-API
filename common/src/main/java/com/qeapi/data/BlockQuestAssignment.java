@@ -22,7 +22,7 @@ import java.util.Optional;
 //   "tier_gating": "free",
 //   "selection": "all"
 // }
-// "tier_gating"/"selection" work the same as on entity assignments, see PoolBehavior.
+// "tier_gating"/"selection" work the same as on entity assignments, but default to free + all, see PoolBehavior.
 public record BlockQuestAssignment(
         ResourceLocation blockId,
         List<String> questPools,
@@ -44,7 +44,7 @@ public record BlockQuestAssignment(
                     ResourceLocation.CODEC.optionalFieldOf("accept_quest_sound_override").forGetter(BlockQuestAssignment::acceptQuestSoundOverride),
                     ResourceLocation.CODEC.optionalFieldOf("finish_quest_sound_override").forGetter(BlockQuestAssignment::finishQuestSoundOverride),
                     MarkerTextureOverrides.CODEC.optionalFieldOf("quest_marker_texture_override").forGetter(BlockQuestAssignment::markerTextureOverride),
-                    PoolBehavior.MAP_CODEC.forGetter(BlockQuestAssignment::poolBehavior)
+                    PoolBehavior.BLOCK_MAP_CODEC.forGetter(BlockQuestAssignment::poolBehavior)
             ).apply(instance, BlockQuestAssignment::new)
     );
 

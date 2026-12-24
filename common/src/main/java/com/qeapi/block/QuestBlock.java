@@ -12,6 +12,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -103,11 +104,20 @@ public class QuestBlock extends Block implements EntityBlock {
         }
 
         if (player instanceof ServerPlayer serverPlayer) {
-            List<Quest> availableQuests = QuestEntityAccess.getVisibleQuests(serverPlayer, questBlockEntity.createGiverProxy(), component, allPools);
-            if (availableQuests.isEmpty()) {
+            int giverId = questBlockEntity.getGiverId();
+            Entity giver = QuestBlockGiverAccess.resolveGiver(serverPlayer, giverId);
+            if (giver == null) {
                 return InteractionResult.PASS;
             }
-            QuestCommands.openQuestGui(serverPlayer, questBlockEntity.getGiverId(), component, availableQuests);
+            try {
+                List<Quest> availableQuests = QuestEntityAccess.getVisibleQuests(serverPlayer, giver, component, allPools);
+                if (availableQuests.isEmpty()) {
+                    return InteractionResult.PASS;
+                }
+                QuestCommands.openQuestGui(serverPlayer, giverId, component, availableQuests);
+            } finally {
+                QuestBlockGiverAccess.flushPendingGiver();
+            }
         }
         return InteractionResult.SUCCESS;
     }
