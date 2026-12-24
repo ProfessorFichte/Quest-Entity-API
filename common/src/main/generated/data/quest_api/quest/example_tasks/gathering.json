@@ -1,0 +1,55 @@
+{
+  "follow_quest_order": false,
+  "id": "quest_api:example_tasks/gathering",
+  "rewards": [
+    {
+      "amount": 6,
+      "item_id": "minecraft:emerald",
+      "reward": "quest_api:item"
+    },
+    {
+      "amplifier": 1,
+      "duration": 60,
+      "effect_id": "minecraft:regeneration",
+      "reward": "quest_api:status_effect"
+    },
+    {
+      "amount": 150,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "amount": 16,
+      "block_id": "minecraft:oak_log",
+      "task": "quest_api:mine_block"
+    },
+    {
+      "amount": 8,
+      "item_tag": "minecraft:wool",
+      "task": "quest_api:bring_item"
+    },
+    {
+      "amount": 5,
+      "task": "quest_api:fishing"
+    },
+    {
+      "amount": 10,
+      "task": "quest_api:harvest_crops"
+    },
+    {
+      "amount": 3,
+      "potion_id": "minecraft:swiftness",
+      "task": "quest_api:brew_potion"
+    },
+    {
+      "item_id": "minecraft:golden_apple",
+      "task": "quest_api:item_used"
+    },
+    {
+      "distance": 500,
+      "task": "quest_api:blocks_traveled"
+    }
+  ],
+  "tier": 1
+}

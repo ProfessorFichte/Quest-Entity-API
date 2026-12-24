@@ -3,7 +3,8 @@
 Copy this folder into `<world>/datapacks/`, then `/reload` and `/datapack list` (should show `quest_api_test_tiers`).
 Assignments are stored on the entity when it first gets its quests, so summon the test mobs after the reload.
 Use `/summon <type> ~ ~ ~ {NoAI:1b,PersistenceRequired:1b}` and right-click the mob (or stand near it) to open the quest GUI.
-The pools come from the mod's own datagen (`quest_api:locked_tier_test`, `quest_api:pool_behavior_test`), so no extra quests are in this pack.
+The test quests are part of this pack and use the namespace `quest_api`. They are not in the mod jar.
+It also holds `reward_overflow_test`, `treasure_hunter_trials` and `filter_showcase` for GUI and tracker tests, start them with `/quest_api spawn_quest minecraft:villager <quest_id>`.
 
 ## tier_gating
 

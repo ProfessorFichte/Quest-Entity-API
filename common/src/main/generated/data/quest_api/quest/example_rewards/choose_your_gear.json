@@ -1,0 +1,109 @@
+{
+  "follow_quest_order": false,
+  "id": "quest_api:example_rewards/choose_your_gear",
+  "rewards": [
+    {
+      "amount": 100,
+      "reward": "quest_api:experience"
+    },
+    {
+      "operations": [
+        {
+          "type": "quest_api:repair_item"
+        }
+      ],
+      "reward": "quest_api:enhance_equipment"
+    },
+    {
+      "options": [
+        {
+          "reward": {
+            "amount": 2,
+            "item_id": "minecraft:diamond",
+            "reward": "quest_api:item"
+          }
+        },
+        {
+          "reward": {
+            "operations": [
+              {
+                "type": "quest_api:enchant_randomly",
+                "level_cap": 2
+              }
+            ],
+            "reward": "quest_api:enhance_equipment",
+            "slots": [
+              "head",
+              "chest",
+              "legs",
+              "feet"
+            ]
+          }
+        },
+        {
+          "required_mod": "spell_engine",
+          "reward": {
+            "from_equipped_book": true,
+            "reward": "spell_engine:spell_scroll",
+            "tier_max": 3
+          }
+        }
+      ]
+    },
+    {
+      "options": [
+        {
+          "reward": {
+            "operations": [
+              {
+                "type": "quest_api:enchant_specific",
+                "enchantment_id": "minecraft:protection",
+                "level": 3
+              }
+            ],
+            "restriction_item_tag": "minecraft:enchantable/armor",
+            "reward": "quest_api:enhance_item"
+          }
+        },
+        {
+          "reward": {
+            "operations": [
+              {
+                "type": "quest_api:repair_item"
+              },
+              {
+                "type": "quest_api:enchant_specific",
+                "enchantment_id": "minecraft:unbreaking",
+                "level": 3
+              }
+            ],
+            "reward": "quest_api:enhance_item"
+          }
+        },
+        {
+          "reward": {
+            "amplifier": 1,
+            "duration": 60,
+            "effect_id": "minecraft:strength",
+            "reward": "quest_api:status_effect"
+          }
+        },
+        {
+          "reward": {
+            "item_id": "minecraft:totem_of_undying",
+            "reward": "quest_api:item"
+          }
+        }
+      ],
+      "pick": 2
+    }
+  ],
+  "tasks": [
+    {
+      "amount": 3,
+      "item_id": "minecraft:gold_ingot",
+      "task": "quest_api:bring_item"
+    }
+  ],
+  "tier": 2
+}

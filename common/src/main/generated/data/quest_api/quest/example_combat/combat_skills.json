@@ -1,0 +1,36 @@
+{
+  "follow_quest_order": false,
+  "id": "quest_api:example_combat/combat_skills",
+  "rewards": [
+    {
+      "amount": 200,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "amount": 100.0,
+      "filters": {
+        "entity_ids": [
+          "minecraft:zombie"
+        ]
+      },
+      "task": "quest_api:deal_damage_amount"
+    },
+    {
+      "amount": 3,
+      "effect_ids": [
+        "minecraft:poison"
+      ],
+      "filters": {
+        "target": "others"
+      },
+      "task": "quest_api:apply_status_effect"
+    },
+    {
+      "amount": 50.0,
+      "task": "quest_api:do_healing_amount"
+    }
+  ],
+  "tier": 2
+}

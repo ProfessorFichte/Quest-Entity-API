@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "quest_api:example_quest_path/choose_a_discipline",
+    "quest_api:example_quest_path/path_of_fire",
+    "quest_api:example_quest_path/path_of_frost"
+  ]
+}

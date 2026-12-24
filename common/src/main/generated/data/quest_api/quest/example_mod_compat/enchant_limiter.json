@@ -1,0 +1,19 @@
+{
+  "follow_quest_order": false,
+  "id": "quest_api:example_mod_compat/enchant_limiter",
+  "required_mod": "enchant_limiter",
+  "rewards": [
+    {
+      "cap": 6,
+      "reward": "enchant_limiter:increase_enchant_slots"
+    }
+  ],
+  "tasks": [
+    {
+      "amount": 3,
+      "item_id": "minecraft:lapis_lazuli",
+      "task": "quest_api:bring_item"
+    }
+  ],
+  "tier": 5
+}

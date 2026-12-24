@@ -1,0 +1,108 @@
+{
+  "follow_quest_order": false,
+  "id": "quest_api:example_combat/kill_filters",
+  "rewards": [
+    {
+      "amount": 300,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "amount": 2,
+      "entity_tags": [
+        "minecraft:undead"
+      ],
+      "filters": {
+        "in_biome_tag": "minecraft:is_forest"
+      },
+      "task": "quest_api:entity_kill"
+    },
+    {
+      "amount": 5,
+      "entity_ids": [
+        "minecraft:piglin"
+      ],
+      "filters": {
+        "in_dimension": "minecraft:the_nether"
+      },
+      "task": "quest_api:entity_kill"
+    },
+    {
+      "amount": 1,
+      "entity_ids": [
+        "minecraft:skeleton"
+      ],
+      "filters": {
+        "min_range": 40.0
+      },
+      "task": "quest_api:entity_kill"
+    },
+    {
+      "amount": 3,
+      "entity_ids": [
+        "minecraft:zombie"
+      ],
+      "filters": {
+        "damage_types": [
+          "minecraft:explosion",
+          "minecraft:player_explosion"
+        ]
+      },
+      "task": "quest_api:entity_kill"
+    },
+    {
+      "amount": 1,
+      "entity_ids": [
+        "minecraft:zombie"
+      ],
+      "filters": {
+        "min_attribute_value": 15.0,
+        "required_item_id": "minecraft:diamond_sword"
+      },
+      "task": "quest_api:entity_kill"
+    },
+    {
+      "amount": 1,
+      "entity_ids": [
+        "minecraft:zombie"
+      ],
+      "filters": {
+        "entity_predicate": {
+          "equipment_items": [
+            "minecraft:diamond_helmet"
+          ]
+        }
+      },
+      "task": "quest_api:entity_kill"
+    },
+    {
+      "amount": 1,
+      "entity_ids": [
+        "minecraft:zombie"
+      ],
+      "filters": {
+        "entity_predicate": {
+          "custom_name": "Cursed",
+          "required_effects": [
+            "minecraft:weakness"
+          ]
+        }
+      },
+      "task": "quest_api:entity_kill"
+    },
+    {
+      "amount": 2,
+      "entity_ids": [
+        "minecraft:zombie"
+      ],
+      "filters": {
+        "entity_predicate": {
+          "nbt": "{IsBaby:1b}"
+        }
+      },
+      "task": "quest_api:entity_kill"
+    }
+  ],
+  "tier": 1
+}

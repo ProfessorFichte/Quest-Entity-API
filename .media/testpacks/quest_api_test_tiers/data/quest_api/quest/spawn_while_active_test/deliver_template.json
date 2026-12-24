@@ -1,0 +1,38 @@
+{
+  "id": "quest_api:spawn_while_active_test/deliver_template",
+  "rewards": [
+    {
+      "amount": 150,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "entity_predicate": {
+        "custom_name": "Berta"
+      },
+      "item_id": "minecraft:wheat",
+      "spawn_entity": {
+        "entity_template": {
+          "attributes": {
+            "minecraft:generic.max_health": 30
+          },
+          "custom_name": "Berta"
+        },
+        "spawn_entity_block_distance": 40,
+        "spawn_entity_near_quest": true
+      },
+      "target_entity_ids": [
+        "minecraft:cow"
+      ],
+      "task": "quest_api:deliver_item"
+    }
+  ],
+  "tier": 1,
+  "quest_name": {
+    "text": "Spawn While Active: Named Delivery Target"
+  },
+  "quest_description": {
+    "text": "Test - entity_template on deliver_item's spawn_entity: a cow named Berta with 30 health is spawned. Hand her a wheat."
+  }
+}

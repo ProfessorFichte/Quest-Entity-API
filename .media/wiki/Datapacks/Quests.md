@@ -77,3 +77,22 @@ Say a tier has 5 repeatable quests, each 3 days apart, and one of them has `shuf
 - Once the timer is due, the quest is not offered again. Instead, one of the other 4 repeatable quests in the tier is picked, weighted by `weight`, the same as a fresh pick.
 - Only the quest whose cycle is expiring needs the flag. It decides what happens to its own refresh, not the whole tier.
 - The picked quest stays offered until the player completes it. Reopening the quest screen doesn't roll a new one.
+
+## Example quests
+
+The mod ships a small set of example quests that cover every task, reward and requirement type. No mob offers them by default, so they never show up in a normal game. Try one with `/quest_api spawn_quest minecraft:villager <quest_id>`, or a whole pool with `/quest_api spawn minecraft:villager <pool_id>`. The JSON files are in the mod jar under `data/quest_api/quest/`.
+
+| Pool | Shows |
+|---|---|
+| `quest_api:example_tasks` | Gathering, crafting, exploration, raids and trial spawners, "either one" quests |
+| `quest_api:example_combat` | Kill filters, damage, healing and effect tasks, enemies that spawn while a quest is active |
+| `quest_api:example_delivery` | Deliveries to several targets, to a certain villager, to a spawned and named mob |
+| `quest_api:example_quest_items` | Quest items that drop from mobs, chests and blocks |
+| `quest_api:example_rewards` | Item functions, loot tables, commands, choice rewards, gear upgrades, maps and teleports |
+| `quest_api:example_task_order` | Ordered stages and task choice groups |
+| `quest_api:example_requirements` | Every requirement type, parts that need another mod |
+| `quest_api:example_daily` | Repeatable quests that change |
+| `quest_api:example_quest_path` | A quest path |
+| `quest_api:example_quest_line` | A quest line |
+| `quest_api:example_mod_compat` | Spell Engine, Dungeon Difficulty, Pufferfish's Skills, LevelZ, Enchant Limiter |
+| `quest_api:example_presentation` | Custom marker, sounds and overworld text |

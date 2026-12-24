@@ -1,0 +1,53 @@
+{
+  "follow_quest_order": false,
+  "id": "quest_api:example_tasks/crafting",
+  "rewards": [
+    {
+      "level_cap": 2,
+      "reward": "quest_api:enchant_randomly"
+    },
+    {
+      "enchantment_id": "minecraft:sharpness",
+      "level": 3,
+      "reward": "quest_api:enchant_specific"
+    },
+    {
+      "amount": 100,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "result_item_id": "minecraft:crafting_table",
+      "task": "quest_api:crafting"
+    },
+    {
+      "task": "quest_api:smithing"
+    },
+    {
+      "task": "quest_api:anvil_repair"
+    },
+    {
+      "task": "quest_api:enchanting"
+    },
+    {
+      "item_id": "minecraft:diamond_sword",
+      "item_predicate": {
+        "has_components": [
+          "minecraft:enchantments"
+        ]
+      },
+      "task": "quest_api:bring_item"
+    },
+    {
+      "item_id": "minecraft:iron_sword",
+      "item_predicate": {
+        "any_of_tags": [
+          "minecraft:swords"
+        ]
+      },
+      "task": "quest_api:bring_item"
+    }
+  ],
+  "tier": 2
+}

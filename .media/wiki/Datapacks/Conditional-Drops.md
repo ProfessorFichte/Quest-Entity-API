@@ -33,4 +33,4 @@ Fishing: `minecraft:gameplay/fishing` rolls on every catch and then rolls one of
 
 The structure ID of the Nether Fortress is `minecraft:fortress`.
 
-See the `treasure_hunter_trials` pool in `ExampleQuestProvider` for examples.
+See the `example_quest_items` pool in `ExampleQuestProvider` for examples.

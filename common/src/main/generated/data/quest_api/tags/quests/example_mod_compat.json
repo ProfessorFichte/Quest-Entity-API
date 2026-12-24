@@ -1,0 +1,10 @@
+{
+  "replace": false,
+  "values": [
+    "quest_api:example_mod_compat/spell_engine",
+    "quest_api:example_mod_compat/dungeon_difficulty",
+    "quest_api:example_mod_compat/puffish_skills",
+    "quest_api:example_mod_compat/levelz",
+    "quest_api:example_mod_compat/enchant_limiter"
+  ]
+}

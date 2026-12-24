@@ -1,0 +1,39 @@
+{
+  "follow_quest_order": false,
+  "id": "quest_api:example_combat/tomb_guardians",
+  "rewards": [
+    {
+      "amount": 200,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "amount": 5,
+      "entity_ids": [
+        "minecraft:husk"
+      ],
+      "filters": {
+        "in_structure": "minecraft:desert_pyramid"
+      },
+      "provides_map": true,
+      "spawn_while_active": {
+        "capped_amount": 4,
+        "entity_template": {
+          "attributes": {
+            "minecraft:generic.max_health": 40.0
+          },
+          "custom_name": "Tomb Guardian",
+          "equipment": {
+            "head": "minecraft:golden_helmet",
+            "mainhand": "minecraft:diamond_sword"
+          }
+        },
+        "frequency_ticks": 80,
+        "near_distance": 24
+      },
+      "task": "quest_api:entity_kill"
+    }
+  ],
+  "tier": 3
+}

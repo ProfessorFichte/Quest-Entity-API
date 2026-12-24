@@ -24,7 +24,7 @@ The player chooses with the `quest_api:set_quest_group` reward, usually as one o
 
 Once "fire" is picked, only the `quest_group: "fire"` quests come up for that player in this pool. The choice is kept per giver. `/quest_api reset` clears it. Add a `texture_override_id` to a `set_quest_group` option to give it an icon.
 
-The `wizard_paths` pool in `ExampleQuestProvider` is a full example.
+The `example_quest_path` pool in `ExampleQuestProvider` is a full example.
 
 ## Quest lines
 
@@ -56,4 +56,4 @@ A quest line is the visible version of a quest path. The player clicks through a
 - A player can have one line active per giver. Clicking the active line's icon, or the root's **Abandon** button, opens a dialog to cancel it.
 - Steps need `follow_quest_order: false`, so they don't wait on the root.
 
-The `epic_monster_story` pool in `ExampleQuestProvider` is a full example.
+The `example_quest_line` pool in `ExampleQuestProvider` is a full example.

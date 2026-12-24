@@ -1,0 +1,35 @@
+{
+  "follow_quest_order": false,
+  "id": "quest_api:example_delivery/a_treat_for_berta",
+  "rewards": [
+    {
+      "amount": 150,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "entity_predicate": {
+        "custom_name": "Berta"
+      },
+      "item_id": "minecraft:wheat",
+      "on_target_lost": "fail",
+      "spawn_entity": {
+        "entity_template": {
+          "attributes": {
+            "minecraft:generic.max_health": 30.0
+          },
+          "custom_name": "Berta"
+        },
+        "spawn_at_y_level": 64,
+        "spawn_entity_block_distance": 40,
+        "spawn_entity_near_quest": true
+      },
+      "target_entity_ids": [
+        "minecraft:cow"
+      ],
+      "task": "quest_api:deliver_item"
+    }
+  ],
+  "tier": 3
+}

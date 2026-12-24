@@ -1,0 +1,11 @@
+{
+  "replace": false,
+  "values": [
+    "quest_api:example_quest_line/choose_a_story",
+    "quest_api:example_quest_line/wither_trial_1",
+    "quest_api:example_quest_line/dragon_trial_1",
+    "quest_api:example_quest_line/magic_trial",
+    "quest_api:example_quest_line/wither_trial_2",
+    "quest_api:example_quest_line/dragon_trial_2"
+  ]
+}

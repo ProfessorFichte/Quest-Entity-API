@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "quest_api:example_tasks/gathering",
+    "quest_api:example_tasks/crafting",
+    "quest_api:example_tasks/exploration",
+    "quest_api:example_tasks/world_events"
+  ]
+}

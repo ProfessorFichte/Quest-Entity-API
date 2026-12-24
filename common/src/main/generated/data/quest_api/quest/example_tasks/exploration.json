@@ -1,0 +1,39 @@
+{
+  "follow_quest_order": false,
+  "id": "quest_api:example_tasks/exploration",
+  "rewards": [
+    {
+      "item_id": "minecraft:spyglass",
+      "reward": "quest_api:item"
+    },
+    {
+      "amount": 200,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "amount": 2,
+      "biome_ids": [
+        "minecraft:desert",
+        "minecraft:jungle"
+      ],
+      "task": "quest_api:visit_biome"
+    },
+    {
+      "provides_map": true,
+      "structure_id": "minecraft:mineshaft",
+      "task": "quest_api:find_structure"
+    },
+    {
+      "place_structure": {
+        "place_structure_block_distance": 120,
+        "place_structure_near_quest": true
+      },
+      "provides_map": true,
+      "structure_id": "minecraft:igloo/top",
+      "task": "quest_api:find_structure"
+    }
+  ],
+  "tier": 3
+}

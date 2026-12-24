@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "quest_api:example_delivery/hungry_herd",
+    "quest_api:example_delivery/bread_for_the_librarian",
+    "quest_api:example_delivery/a_treat_for_berta"
+  ]
+}

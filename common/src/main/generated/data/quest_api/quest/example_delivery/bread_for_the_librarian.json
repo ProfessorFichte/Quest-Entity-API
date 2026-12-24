@@ -1,0 +1,33 @@
+{
+  "follow_quest_order": false,
+  "id": "quest_api:example_delivery/bread_for_the_librarian",
+  "rewards": [
+    {
+      "amount": 150,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "item_id": "minecraft:bread",
+      "spawn_entity": {
+        "spawn_entity_block_distance": 60,
+        "spawn_entity_near_quest": true
+      },
+      "target_entity_ids": [
+        "minecraft:villager"
+      ],
+      "task": "quest_api:deliver_item",
+      "villager_filter_data": {
+        "biome_ids": [
+          "minecraft:plains"
+        ],
+        "profession_ids": [
+          "minecraft:librarian"
+        ],
+        "trading_level": 2
+      }
+    }
+  ],
+  "tier": 2
+}

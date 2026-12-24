@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "quest_api:example_combat/kill_filters",
+    "quest_api:example_combat/combat_skills",
+    "quest_api:example_combat/tomb_guardians"
+  ]
+}

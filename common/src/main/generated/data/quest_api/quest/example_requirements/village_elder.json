@@ -1,0 +1,53 @@
+{
+  "id": "quest_api:example_requirements/village_elder",
+  "requirements": [
+    {
+      "pools": [
+        "quest_api:example_task_order"
+      ],
+      "requirement": "quest_api:completed_pools"
+    },
+    {
+      "experience_level": 20,
+      "requirement": "quest_api:has_level"
+    },
+    {
+      "item_id": "minecraft:diamond_sword",
+      "requirement": "quest_api:has_item"
+    },
+    {
+      "advancement_id": "minecraft:adventure/kill_a_mob",
+      "requirement": "quest_api:has_advancement"
+    },
+    {
+      "level": 1,
+      "required_mod": "levelz",
+      "requirement": "levelz:has_levelz_skill",
+      "skill_id": "mining"
+    }
+  ],
+  "rewards": [
+    {
+      "amount": 200,
+      "reward": "quest_api:experience"
+    },
+    {
+      "cap": 6,
+      "required_mod": "enchant_limiter",
+      "reward": "enchant_limiter:increase_enchant_slots"
+    }
+  ],
+  "tasks": [
+    {
+      "item_id": "minecraft:emerald",
+      "task": "quest_api:bring_item"
+    },
+    {
+      "amount": 8,
+      "item_id": "minecraft:lapis_lazuli",
+      "required_mod": "spell_engine",
+      "task": "quest_api:bring_item"
+    }
+  ],
+  "tier": 1
+}

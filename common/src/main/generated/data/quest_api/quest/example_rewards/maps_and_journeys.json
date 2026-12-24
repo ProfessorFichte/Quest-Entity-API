@@ -1,0 +1,66 @@
+{
+  "follow_quest_order": false,
+  "id": "quest_api:example_rewards/maps_and_journeys",
+  "rewards": [
+    {
+      "reward": "quest_api:map_to_structure",
+      "structure_id": "minecraft:mineshaft"
+    },
+    {
+      "max_distance_range": 6000,
+      "reward": "quest_api:map_to_structure",
+      "structure_ids": [
+        "minecraft:trail_ruins",
+        "minecraft:shipwreck",
+        "minecraft:ruined_portal",
+        "minecraft:igloo"
+      ]
+    },
+    {
+      "max_distance_range": 6000,
+      "reward": "quest_api:map_to_structure",
+      "structure_tag": "minecraft:on_trial_chambers_maps"
+    },
+    {
+      "options": [
+        {
+          "reward": {
+            "reward": "quest_api:teleport",
+            "target": {
+              "structure_id": "minecraft:mineshaft",
+              "teleport_type": "structure"
+            }
+          }
+        },
+        {
+          "reward": {
+            "reward": "quest_api:teleport",
+            "target": {
+              "biome_id": "minecraft:desert",
+              "teleport_type": "biome"
+            }
+          }
+        },
+        {
+          "reward": {
+            "reward": "quest_api:teleport",
+            "target": {
+              "teleport_type": "coordinates",
+              "x": 0.0,
+              "y": 100.0,
+              "z": 0.0
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "amount": 8,
+      "item_id": "minecraft:paper",
+      "task": "quest_api:bring_item"
+    }
+  ],
+  "tier": 3
+}

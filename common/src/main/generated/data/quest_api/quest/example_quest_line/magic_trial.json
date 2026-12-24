@@ -1,0 +1,22 @@
+{
+  "follow_quest_order": false,
+  "id": "quest_api:example_quest_line/magic_trial",
+  "quest_line": "magic_story",
+  "required_mod": "spell_engine",
+  "rewards": [
+    {
+      "amount": 200,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "amount": 10,
+      "spell_schools": [
+        "spell_power:arcane"
+      ],
+      "task": "spell_engine:spell_cast"
+    }
+  ],
+  "tier": 2
+}

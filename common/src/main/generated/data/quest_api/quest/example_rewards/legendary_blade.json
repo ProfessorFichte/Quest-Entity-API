@@ -1,0 +1,90 @@
+{
+  "follow_quest_order": false,
+  "id": "quest_api:example_rewards/legendary_blade",
+  "rewards": [
+    {
+      "functions": [
+        {
+          "enchantments": [
+            {
+              "id": "minecraft:sharpness",
+              "level": 5
+            },
+            {
+              "id": "minecraft:unbreaking",
+              "level": 3
+            }
+          ],
+          "function": "quest_api:set_enchantments"
+        },
+        {
+          "function": "quest_api:set_name",
+          "name": {
+            "bold": true,
+            "color": "gold",
+            "text": "Legendary Blade"
+          }
+        },
+        {
+          "function": "quest_api:set_lore",
+          "lore": [
+            {
+              "color": "gray",
+              "italic": true,
+              "text": "Forged in dragon fire"
+            }
+          ]
+        },
+        {
+          "components": {
+            "minecraft:rarity": "epic"
+          },
+          "function": "quest_api:set_components"
+        }
+      ],
+      "item_id": "minecraft:diamond_sword",
+      "reward": "quest_api:item"
+    },
+    {
+      "functions": [
+        {
+          "function": "quest_api:random_enchantment",
+          "level_cap": 2
+        }
+      ],
+      "item_id": "minecraft:book",
+      "reward": "quest_api:item"
+    },
+    {
+      "functions": [
+        {
+          "count": 12,
+          "function": "quest_api:set_count"
+        }
+      ],
+      "item_id": "minecraft:emerald",
+      "reward": "quest_api:item"
+    },
+    {
+      "loot_table_id": "minecraft:chests/simple_dungeon",
+      "reward": "quest_api:loot_table"
+    },
+    {
+      "advancement_id": "minecraft:adventure/kill_a_mob",
+      "reward": "quest_api:advancement"
+    },
+    {
+      "command": "title {player} title {\"text\":\"Legendary!\",\"color\":\"gold\"}",
+      "display_name": "Title: Legendary",
+      "reward": "quest_api:command"
+    }
+  ],
+  "tasks": [
+    {
+      "amount": 8,
+      "item_id": "minecraft:iron_ingot",
+      "task": "quest_api:bring_item"
+    }
+  ],
+  "tier": 1
+}

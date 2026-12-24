@@ -1,0 +1,28 @@
+{
+  "accept_quest_sound_override": "minecraft:entity.experience_orb.pickup",
+  "finish_quest_sound_override": "minecraft:ui.toast.challenge_complete",
+  "id": "quest_api:example_presentation/custom_look",
+  "overworld_available_text_override": {
+    "translate": "quest.quest_api.example_presentation.available"
+  },
+  "overworld_finished_text_override": {
+    "translate": "quest.quest_api.example_presentation.finished"
+  },
+  "quest_marker_texture_override": {
+    "available": "quest_api:textures/gui/marker/quest_green.png"
+  },
+  "rewards": [
+    {
+      "amount": 50,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "amount": 5,
+      "block_id": "minecraft:cobblestone",
+      "task": "quest_api:mine_block"
+    }
+  ],
+  "tier": 1
+}

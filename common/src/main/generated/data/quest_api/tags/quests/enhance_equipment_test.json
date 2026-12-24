@@ -1,8 +1,0 @@
-{
-  "replace": false,
-  "values": [
-    "quest_api:enhance_equipment_test/gear_up",
-    "quest_api:enhance_equipment_test/armor_bind",
-    "quest_api:enhance_equipment_test/equipment_bind_pick"
-  ]
-}

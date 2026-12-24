@@ -32,7 +32,7 @@ Point datagen at its own folder. This project uses `common/src/main/generated`. 
 
 ## More
 
-- `ExampleQuestProvider` is a full working example.
+- `ExampleQuestProvider` is a full working example. [Quests](Quests#example-quests) lists what each of its pools shows.
 - `QuestProvider` lists every builder method.
 - Quest items: `questItem(...)` builds one. See [Task Filters and Quest Items](Task-Filters-and-Quest-Items#quest-items).
 - `choiceGroup("id")` on a task type's builder sets its choice group. See [Task Completion Modes](Task-Completion-Modes#datagen).

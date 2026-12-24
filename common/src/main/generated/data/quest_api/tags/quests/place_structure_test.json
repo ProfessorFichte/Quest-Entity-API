@@ -1,7 +1,0 @@
-{
-  "replace": false,
-  "values": [
-    "quest_api:place_structure_test/structure",
-    "quest_api:place_structure_test/raw_template"
-  ]
-}

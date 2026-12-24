@@ -1,0 +1,35 @@
+{
+  "id": "quest_api:example_quest_path/choose_a_discipline",
+  "rewards": [
+    {
+      "amount": 100,
+      "reward": "quest_api:experience"
+    },
+    {
+      "options": [
+        {
+          "reward": {
+            "group": "fire",
+            "reward": "quest_api:set_quest_group",
+            "texture_override_id": "minecraft:textures/item/blaze_powder.png"
+          }
+        },
+        {
+          "reward": {
+            "group": "frost",
+            "reward": "quest_api:set_quest_group",
+            "texture_override_id": "minecraft:textures/item/snowball.png"
+          }
+        }
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "amount": 3,
+      "item_id": "minecraft:book",
+      "task": "quest_api:bring_item"
+    }
+  ],
+  "tier": 1
+}

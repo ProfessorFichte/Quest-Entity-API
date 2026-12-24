@@ -1,0 +1,22 @@
+{
+  "type": "decision",
+  "follow_quest_order": false,
+  "id": "quest_api:example_tasks/world_events",
+  "rewards": [
+    {
+      "amount": 300,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "min_raid_level": 2,
+      "task": "quest_api:raid_complete"
+    },
+    {
+      "ominous": true,
+      "task": "quest_api:trial_spawner_complete"
+    }
+  ],
+  "tier": 4
+}

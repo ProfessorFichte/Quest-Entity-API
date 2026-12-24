@@ -1,8 +1,0 @@
-{
-  "replace": false,
-  "values": [
-    "quest_api:spawn_while_active_test/structure",
-    "quest_api:spawn_while_active_test/biome",
-    "quest_api:spawn_while_active_test/deliver_template"
-  ]
-}

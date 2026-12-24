@@ -1,0 +1,40 @@
+{
+  "id": "quest_api:example_quest_line/choose_a_story",
+  "rewards": [
+    {
+      "item_id": "minecraft:netherite_ingot",
+      "reward": "quest_api:item"
+    },
+    {
+      "amount": 1000,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "line_options": [
+        {
+          "description": "Summon the Wither and defeat it.",
+          "display_name": "Trial of the Wither",
+          "icon_texture_id": "minecraft:textures/item/nether_star.png",
+          "id": "wither_story"
+        },
+        {
+          "description": "Journey to the End and slay the dragon itself.",
+          "display_name": "Trial of the Ender Dragon",
+          "icon_texture_id": "minecraft:textures/item/ender_eye.png",
+          "id": "ender_dragon_story"
+        },
+        {
+          "description": "Prove your skill with arcane spells.",
+          "display_name": "Trial of Magic",
+          "icon_texture_id": "minecraft:textures/item/enchanted_book.png",
+          "id": "magic_story",
+          "required_mod": "spell_engine"
+        }
+      ],
+      "task": "quest_api:quest_line_choice"
+    }
+  ],
+  "tier": 1
+}

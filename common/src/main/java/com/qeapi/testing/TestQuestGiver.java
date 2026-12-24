@@ -12,7 +12,7 @@ import net.minecraft.world.level.Level;
 public class TestQuestGiver extends Villager implements QuestEntity {
 
     public static final ResourceLocation ID = QuestAPI.id("test_quest_giver");
-    public static final ResourceLocation QUEST_POOL = QuestAPI.id("apprentice_basics");
+    public static final ResourceLocation QUEST_POOL = QuestAPI.id("example_tasks");
 
     public static EntityType<TestQuestGiver> TYPE;
 

@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "quest_api:example_rewards/legendary_blade",
+    "quest_api:example_rewards/choose_your_gear",
+    "quest_api:example_rewards/maps_and_journeys"
+  ]
+}

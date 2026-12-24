@@ -1,0 +1,7 @@
+{
+  "replace": false,
+  "values": [
+    "quest_api:example_daily/gather_wood",
+    "quest_api:example_daily/gather_stone"
+  ]
+}
