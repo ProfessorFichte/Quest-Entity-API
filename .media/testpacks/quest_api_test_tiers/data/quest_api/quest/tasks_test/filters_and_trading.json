@@ -1,0 +1,75 @@
+{
+  "id": "quest_api:tasks_test/filters_and_trading",
+  "rewards": [
+    {
+      "amount": 20,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "amount": 2,
+      "entity_tags": [
+        "minecraft:undead"
+      ],
+      "filters": {
+        "in_biome_tag": "minecraft:is_forest"
+      },
+      "task": "quest_api:entity_kill"
+    },
+    {
+      "amount": 5,
+      "entity_ids": [
+        "minecraft:piglin"
+      ],
+      "filters": {
+        "in_dimension": "minecraft:the_nether"
+      },
+      "task": "quest_api:entity_kill"
+    },
+    {
+      "amount": 1,
+      "entity_ids": [
+        "minecraft:skeleton"
+      ],
+      "filters": {
+        "min_range": 40
+      },
+      "task": "quest_api:entity_kill"
+    },
+    {
+      "amount": 3,
+      "entity_ids": [
+        "minecraft:zombie"
+      ],
+      "filters": {
+        "damage_types": [
+          "minecraft:explosion",
+          "minecraft:player_explosion"
+        ]
+      },
+      "task": "quest_api:entity_kill"
+    },
+    {
+      "amount": 2,
+      "task": "quest_api:trade_with_villager"
+    },
+    {
+      "amount": 2,
+      "task": "quest_api:trade_with_villager",
+      "villager_filter_data": {
+        "profession_ids": [
+          "farmer",
+          "librarian"
+        ]
+      }
+    }
+  ],
+  "tier": 1,
+  "quest_name": {
+    "text": "Tasks - Filters and trading"
+  },
+  "quest_description": {
+    "text": "Test - kills with a biome, dimension, range and damage filter, 2 trades with anyone and 2 with a farmer or librarian."
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "block_id": "quest_api:test_quest_block",
+  "quest_pool": "quest_api:tiers_test",
+  "accept_quest_sound_override": "minecraft:block.bell.use",
+  "finish_quest_sound_override": "minecraft:entity.firework_rocket.launch",
+  "quest_marker_texture_override": {
+    "available": "quest_api:textures/gui/marker/quest_grey.png"
+  },
+  "tier_gating": "free",
+  "selection": "random_n",
+  "count": 3
+}

@@ -1,0 +1,35 @@
+{
+  "id": "quest_api:conditions_test/timer_late",
+  "conditions": [
+    {
+      "condition": "quest_api:time_limit",
+      "seconds": 30,
+      "start_on_accept": false,
+      "stop_when_tasks_done": false
+    },
+    {
+      "condition": "quest_api:no_death",
+      "start_on_accept": false
+    }
+  ],
+  "repeat_after_days": 1,
+  "rewards": [
+    {
+      "amount": 20,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "amount": 3,
+      "task": "quest_api:plant_crops"
+    }
+  ],
+  "tier": 1,
+  "quest_name": {
+    "text": "Conditions - Timer starts later"
+  },
+  "quest_description": {
+    "text": "Test - plant 3 crops. Timer and death only count after the first one, and until you claim."
+  }
+}

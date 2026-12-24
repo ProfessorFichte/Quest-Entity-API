@@ -1,0 +1,29 @@
+{
+  "id": "quest_api:conditions_test/timer",
+  "conditions": [
+    {
+      "condition": "quest_api:time_limit",
+      "seconds": 20
+    }
+  ],
+  "repeat_after_days": 1,
+  "rewards": [
+    {
+      "amount": 20,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "amount": 1,
+      "task": "quest_api:plant_crops"
+    }
+  ],
+  "tier": 1,
+  "quest_name": {
+    "text": "Conditions - Timer"
+  },
+  "quest_description": {
+    "text": "Test - plant 1 crop within 20 seconds, then wait. The timer stops and the quest must survive."
+  }
+}

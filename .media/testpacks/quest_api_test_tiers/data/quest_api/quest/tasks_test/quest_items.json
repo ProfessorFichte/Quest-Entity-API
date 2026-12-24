@@ -1,0 +1,178 @@
+{
+  "id": "quest_api:tasks_test/quest_items",
+  "rewards": [
+    {
+      "amount": 300,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "mob_drop_filters": {
+        "drop_chance": 0.5,
+        "entity_ids": [
+          "minecraft:pillager"
+        ],
+        "in_structure": "minecraft:pillager_outpost"
+      },
+      "quest_item": {
+        "custom_model_data": 1001,
+        "name": {
+          "text": "Smith's Test Hammer"
+        },
+        "texture": "quest_api:item/test_hammer"
+      },
+      "task": "quest_api:conditional_drop"
+    },
+    {
+      "quest_item": {
+        "custom_model_data": 1001,
+        "name": {
+          "text": "Smith's Test Hammer"
+        },
+        "texture": "quest_api:item/test_hammer"
+      },
+      "task": "quest_api:bring_item"
+    },
+    {
+      "chest_loot_filters": {
+        "drop_chance": 0.2,
+        "loot_table_ids": [
+          "minecraft:chests/bastion_treasure",
+          "minecraft:chests/bastion_other",
+          "minecraft:chests/bastion_bridge",
+          "minecraft:chests/bastion_hoglin_stable"
+        ]
+      },
+      "quest_item": {
+        "custom_model_data": 1002,
+        "name": {
+          "text": "Piglin Bastion Trophy"
+        },
+        "texture": "minecraft:item/gold_ingot"
+      },
+      "task": "quest_api:conditional_drop"
+    },
+    {
+      "quest_item": {
+        "custom_model_data": 1002,
+        "name": {
+          "text": "Piglin Bastion Trophy"
+        },
+        "texture": "minecraft:item/gold_ingot"
+      },
+      "task": "quest_api:bring_item"
+    },
+    {
+      "chest_loot_filters": {
+        "chest_in_structures": [
+          "minecraft:fortress"
+        ],
+        "drop_chance": 0.2
+      },
+      "quest_item": {
+        "custom_model_data": 1003,
+        "name": {
+          "text": "Fortress Relic"
+        },
+        "texture": "minecraft:item/blaze_rod"
+      },
+      "task": "quest_api:conditional_drop"
+    },
+    {
+      "quest_item": {
+        "custom_model_data": 1003,
+        "name": {
+          "text": "Fortress Relic"
+        },
+        "texture": "minecraft:item/blaze_rod"
+      },
+      "task": "quest_api:bring_item"
+    },
+    {
+      "chest_loot_filters": {
+        "drop_chance": 0.2,
+        "loot_table_ids": [
+          "minecraft:blocks/diamond_ore"
+        ]
+      },
+      "quest_item": {
+        "custom_model_data": 1004,
+        "name": {
+          "text": "Miner's Locket"
+        },
+        "texture": "minecraft:item/amethyst_shard"
+      },
+      "task": "quest_api:conditional_drop"
+    },
+    {
+      "quest_item": {
+        "custom_model_data": 1004,
+        "name": {
+          "text": "Miner's Locket"
+        },
+        "texture": "minecraft:item/amethyst_shard"
+      },
+      "task": "quest_api:bring_item"
+    },
+    {
+      "chest_loot_filters": {
+        "drop_chance": 0.2,
+        "loot_table_ids": [
+          "minecraft:gameplay/fishing"
+        ]
+      },
+      "quest_item": {
+        "custom_model_data": 2005,
+        "name": {
+          "text": "Angler's Charm"
+        },
+        "texture": "minecraft:item/prismarine_shard"
+      },
+      "task": "quest_api:conditional_drop"
+    },
+    {
+      "quest_item": {
+        "custom_model_data": 2005,
+        "name": {
+          "text": "Angler's Charm"
+        },
+        "texture": "minecraft:item/prismarine_shard"
+      },
+      "task": "quest_api:bring_item"
+    },
+    {
+      "chest_loot_filters": {
+        "drop_chance": 0.2,
+        "loot_table_ids": [
+          "minecraft:blocks/wheat"
+        ]
+      },
+      "quest_item": {
+        "custom_model_data": 2006,
+        "name": {
+          "text": "Farmer's Bounty"
+        },
+        "texture": "minecraft:item/wheat"
+      },
+      "task": "quest_api:conditional_drop"
+    },
+    {
+      "quest_item": {
+        "custom_model_data": 2006,
+        "name": {
+          "text": "Farmer's Bounty"
+        },
+        "texture": "minecraft:item/wheat"
+      },
+      "task": "quest_api:bring_item"
+    }
+  ],
+  "tier": 1,
+  "quest_name": {
+    "text": "Tasks - Quest item drops"
+  },
+  "quest_description": {
+    "text": "Test - conditional_drop targeting: a pillager outpost hammer (mob_drop_filters), a bastion trophy (loot_table_ids), a fortress relic (chest_in_structures), a miner's locket (loot_table_ids on a block table), an angler's charm (loot_table_ids on a fishing table), a farmer's bounty (loot_table_ids on a crop table)."
+  }
+}

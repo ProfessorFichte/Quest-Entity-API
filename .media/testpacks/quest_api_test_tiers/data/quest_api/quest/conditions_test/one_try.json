@@ -1,0 +1,32 @@
+{
+  "id": "quest_api:conditions_test/one_try",
+  "conditions": [
+    {
+      "condition": "quest_api:time_limit",
+      "seconds": 15
+    },
+    {
+      "condition": "quest_api:no_death"
+    }
+  ],
+  "retry_after_fail": false,
+  "rewards": [
+    {
+      "amount": 20,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "amount": 1,
+      "task": "quest_api:plant_crops"
+    }
+  ],
+  "tier": 1,
+  "quest_name": {
+    "text": "Conditions - One try"
+  },
+  "quest_description": {
+    "text": "Test - wait 15 seconds or use /kill. The quest must end up as failed for good."
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "entity_id": "minecraft:allay",
+  "quest_pool": "quest_api:tiers_test",
+  "accept_quest_sound_override": "minecraft:block.bell.use",
+  "finish_quest_sound_override": "minecraft:entity.firework_rocket.launch",
+  "overworld_message": {
+    "render_message": true,
+    "override_quest_available_text": "I have a quest for you!",
+    "override_quest_finished_text": "You did it, come back!"
+  },
+  "quest_marker_texture_override": {
+    "available": "quest_api:textures/gui/marker/quest_grey.png",
+    "active": "quest_api:textures/gui/marker/kill.png",
+    "ready": "quest_api:textures/gui/marker/white_checkmark.png",
+    "done": "quest_api:textures/gui/marker/quest_locked.png",
+    "enraged": "quest_api:textures/gui/marker/failed_cross.png"
+  }
+}

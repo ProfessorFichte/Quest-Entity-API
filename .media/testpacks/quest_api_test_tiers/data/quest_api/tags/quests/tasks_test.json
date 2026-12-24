@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "quest_api:tasks_test/spawned_mobs",
+    "quest_api:tasks_test/filters_and_trading",
+    "quest_api:tasks_test/quest_items"
+  ]
+}

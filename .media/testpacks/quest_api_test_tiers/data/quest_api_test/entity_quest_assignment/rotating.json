@@ -1,6 +1,6 @@
 {
-  "entity_id": "minecraft:pig",
-  "quest_pool": "quest_api:pool_behavior_test",
+  "entity_id": "minecraft:skeleton_horse",
+  "quest_pool": "quest_api:tiers_test",
   "tier_gating": "free",
   "selection": "rotating",
   "count": 2,

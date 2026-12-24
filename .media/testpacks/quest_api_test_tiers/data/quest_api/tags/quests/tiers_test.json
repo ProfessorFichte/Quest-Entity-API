@@ -1,0 +1,10 @@
+{
+  "replace": false,
+  "values": [
+    "quest_api:tiers_test/dirt",
+    "quest_api:tiers_test/cobblestone",
+    "quest_api:tiers_test/sand",
+    "quest_api:tiers_test/coal",
+    "quest_api:tiers_test/iron"
+  ]
+}

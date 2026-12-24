@@ -1,0 +1,39 @@
+{
+  "id": "quest_api:conditions_test/area_places",
+  "conditions": [
+    {
+      "condition": "quest_api:stay_in_area",
+      "in_dimensions": [
+        "minecraft:the_nether"
+      ],
+      "grace_seconds": 0
+    },
+    {
+      "condition": "quest_api:stay_in_area",
+      "in_structures": [
+        "minecraft:desert_pyramid"
+      ],
+      "grace_seconds": 2
+    }
+  ],
+  "repeat_after_days": 1,
+  "rewards": [
+    {
+      "amount": 20,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "amount": 3,
+      "task": "quest_api:plant_crops"
+    }
+  ],
+  "tier": 1,
+  "quest_name": {
+    "text": "Conditions - Stay in a place"
+  },
+  "quest_description": {
+    "text": "Test - plant 3 crops. Once you are in the Nether or in a desert pyramid, leaving it fails the quest."
+  }
+}

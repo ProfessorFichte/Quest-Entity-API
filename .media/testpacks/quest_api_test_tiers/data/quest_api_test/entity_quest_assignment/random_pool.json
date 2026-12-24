@@ -1,0 +1,11 @@
+{
+  "entity_id": "minecraft:illusioner",
+  "quest_pool": [
+    "quest_api:tasks_test",
+    "quest_api:rewards_test"
+  ],
+  "quest_chance": 0.5,
+  "chunk_restriction_radius": 1,
+  "selection": "random_n",
+  "count": 2
+}

@@ -1,7 +1,0 @@
-{
-  "entity_id": "minecraft:rabbit",
-  "quest_pool": "quest_api:locked_tier_test",
-  "quest_marker_texture_override": {
-    "available": "quest_api:textures/gui/marker/quest_grey.png"
-  }
-}

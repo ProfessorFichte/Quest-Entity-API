@@ -137,6 +137,13 @@ public final class QuestAPINeoForge {
 
         modEventBus.addListener(NeoForgeNetworking::registerPayloadHandlers);
         modEventBus.addListener(QuestAPINeoForge::onGatherData);
+        if (com.qeapi.testing.TestPacks.isEnabled()) {
+            modEventBus.addListener((net.neoforged.neoforge.event.AddPackFindersEvent event) -> {
+                if (event.getPackType() == net.minecraft.server.packs.PackType.SERVER_DATA) {
+                    event.addRepositorySource(com.qeapi.testing.TestPacks::load);
+                }
+            });
+        }
 
         NeoForge.EVENT_BUS.addListener(QuestAPINeoForge::onAddReloadListeners);
         NeoForge.EVENT_BUS.addListener(QuestAPINeoForge::onRegisterCommands);

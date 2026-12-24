@@ -1,0 +1,9 @@
+{
+  "entity_id": "minecraft:zombie_horse",
+  "quest_pool": "quest_api:tiers_test",
+  "tier_gating": "free",
+  "selection": "all",
+  "overworld_message": {
+    "render_message": false
+  }
+}

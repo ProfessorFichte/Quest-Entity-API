@@ -1,0 +1,30 @@
+{
+  "id": "quest_api:conditions_test/area_radius",
+  "conditions": [
+    {
+      "condition": "quest_api:stay_in_area",
+      "radius": 8,
+      "grace_seconds": 2
+    }
+  ],
+  "repeat_after_days": 1,
+  "rewards": [
+    {
+      "amount": 20,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "amount": 3,
+      "task": "quest_api:plant_crops"
+    }
+  ],
+  "tier": 1,
+  "quest_name": {
+    "text": "Conditions - Stay close"
+  },
+  "quest_description": {
+    "text": "Test - plant 3 crops. Stay within 8 blocks of the giver."
+  }
+}

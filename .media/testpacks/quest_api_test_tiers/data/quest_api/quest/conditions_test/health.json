@@ -1,0 +1,62 @@
+{
+  "id": "quest_api:conditions_test/health",
+  "conditions": [
+    {
+      "condition": "quest_api:max_damage",
+      "percent": 50
+    },
+    {
+      "condition": "quest_api:max_damage",
+      "damage_type_tags": [
+        "minecraft:is_fire"
+      ]
+    },
+    {
+      "condition": "quest_api:max_healing",
+      "amount": 10,
+      "count_natural_regeneration": true
+    },
+    {
+      "condition": "quest_api:min_health",
+      "percent": 25
+    },
+    {
+      "condition": "quest_api:min_food",
+      "level": 10
+    },
+    {
+      "condition": "quest_api:no_status_effect",
+      "effect_ids": [
+        "minecraft:slowness"
+      ],
+      "effect_tags": [
+        "quest_api:conditions_test"
+      ]
+    },
+    {
+      "condition": "quest_api:no_status_effect",
+      "category": "harmful",
+      "only_from_mobs": true
+    }
+  ],
+  "repeat_after_days": 1,
+  "rewards": [
+    {
+      "amount": 20,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "amount": 3,
+      "task": "quest_api:plant_crops"
+    }
+  ],
+  "tier": 1,
+  "quest_name": {
+    "text": "Conditions - Health"
+  },
+  "quest_description": {
+    "text": "Test - plant 3 crops. Everything about damage, healing, effects and hunger."
+  }
+}

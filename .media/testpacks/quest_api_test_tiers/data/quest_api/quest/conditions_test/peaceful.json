@@ -1,0 +1,60 @@
+{
+  "id": "quest_api:conditions_test/peaceful",
+  "conditions": [
+    {
+      "condition": "quest_api:time_of_day",
+      "time": "night"
+    },
+    {
+      "condition": "quest_api:no_damage_dealt"
+    },
+    {
+      "condition": "quest_api:stay_undetected"
+    },
+    {
+      "condition": "quest_api:no_movement",
+      "movements": [
+        "sprint",
+        "jump",
+        "swim",
+        "ride"
+      ]
+    },
+    {
+      "condition": "quest_api:no_sleep"
+    },
+    {
+      "condition": "quest_api:no_trading"
+    },
+    {
+      "condition": "quest_api:no_spell_cast",
+      "spell_ids": [
+        "wizards:fireball"
+      ],
+      "impact_types": [
+        "HEAL"
+      ],
+      "required_mod": "spell_engine"
+    }
+  ],
+  "repeat_after_days": 1,
+  "rewards": [
+    {
+      "amount": 20,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "amount": 3,
+      "task": "quest_api:plant_crops"
+    }
+  ],
+  "tier": 1,
+  "quest_name": {
+    "text": "Conditions - Peaceful night"
+  },
+  "quest_description": {
+    "text": "Test - plant 3 crops at night. Deal no damage, stay unseen, walk only, no sleeping, trading or spells."
+  }
+}

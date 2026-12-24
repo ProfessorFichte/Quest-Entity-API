@@ -1,0 +1,15 @@
+{
+  "replace": false,
+  "values": [
+    "quest_api:conditions_test/health",
+    "quest_api:conditions_test/items",
+    "quest_api:conditions_test/combat",
+    "quest_api:conditions_test/peaceful",
+    "quest_api:conditions_test/area_radius",
+    "quest_api:conditions_test/area_places",
+    "quest_api:conditions_test/timer",
+    "quest_api:conditions_test/timer_late",
+    "quest_api:conditions_test/one_try",
+    "quest_api:conditions_test/after_fail"
+  ]
+}

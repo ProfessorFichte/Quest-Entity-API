@@ -1,0 +1,23 @@
+{
+  "id": "quest_api:conditions_test/after_fail",
+  "repeat_after_days": 1,
+  "rewards": [
+    {
+      "amount": 20,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "amount": 1,
+      "task": "quest_api:plant_crops"
+    }
+  ],
+  "tier": 2,
+  "quest_name": {
+    "text": "Conditions - Next tier"
+  },
+  "quest_description": {
+    "text": "Test - opens after a tier 1 quest was completed or failed for good."
+  }
+}

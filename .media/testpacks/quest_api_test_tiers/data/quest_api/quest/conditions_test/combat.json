@@ -1,0 +1,71 @@
+{
+  "id": "quest_api:conditions_test/combat",
+  "conditions": [
+    {
+      "condition": "quest_api:kill_streak",
+      "seconds": 20,
+      "entity_ids": [
+        "minecraft:zombie"
+      ]
+    },
+    {
+      "condition": "quest_api:kill_only_with",
+      "item_tags": [
+        "minecraft:swords"
+      ],
+      "entity_ids": [
+        "minecraft:zombie"
+      ]
+    },
+    {
+      "condition": "quest_api:kill_only_with",
+      "spell_schools": [
+        "spell_power:fire"
+      ],
+      "entity_ids": [
+        "minecraft:creeper"
+      ],
+      "required_mod": "spell_engine"
+    },
+    {
+      "condition": "quest_api:solo"
+    },
+    {
+      "condition": "quest_api:no_block_place"
+    },
+    {
+      "condition": "quest_api:protect_entity",
+      "entity_ids": [
+        "minecraft:sheep"
+      ],
+      "radius": 16
+    },
+    {
+      "condition": "quest_api:protect_entity",
+      "target": "own_pets"
+    }
+  ],
+  "repeat_after_days": 1,
+  "rewards": [
+    {
+      "amount": 20,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "amount": 3,
+      "entity_ids": [
+        "minecraft:zombie"
+      ],
+      "task": "quest_api:entity_kill"
+    }
+  ],
+  "tier": 1,
+  "quest_name": {
+    "text": "Conditions - Combat"
+  },
+  "quest_description": {
+    "text": "Test - kill 3 zombies alone, with swords only, at most 20 seconds apart. Place no blocks, keep sheep and pets alive."
+  }
+}

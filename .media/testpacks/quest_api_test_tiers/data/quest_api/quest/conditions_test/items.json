@@ -1,0 +1,69 @@
+{
+  "id": "quest_api:conditions_test/items",
+  "conditions": [
+    {
+      "condition": "quest_api:no_entity_kill",
+      "entity_tags": [
+        "minecraft:undead"
+      ]
+    },
+    {
+      "condition": "quest_api:no_item_use",
+      "item_ids": [
+        "minecraft:enchanted_golden_apple",
+        "minecraft:potion"
+      ]
+    },
+    {
+      "condition": "quest_api:no_block_break",
+      "block_ids": [
+        "minecraft:stone"
+      ],
+      "block_tags": [
+        "minecraft:logs"
+      ]
+    },
+    {
+      "condition": "quest_api:no_block_place",
+      "in_structures": [
+        "minecraft:desert_pyramid"
+      ]
+    },
+    {
+      "condition": "quest_api:no_container_open"
+    },
+    {
+      "condition": "quest_api:max_armor",
+      "max_pieces": 2,
+      "grace_seconds": 1
+    },
+    {
+      "condition": "quest_api:keep_item",
+      "item_ids": [
+        "minecraft:diamond"
+      ],
+      "amount": 2,
+      "grace_seconds": 1
+    }
+  ],
+  "repeat_after_days": 1,
+  "rewards": [
+    {
+      "amount": 20,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "amount": 3,
+      "task": "quest_api:plant_crops"
+    }
+  ],
+  "tier": 1,
+  "quest_name": {
+    "text": "Conditions - Items and blocks"
+  },
+  "quest_description": {
+    "text": "Test - plant 3 crops. Everything about items, blocks and armor, plus no kills of undead mobs."
+  }
+}

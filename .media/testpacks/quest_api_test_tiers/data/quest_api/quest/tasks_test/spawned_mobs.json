@@ -1,0 +1,78 @@
+{
+  "id": "quest_api:tasks_test/spawned_mobs",
+  "rewards": [
+    {
+      "amount": 20,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "amount": 4,
+      "entity_ids": [
+        "minecraft:spider"
+      ],
+      "filters": {
+        "in_biome_tag": "minecraft:is_forest"
+      },
+      "spawn_while_active": {
+        "capped_amount": 2,
+        "frequency_ticks": 60
+      },
+      "task": "quest_api:entity_kill"
+    },
+    {
+      "amount": 5,
+      "entity_ids": [
+        "minecraft:husk"
+      ],
+      "filters": {
+        "in_structure": "minecraft:desert_pyramid"
+      },
+      "provides_map": true,
+      "spawn_while_active": {
+        "capped_amount": 4,
+        "entity_template": {
+          "attributes": {
+            "minecraft:generic.max_health": 40
+          },
+          "custom_name": "Tomb Guardian",
+          "equipment": {
+            "head": "minecraft:golden_helmet",
+            "mainhand": "minecraft:diamond_sword"
+          }
+        },
+        "frequency_ticks": 80,
+        "near_distance": 24
+      },
+      "task": "quest_api:entity_kill"
+    },
+    {
+      "entity_predicate": {
+        "custom_name": "Berta"
+      },
+      "item_id": "minecraft:wheat",
+      "spawn_entity": {
+        "entity_template": {
+          "attributes": {
+            "minecraft:generic.max_health": 30
+          },
+          "custom_name": "Berta"
+        },
+        "spawn_entity_block_distance": 40,
+        "spawn_entity_near_quest": true
+      },
+      "target_entity_ids": [
+        "minecraft:cow"
+      ],
+      "task": "quest_api:deliver_item"
+    }
+  ],
+  "tier": 1,
+  "quest_name": {
+    "text": "Tasks - Spawned mobs"
+  },
+  "quest_description": {
+    "text": "Test - spiders appear around you in a forest, Tomb Guardians in a desert pyramid, and a cow named Berta wants a wheat."
+  }
+}

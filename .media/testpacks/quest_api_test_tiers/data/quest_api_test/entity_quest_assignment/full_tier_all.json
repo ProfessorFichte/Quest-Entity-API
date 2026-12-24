@@ -1,6 +1,6 @@
 {
-  "entity_id": "minecraft:sheep",
-  "quest_pool": "quest_api:pool_behavior_test",
+  "entity_id": "minecraft:sniffer",
+  "quest_pool": "quest_api:tiers_test",
   "tier_gating": "full_tier",
   "selection": "all"
 }

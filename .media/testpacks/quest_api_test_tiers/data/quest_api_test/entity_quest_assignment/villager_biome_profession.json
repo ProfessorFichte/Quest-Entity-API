@@ -1,0 +1,9 @@
+{
+  "entity_id": "minecraft:villager",
+  "quest_pool": "quest_api:tasks_test",
+  "villager_data": {
+    "biome_type": "jungle",
+    "profession": "farmer"
+  },
+  "selection": "all"
+}
