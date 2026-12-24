@@ -180,6 +180,13 @@ public final class SpellEngineCompat {
         return false;
     }
 
+    public static boolean hasImpact(ServerLevel level, ResourceLocation spellId, List<String> impactTypes) {
+        Spell spell = SpellRegistry.from(level).get(spellId);
+        if (spell == null || spell.impacts == null) return false;
+        return spell.impacts.stream().anyMatch(impact -> impact.action != null && impact.action.type != null
+                && impactTypes.stream().anyMatch(impact.action.type.name()::equalsIgnoreCase));
+    }
+
     // Uses Spell Engine's ScrollItem.applySpell so the scroll matches a naturally found one.
     @SuppressWarnings("unchecked")
     public static ItemStack createSpellScroll(ServerPlayer player, Optional<ResourceLocation> spellId,

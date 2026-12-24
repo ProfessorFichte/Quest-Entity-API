@@ -1,5 +1,6 @@
 package com.qeapi.mixin;
 
+import com.qeapi.event.QuestConditionHandler;
 import com.qeapi.QuestAPI;
 import com.qeapi.event.QuestEventHandler;
 import net.minecraft.core.BlockPos;
@@ -41,6 +42,7 @@ public abstract class ServerPlayerMixin {
     @Inject(method = "tick", at = @At("TAIL"))
     private void quest_api$onTick(CallbackInfo ci) {
         ServerPlayer self = (ServerPlayer) (Object) this;
+        QuestConditionHandler.checkMovement(self);
         Vec3 currentPos = self.position();
 
         if (quest_api$lastPosition == null) {

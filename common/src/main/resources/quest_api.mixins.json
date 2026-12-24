@@ -30,6 +30,9 @@
     "TrialSpawnerEjectRewardMixin",
     "LivingEntityAddEffectMixin",
     "LivingEntityHealMixin",
+    "PlayerConditionMixin",
+    "AbstractVillagerMixin",
+    "FoodDataMixin",
     "FireworkRocketEntityMixin"
   ],
   "injectors": {

@@ -88,6 +88,7 @@ public final class QuestTracking {
 
     private static int signature(TrackedQuestPacket.Data data) {
         return Objects.hash(data.giver(), data.quest().id(), data.progress().getAllTaskProgress(),
+                data.progress().getAllConditionTotals(),
                 data.readyToClaim(), data.giverName());
     }
 

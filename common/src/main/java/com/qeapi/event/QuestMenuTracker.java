@@ -20,20 +20,15 @@ public final class QuestMenuTracker {
     private static final double EXTRA_RANGE = 1.0;
     private static final int CHECK_INTERVAL_TICKS = 5;
 
-    private record OpenMenu(int giverId, boolean showingAll, boolean watchRange) {}
+    private record OpenMenu(int giverId, boolean watchRange) {}
 
     private static final Map<UUID, OpenMenu> OPEN_MENUS = new HashMap<>();
 
     private QuestMenuTracker() {}
 
-    public static void start(ServerPlayer player, int giverId, boolean showingAll) {
+    public static void start(ServerPlayer player, int giverId) {
         Vec3 pos = giverPosition(player, giverId);
-        OPEN_MENUS.put(player.getUUID(), new OpenMenu(giverId, showingAll, pos != null && isWithin(player, pos, 0)));
-    }
-
-    public static boolean isShowingAll(ServerPlayer player, int giverId) {
-        OpenMenu menu = OPEN_MENUS.get(player.getUUID());
-        return menu != null && menu.giverId() == giverId && menu.showingAll();
+        OPEN_MENUS.put(player.getUUID(), new OpenMenu(giverId, pos != null && isWithin(player, pos, 0)));
     }
 
     public static void onMenuClosed(ServerPlayer player, int giverId) {
@@ -52,6 +47,19 @@ public final class QuestMenuTracker {
     public static void close(ServerPlayer player) {
         OpenMenu menu = OPEN_MENUS.remove(player.getUUID());
         if (menu != null) QuestServerNetworking.send(player, new CloseQuestScreenPacket(menu.giverId()));
+    }
+
+    public static void closeFor(ServerPlayer player, UUID giverUuid) {
+        OpenMenu menu = OPEN_MENUS.get(player.getUUID());
+        if (menu != null && giverUuid.equals(giverUuid(player, menu.giverId()))) close(player);
+    }
+
+    private static UUID giverUuid(ServerPlayer player, int giverId) {
+        if (QuestBlockGiverRegistry.isBlockGiverId(giverId)) {
+            return QuestBlockGiverRegistry.resolve(giverId, player.getServer()).map(block -> block.getGiverUuid()).orElse(null);
+        }
+        Entity giver = player.serverLevel().getEntity(giverId);
+        return giver == null ? null : giver.getUUID();
     }
 
     public static void tick(MinecraftServer server) {

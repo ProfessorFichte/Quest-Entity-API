@@ -170,6 +170,7 @@ public final class FabricClientNetworking {
                 packet.acceptedRoots(),
                 packet.lockedQuests(),
                 packet.notOfferedQuests(),
+                packet.failedQuests(),
                 packet.metRequirements(),
                 questGiverName
         ));

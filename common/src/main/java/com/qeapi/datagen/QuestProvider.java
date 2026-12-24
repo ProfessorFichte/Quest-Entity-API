@@ -1,5 +1,21 @@
 package com.qeapi.datagen;
 
+import com.qeapi.data.VillagerFilterData;
+import com.qeapi.quest.condition.EntityFilter;
+import com.qeapi.quest.condition.ItemFilter;
+import com.qeapi.quest.condition.KeepItemCondition;
+import com.qeapi.quest.condition.KillOnlyWithCondition;
+import com.qeapi.quest.condition.KillStreakCondition;
+import com.qeapi.quest.condition.MaxArmorCondition;
+import com.qeapi.quest.condition.MinFoodCondition;
+import com.qeapi.quest.condition.NoMovementCondition;
+import com.qeapi.quest.condition.NoSleepCondition;
+import com.qeapi.quest.condition.NoTradingCondition;
+import com.qeapi.quest.condition.ProtectEntityCondition;
+import com.qeapi.quest.condition.SoloCondition;
+import com.qeapi.quest.condition.StayInAreaCondition;
+import com.qeapi.quest.condition.StayUndetectedCondition;
+import com.qeapi.quest.condition.TimeOfDayCondition;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -8,6 +24,19 @@ import com.qeapi.QuestAPI;
 import com.qeapi.item.QuestItemDefinition;
 import com.qeapi.quest.Quest;
 import com.qeapi.quest.QuestPool;
+import com.qeapi.quest.condition.AmountLimit;
+import com.qeapi.quest.condition.ConditionSettings;
+import com.qeapi.quest.condition.MaxDamageCondition;
+import com.qeapi.quest.condition.MaxHealingCondition;
+import com.qeapi.quest.condition.MinHealthCondition;
+import com.qeapi.quest.condition.NoBlockCondition;
+import com.qeapi.quest.condition.NoDeathCondition;
+import com.qeapi.quest.condition.NoEntityHarmCondition;
+import com.qeapi.quest.condition.NoItemUseCondition;
+import com.qeapi.quest.condition.NoSpellCastCondition;
+import com.qeapi.quest.condition.NoStatusEffectCondition;
+import com.qeapi.quest.condition.QuestCondition;
+import com.qeapi.quest.condition.TimeLimitCondition;
 import com.qeapi.quest.requirement.CompletedPoolsRequirement;
 import com.qeapi.quest.requirement.HasAdvancementRequirement;
 import com.qeapi.quest.requirement.HasItemRequirement;
@@ -16,6 +45,9 @@ import com.qeapi.quest.requirement.HasLevelZSkillRequirement;
 import com.qeapi.quest.requirement.QuestRequirement;
 import com.qeapi.quest.reward.*;
 import com.qeapi.quest.task.*;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.core.Registry;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.data.CachedOutput;
@@ -31,6 +63,9 @@ import net.minecraft.world.item.Rarity;
 import net.minecraft.world.level.biome.Biome;
 
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
+import java.util.Arrays;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 
@@ -408,6 +443,19 @@ public abstract class QuestProvider implements DataProvider {
 
     protected FishingTask fishing(int amount, ResourceLocation textureOverrideId) {
         return FishingTask.builder().amount(amount).textureOverrideId(textureOverrideId).build();
+    }
+
+    protected PlantCropsTask plantCrops(int amount) {
+        return PlantCropsTask.builder().amount(amount).build();
+    }
+
+    protected PlantCropsTask plantCrops(net.minecraft.world.level.block.Block crop, int amount) {
+        return PlantCropsTask.builder().crop(crop).amount(amount).build();
+    }
+
+    // without professions every villager counts
+    protected TradeWithVillagerTask tradeWithVillager(int amount, String... professions) {
+        return TradeWithVillagerTask.builder().villagerFilter(VillagerFilterData.professions(professions)).amount(amount).build();
     }
 
     protected HarvestCropsTask harvestCrops(int amount) {
@@ -813,6 +861,205 @@ public abstract class QuestProvider implements DataProvider {
         return new EnchantRandomlyReward(levelCap, Optional.of(textureOverrideId));
     }
 
+    protected UpgradeEnchantmentReward upgradeEnchantment(String enchantmentId, int amount) {
+        return new UpgradeEnchantmentReward(ResourceLocation.parse(enchantmentId), amount, Optional.empty(), Optional.empty());
+    }
+
+    protected UpgradeEnchantmentReward upgradeEnchantment(String enchantmentId, int amount, int cap) {
+        return new UpgradeEnchantmentReward(ResourceLocation.parse(enchantmentId), amount, Optional.of(cap), Optional.empty());
+    }
+
+    // Every condition can be changed with .startWithFirstProgress(), .untilClaimed() and .withTexture(id)
+    protected QuestCondition noDeath() {
+        return new NoDeathCondition(ConditionSettings.DEFAULT);
+    }
+
+    protected QuestCondition timeLimit(int seconds) {
+        return new TimeLimitCondition(seconds, ConditionSettings.DEFAULT);
+    }
+
+    protected QuestCondition noDamage() {
+        return maxDamage(AmountLimit.NONE);
+    }
+
+    protected QuestCondition maxDamage(float amount) {
+        return maxDamage(AmountLimit.amount(amount));
+    }
+
+    protected QuestCondition maxDamagePercent(float percent) {
+        return maxDamage(AmountLimit.percent(percent));
+    }
+
+    // damageTypes: damage type ids, or tags with a leading #
+    protected QuestCondition maxDamage(AmountLimit max, String... damageTypes) {
+        return new MaxDamageCondition(max, idsOf(damageTypes), tagsOf(Registries.DAMAGE_TYPE, damageTypes), ConditionSettings.DEFAULT);
+    }
+
+    protected QuestCondition noHealing() {
+        return maxHealing(AmountLimit.NONE, false);
+    }
+
+    protected QuestCondition maxHealing(float amount) {
+        return maxHealing(AmountLimit.amount(amount), false);
+    }
+
+    protected QuestCondition maxHealingPercent(float percent) {
+        return maxHealing(AmountLimit.percent(percent), false);
+    }
+
+    protected QuestCondition maxHealing(AmountLimit max, boolean countNaturalRegeneration) {
+        return new MaxHealingCondition(max, countNaturalRegeneration, ConditionSettings.DEFAULT);
+    }
+
+    protected QuestCondition minHealth(float percent) {
+        return new MinHealthCondition(percent, ConditionSettings.DEFAULT);
+    }
+
+    // items: item ids, or tags with a leading #, nothing for all items
+    protected QuestCondition noItemUse(String... items) {
+        return new NoItemUseCondition(items(items), ConditionSettings.DEFAULT);
+    }
+
+    protected QuestCondition noBlockPlace(String... blocks) {
+        return noBlockPlaceIn(List.of(), blocks);
+    }
+
+    protected QuestCondition noBlockPlaceIn(List<String> structures, String... blocks) {
+        return noBlock(NoBlockCondition.Action.PLACE, structures, blocks);
+    }
+
+    protected QuestCondition noBlockBreak(String... blocks) {
+        return noBlockBreakIn(List.of(), blocks);
+    }
+
+    protected QuestCondition noBlockBreakIn(List<String> structures, String... blocks) {
+        return noBlock(NoBlockCondition.Action.BREAK, structures, blocks);
+    }
+
+    protected QuestCondition noDamageDealt(String... entities) {
+        return new NoEntityHarmCondition(false, entities(entities), ConditionSettings.DEFAULT);
+    }
+
+    protected QuestCondition noEntityKill(String... entities) {
+        return new NoEntityHarmCondition(true, entities(entities), ConditionSettings.DEFAULT);
+    }
+
+    protected QuestCondition noStatusEffect(String... effects) {
+        return new NoStatusEffectCondition(idsOf(effects), tagsOf(Registries.MOB_EFFECT, effects), Optional.empty(), false, ConditionSettings.DEFAULT);
+    }
+
+    protected QuestCondition noHarmfulEffects(boolean onlyFromMobs) {
+        return new NoStatusEffectCondition(List.of(), List.of(), Optional.of(NoStatusEffectCondition.Category.HARMFUL), onlyFromMobs,
+                ConditionSettings.DEFAULT);
+    }
+
+    // spells: spell ids, or spell tags with a leading #, nothing for all spells. Add it with .condition(..., "spell_engine")
+    protected QuestCondition noSpellCast(String... spells) {
+        return new NoSpellCastCondition(idsOf(spells), tagsOf(Registries.ITEM, spells).stream().map(TagKey::location).toList(),
+                List.of(), List.of(), ConditionSettings.DEFAULT);
+    }
+
+    // impactTypes: Spell Engine impacts like "DAMAGE" or "HEAL"
+    protected QuestCondition noSpellImpact(String... impactTypes) {
+        return new NoSpellCastCondition(List.of(), List.of(), List.of(), List.of(impactTypes), ConditionSettings.DEFAULT);
+    }
+
+    // without blocks every block that stores items
+    protected QuestCondition noContainerOpen(List<String> structures, String... blocks) {
+        return noBlock(NoBlockCondition.Action.OPEN, structures, blocks);
+    }
+
+    private static QuestCondition noBlock(NoBlockCondition.Action action, List<String> structures, String... blocks) {
+        return new NoBlockCondition(action, idsOf(blocks), tagsOf(Registries.BLOCK, blocks),
+                structures.stream().map(ResourceLocation::parse).toList(), ConditionSettings.DEFAULT);
+    }
+
+    protected QuestCondition stayInStructure(int graceSeconds, String... structures) {
+        return new StayInAreaCondition(idsOf(structures), List.of(), List.of(), Optional.empty(), graceSeconds, ConditionSettings.DEFAULT);
+    }
+
+    protected QuestCondition stayInBiome(int graceSeconds, String... biomes) {
+        return new StayInAreaCondition(List.of(), idsOf(biomes), List.of(), Optional.empty(), graceSeconds, ConditionSettings.DEFAULT);
+    }
+
+    protected QuestCondition stayInDimension(int graceSeconds, String... dimensions) {
+        return new StayInAreaCondition(List.of(), List.of(), idsOf(dimensions), Optional.empty(), graceSeconds, ConditionSettings.DEFAULT);
+    }
+
+    protected QuestCondition stayNearGiver(int graceSeconds, int radius) {
+        return new StayInAreaCondition(List.of(), List.of(), List.of(), Optional.of(radius), graceSeconds, ConditionSettings.DEFAULT);
+    }
+
+    protected QuestCondition killOnlyWith(String... weapons) {
+        return new KillOnlyWithCondition(items(weapons), List.of(), List.of(), EntityFilter.ANY, ConditionSettings.DEFAULT);
+    }
+
+    // Add it with .condition(..., "spell_engine")
+    protected QuestCondition killOnlyWithSpellSchool(String... schools) {
+        return new KillOnlyWithCondition(ItemFilter.ANY, List.of(), idsOf(schools), EntityFilter.ANY, ConditionSettings.DEFAULT);
+    }
+
+    protected QuestCondition maxArmor(int maxPieces, String... armor) {
+        return new MaxArmorCondition(maxPieces, items(armor), 10, ConditionSettings.DEFAULT);
+    }
+
+    protected QuestCondition noSleep() {
+        return new NoSleepCondition(ConditionSettings.DEFAULT);
+    }
+
+    protected QuestCondition noTrading() {
+        return new NoTradingCondition(ConditionSettings.DEFAULT);
+    }
+
+    protected QuestCondition protect(ProtectEntityCondition.Target target, String... entities) {
+        return new ProtectEntityCondition(target, entities(entities), ProtectEntityCondition.DEFAULT_RADIUS, ConditionSettings.DEFAULT);
+    }
+
+    protected QuestCondition onlyAt(TimeOfDayCondition.Time time) {
+        return new TimeOfDayCondition(time, ConditionSettings.DEFAULT);
+    }
+
+    protected QuestCondition solo() {
+        return new SoloCondition(ConditionSettings.DEFAULT);
+    }
+
+    protected QuestCondition stayUndetected(int graceSeconds, String... entities) {
+        return new StayUndetectedCondition(entities(entities), graceSeconds, ConditionSettings.DEFAULT);
+    }
+
+    protected QuestCondition noMovement(NoMovementCondition.Movement... movements) {
+        return new NoMovementCondition(List.of(movements), ConditionSettings.DEFAULT);
+    }
+
+    protected QuestCondition killStreak(int seconds, String... entities) {
+        return new KillStreakCondition(seconds, entities(entities), ConditionSettings.DEFAULT);
+    }
+
+    protected QuestCondition keepItem(int amount, String... items) {
+        return new KeepItemCondition(items(items), amount, 3, ConditionSettings.DEFAULT);
+    }
+
+    protected QuestCondition minFood(int level) {
+        return new MinFoodCondition(level, ConditionSettings.DEFAULT);
+    }
+
+    private static ItemFilter items(String... values) {
+        return new ItemFilter(idsOf(values), tagsOf(Registries.ITEM, values));
+    }
+
+    private static EntityFilter entities(String... values) {
+        return new EntityFilter(idsOf(values), tagsOf(Registries.ENTITY_TYPE, values));
+    }
+
+    private static List<ResourceLocation> idsOf(String... values) {
+        return Arrays.stream(values).filter(value -> !value.startsWith("#")).map(ResourceLocation::parse).toList();
+    }
+
+    private static <T> List<TagKey<T>> tagsOf(ResourceKey<? extends Registry<T>> registry, String... values) {
+        return Arrays.stream(values).filter(value -> value.startsWith("#"))
+                .map(value -> TagKey.create(registry, ResourceLocation.parse(value.substring(1)))).toList();
+    }
+
     protected EnchantSpecificReward enchantSpecific(ResourceLocation enchantmentId, int level) {
         return new EnchantSpecificReward(enchantmentId, level);
     }
@@ -992,6 +1239,8 @@ public abstract class QuestProvider implements DataProvider {
         private Optional<Component> description = Optional.empty();
         private final List<QuestTask> tasks = new ArrayList<>();
         private final List<QuestRequirement> requirements = new ArrayList<>();
+        private final List<QuestCondition> conditions = new ArrayList<>();
+        private boolean retryAfterFail = true;
         private final List<QuestReward> rewards = new ArrayList<>();
         private final List<com.qeapi.quest.reward.RewardChoicePool> rewardChoicePools = new ArrayList<>();
         private int weight = 100;
@@ -1079,6 +1328,23 @@ public abstract class QuestProvider implements DataProvider {
 
         public QuestBuilder requirement(QuestRequirement requirement) {
             this.requirements.add(requirement);
+            return this;
+        }
+
+        public QuestBuilder condition(QuestCondition condition) {
+            this.conditions.add(condition);
+            return this;
+        }
+
+        // the condition is left out while that mod is missing
+        public QuestBuilder condition(QuestCondition condition, String requiredMod) {
+            markRequiredMod("conditions", conditions.size(), requiredMod);
+            return condition(condition);
+        }
+
+        // a failed quest can't be accepted again
+        public QuestBuilder noRetryAfterFail() {
+            this.retryAfterFail = false;
             return this;
         }
 
@@ -1192,7 +1458,8 @@ public abstract class QuestProvider implements DataProvider {
                     List.copyOf(taskChoiceGroups), name, description, requirements, tasks, rewardEntries,
                     weight, repeatAfterDays, shuffleRefreshingQuests, questGroup, questLine,
                     acceptQuestSoundOverride, finishQuestSoundOverride,
-                    overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride);
+                    overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride,
+                    List.copyOf(conditions), retryAfterFail);
             tierBuilder.addQuest(quest);
             return tierBuilder;
         }

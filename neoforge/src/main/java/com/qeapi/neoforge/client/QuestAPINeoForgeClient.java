@@ -210,6 +210,7 @@ public final class QuestAPINeoForgeClient {
                 packet.acceptedRoots(),
                 packet.lockedQuests(),
                 packet.notOfferedQuests(),
+                packet.failedQuests(),
                 packet.metRequirements(),
                 questGiverName
         ));

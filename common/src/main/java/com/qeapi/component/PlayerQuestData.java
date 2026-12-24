@@ -56,6 +56,7 @@ public class PlayerQuestData {
     private Collection<FavoriteQuestRef> favoriteQuests;
 
     private Optional<FavoriteQuestRef> trackedQuest = Optional.empty();
+    private final List<CompletedQuestRecord> failedQuests = new ArrayList<>();
 
     public record FavoriteQuestRef(UUID giverUuid, ResourceLocation questId) {
         public static final Codec<FavoriteQuestRef> CODEC = RecordCodecBuilder.create(instance ->
@@ -213,7 +214,9 @@ public class PlayerQuestData {
                     ResourceLocation.CODEC.listOf().optionalFieldOf("claimed_quests", List.of())
                             .forGetter(d -> new ArrayList<>(d.claimedQuests)),
                     FavoriteQuestRef.CODEC.optionalFieldOf("tracked_quest")
-                            .forGetter(d -> d.trackedQuest)
+                            .forGetter(d -> d.trackedQuest),
+                    CompletedQuestRecord.CODEC.listOf().optionalFieldOf("failed_quests", List.of())
+                            .forGetter(PlayerQuestData::getFailedQuests)
             ).apply(instance, PlayerQuestData::new)
     );
 
@@ -354,6 +357,18 @@ public class PlayerQuestData {
         this(entityProgress, mapsGranted, entityLocations, deliveryTargets, visitedBiomes, lineSelections,
                 completedQuestHistory, favoriteQuests, claimedQuests);
         this.trackedQuest = trackedQuest;
+    }
+
+    public PlayerQuestData(Map<UUID, QuestProgress> entityProgress, List<String> mapsGranted,
+                            Map<UUID, QuestGiverLocation> entityLocations, Map<UUID, DeliveryTargets> deliveryTargets,
+                            Map<UUID, Map<Integer, Set<ResourceLocation>>> visitedBiomes,
+                            Map<UUID, LineSelectionState> lineSelections,
+                            Map<ResourceLocation, CompletedQuestRecord> completedQuestHistory,
+                            Collection<FavoriteQuestRef> favoriteQuests, Collection<ResourceLocation> claimedQuests,
+                            Optional<FavoriteQuestRef> trackedQuest, Collection<CompletedQuestRecord> failedQuests) {
+        this(entityProgress, mapsGranted, entityLocations, deliveryTargets, visitedBiomes, lineSelections,
+                completedQuestHistory, favoriteQuests, claimedQuests, trackedQuest);
+        this.failedQuests.addAll(failedQuests);
     }
 
     public void recordEntityLocation(UUID entityUuid, QuestGiverLocation location) {
@@ -500,6 +515,7 @@ public class PlayerQuestData {
     public void recordCompletedQuest(ResourceLocation questId, UUID giverUuid, QuestGiverLocation giverLocation,
                                       int tier, long completedAtMillis) {
         claimedQuests.add(questId);
+        failedQuests.removeIf(failed -> failed.giverUuid().equals(giverUuid) && failed.questId().equals(questId));
         completedQuestHistory.remove(questId);
         completedQuestHistory.put(questId, new CompletedQuestRecord(questId, giverUuid, giverLocation, tier, completedAtMillis));
         while (completedQuestHistory.size() > MAX_COMPLETED_HISTORY) {
@@ -507,6 +523,28 @@ public class PlayerQuestData {
             it.next();
             it.remove();
         }
+    }
+
+    // Only quests with retry_after_fail: false end up here.
+    public void recordFailedQuest(ResourceLocation questId, UUID giverUuid, QuestGiverLocation giverLocation,
+                                   int tier, long failedAtMillis) {
+        failedQuests.add(new CompletedQuestRecord(questId, giverUuid, giverLocation, tier, failedAtMillis));
+    }
+
+    public List<CompletedQuestRecord> getFailedQuests() {
+        return Collections.unmodifiableList(failedQuests);
+    }
+
+    public Set<ResourceLocation> getFailedQuestIds(UUID giverUuid) {
+        Set<ResourceLocation> ids = new HashSet<>();
+        for (CompletedQuestRecord failed : failedQuests) {
+            if (failed.giverUuid().equals(giverUuid)) ids.add(failed.questId());
+        }
+        return ids;
+    }
+
+    public void clearFailedQuests(UUID giverUuid) {
+        failedQuests.removeIf(failed -> failed.giverUuid().equals(giverUuid));
     }
 
     public boolean hasClaimedQuest(ResourceLocation questId) {
@@ -542,6 +580,7 @@ public class PlayerQuestData {
             if (!questExists.test(ref.questId())) return true;
             QuestProgress progress = entityProgress.get(ref.giverUuid());
             if (progress != null && progress.getQuestId().equals(ref.questId())) return false;
+            if (getFailedQuestIds(ref.giverUuid()).contains(ref.questId())) return false;
             CompletedQuestRecord record = completedQuestHistory.get(ref.questId());
             return record == null || !record.giverUuid().equals(ref.giverUuid());
         });
@@ -590,7 +629,7 @@ public class PlayerQuestData {
 
         return new PlayerQuestData(newProgress, new ArrayList<>(mapsGranted), new HashMap<>(entityLocations),
                 new HashMap<>(deliveryTargets), newVisitedBiomes, newLineSelections,
-                new LinkedHashMap<>(completedQuestHistory), favoriteQuests, claimedQuests, trackedQuest);
+                new LinkedHashMap<>(completedQuestHistory), favoriteQuests, claimedQuests, trackedQuest, failedQuests);
     }
 
     public boolean isEmpty() {

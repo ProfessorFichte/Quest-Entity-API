@@ -14,6 +14,7 @@ import net.minecraft.world.entity.Mob;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -43,11 +44,10 @@ public final class QuestEntityAccess {
     }
 
     /**
-     * Quests the player may see in the menu of a giver: what is currently offered to them,
-     * or every quest of the pools (including locked ones) for operators.
+     * Quests the player may see in the menu of a giver.
      */
     public static List<Quest> getVisibleQuests(ServerPlayer player, Entity giver, EntityQuestComponent component, List<QuestPool> pools) {
-        if (player.hasPermissions(2) || availableQuestsResolver == null) {
+        if (availableQuestsResolver == null) {
             List<Quest> all = new java.util.ArrayList<>();
             for (QuestPool pool : pools) {
                 all.addAll(pool.getAllQuests());
@@ -182,7 +182,8 @@ public final class QuestEntityAccess {
         }
 
         PlayerQuestData playerData = getPlayerData(player);
-        if (playerData.hasActiveQuestForEntity(entity.getUUID())) {
+        if (playerData.hasActiveQuestForEntity(entity.getUUID())
+                || playerData.getFailedQuestIds(entity.getUUID()).contains(questId)) {
             return false;
         }
         EntityQuestComponent existing = getEntityQuestComponent(entity);
@@ -323,15 +324,24 @@ public final class QuestEntityAccess {
 
     public static void resolveQuestLineIfNeeded(ServerPlayer player, Entity entity,
                                                  EntityQuestComponent postGrantComponent, Quest quest) {
-        if (quest.questLine().isEmpty()) return;
-        String lineId = quest.questLine().get();
+        quest.questLine().ifPresent(lineId -> resolveQuestLineIfDone(player, entity, postGrantComponent, lineId));
+    }
 
+    /** Completed quests plus the ones that failed for good. Both count as done for tier order and quest lines. */
+    public static java.util.Set<ResourceLocation> getSettledQuests(ServerPlayer player, UUID giverUuid, EntityQuestComponent component) {
+        java.util.Set<ResourceLocation> settled = new java.util.HashSet<>(component.getCompletedQuests(player.getUUID()));
+        settled.addAll(getPlayerData(player).getFailedQuestIds(giverUuid));
+        return settled;
+    }
+
+    public static void resolveQuestLineIfDone(ServerPlayer player, Entity entity, EntityQuestComponent component, String lineId) {
+        java.util.Set<ResourceLocation> settled = getSettledQuests(player, entity.getUUID(), component);
         boolean allStepsComplete = true;
         outer:
-        for (QuestPool pool : postGrantComponent.getAllQuestPools()) {
+        for (QuestPool pool : component.getAllQuestPools()) {
             for (Quest candidate : pool.getAllQuests()) {
                 if (candidate.questLine().isPresent() && candidate.questLine().get().equals(lineId)
-                        && !postGrantComponent.hasCompletedQuest(player.getUUID(), candidate.id())) {
+                        && !settled.contains(candidate.id())) {
                     allStepsComplete = false;
                     break outer;
                 }

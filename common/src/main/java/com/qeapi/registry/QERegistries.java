@@ -14,6 +14,7 @@ public final class QERegistries {
 
         QuestTask.registerBuiltInTypes();
         QuestRequirement.registerBuiltInTypes();
+        com.qeapi.quest.condition.QuestCondition.registerBuiltInTypes();
         QuestReward.registerBuiltInTypes();
     }
 }

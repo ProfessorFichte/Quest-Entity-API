@@ -9,6 +9,7 @@ public final class QuestWorldTicker {
     public static void tickSecond(MinecraftServer server) {
         QuestStructurePlacer.tick(server);
         QuestMobSpawner.tick(server);
+        QuestConditionHandler.tickSecond(server);
     }
 
     public static void reset() {

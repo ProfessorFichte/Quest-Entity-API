@@ -4,6 +4,7 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.qeapi.QuestAPI;
 import com.qeapi.data.MarkerTextureOverrides;
+import com.qeapi.quest.condition.QuestCondition;
 import com.qeapi.quest.requirement.QuestRequirement;
 import com.qeapi.quest.reward.EntityAwareReward;
 import com.qeapi.quest.reward.QuestReward;
@@ -55,7 +56,9 @@ public record Quest(
         Optional<ResourceLocation> finishQuestSoundOverride,
         Optional<Component> overworldAvailableTextOverride,
         Optional<Component> overworldFinishedTextOverride,
-        Optional<MarkerTextureOverrides> markerTextureOverride
+        Optional<MarkerTextureOverrides> markerTextureOverride,
+        List<QuestCondition> conditions,
+        boolean retryAfterFail
 ) {
     public static final int MIN_TIER = 1;
     public static final int DEFAULT_REPEAT_AFTER_DAYS = 1;
@@ -88,6 +91,8 @@ public record Quest(
     private record OverrideSettings(Optional<ResourceLocation> acceptQuestSoundOverride, Optional<ResourceLocation> finishQuestSoundOverride,
                                      Optional<Component> overworldAvailableTextOverride, Optional<Component> overworldFinishedTextOverride,
                                      Optional<MarkerTextureOverrides> markerTextureOverride) {}
+
+    private record FailSettings(List<QuestCondition> conditions, boolean retryAfterFail) {}
 
     public static final Codec<Quest> CODEC = RecordCodecBuilder.create(instance ->
             instance.group(
@@ -123,16 +128,20 @@ public record Quest(
                                     .forGetter(Quest::overworldFinishedTextOverride),
                             MarkerTextureOverrides.CODEC.optionalFieldOf("quest_marker_texture_override")
                                     .forGetter(Quest::markerTextureOverride)
-                    ).apply(instance, OverrideSettings::new)
+                    ).apply(instance, OverrideSettings::new),
+                    instance.group(
+                            QuestCondition.CODEC.listOf().optionalFieldOf("conditions", List.of()).forGetter(Quest::conditions),
+                            Codec.BOOL.optionalFieldOf("retry_after_fail", true).forGetter(Quest::retryAfterFail)
+                    ).apply(instance, FailSettings::new)
             ).apply(instance, (id, tier, requiredMod, taskSettings, questName, questDescription, requirements,
                     tasks, rewardEntries, weight, repeatAfterDays, shuffleRefreshingQuests, questGroup, questLine,
-                    overrideSettings) ->
+                    overrideSettings, failSettings) ->
                     new Quest(id, tier, requiredMod, taskSettings.followQuestOrderOverride(), taskSettings.taskMode(),
                             taskSettings.decisionCount(), taskSettings.taskChoiceGroups(), questName, questDescription,
                             requirements, tasks, rewardEntries, weight, repeatAfterDays, shuffleRefreshingQuests, questGroup,
                             questLine, overrideSettings.acceptQuestSoundOverride(), overrideSettings.finishQuestSoundOverride(),
                             overrideSettings.overworldAvailableTextOverride(), overrideSettings.overworldFinishedTextOverride(),
-                            overrideSettings.markerTextureOverride()))
+                            overrideSettings.markerTextureOverride(), failSettings.conditions(), failSettings.retryAfterFail()))
     );
 
     public static final StreamCodec<RegistryFriendlyByteBuf, Quest> STREAM_CODEC =
@@ -341,6 +350,7 @@ public record Quest(
     // Under ORDER a task only accepts progress once every task with a smaller order is complete.
     // An unfinished member of a satisfied choice group counts as done, so "A or B" stages don't lock later ones.
     public boolean isTaskUnlocked(QuestProgress progress, int taskIndex) {
+        if (progress.isPaused()) return false;
         if (taskMode != TaskMode.ORDER) return true;
         int order = effectiveOrder(taskIndex);
         List<ResolvedChoiceGroup> groups = null;
@@ -492,14 +502,14 @@ public record Quest(
         return new Quest(newId, tier, requiredMod, followQuestOrderOverride, taskMode, decisionCount, taskChoiceGroups,
                 questName, questDescription, requirements, tasks, rewardEntries, weight, repeatAfterDays,
                 shuffleRefreshingQuests, questGroup, questLine, acceptQuestSoundOverride, finishQuestSoundOverride,
-                overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride);
+                overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride, conditions, retryAfterFail);
     }
 
     public Quest withoutGates() {
         return new Quest(id, tier, requiredMod, followQuestOrderOverride, taskMode, decisionCount, taskChoiceGroups,
                 questName, questDescription, List.of(), tasks, rewardEntries, weight, repeatAfterDays,
                 shuffleRefreshingQuests, Optional.empty(), Optional.empty(), acceptQuestSoundOverride, finishQuestSoundOverride,
-                overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride);
+                overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride, conditions, retryAfterFail);
     }
 
     public static Builder builder(ResourceLocation id) {
@@ -517,6 +527,8 @@ public record Quest(
         private Optional<Component> questName = Optional.empty();
         private Optional<Component> questDescription = Optional.empty();
         private List<QuestRequirement> requirements = List.of();
+        private final List<QuestCondition> conditions = new ArrayList<>();
+        private boolean retryAfterFail = true;
         private List<QuestTask> tasks = List.of();
         private List<QuestReward> rewards = List.of();
         private List<RewardChoicePool> rewardChoicePools = new ArrayList<>();
@@ -626,6 +638,16 @@ public record Quest(
             return this;
         }
 
+        public Builder condition(QuestCondition condition) {
+            this.conditions.add(condition);
+            return this;
+        }
+
+        public Builder retryAfterFail(boolean retry) {
+            this.retryAfterFail = retry;
+            return this;
+        }
+
         public Builder tasks(List<QuestTask> tasks) {
             this.tasks = tasks;
             return this;
@@ -700,7 +722,7 @@ public record Quest(
                     List.copyOf(taskChoiceGroups), questName, questDescription, requirements, tasks, rewardEntries,
                     weight, repeatAfterDays, shuffleRefreshingQuests, questGroup, questLine,
                     acceptQuestSoundOverride, finishQuestSoundOverride,
-                    overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride);
+                    overworldAvailableTextOverride, overworldFinishedTextOverride, markerTextureOverride, conditions, retryAfterFail);
         }
     }
 }

@@ -221,6 +221,7 @@ public class QuestCommands {
 
             PlayerQuestData playerData = QuestEntityAccess.getPlayerData(player);
             com.qeapi.event.QuestEventHandler.endQuest(player, playerData, entity.getUUID());
+            playerData.clearFailedQuests(entity.getUUID());
             QuestEntityAccess.setPlayerData(player, playerData);
             QuestEntityAccess.forceResyncNearbyPlayers(entity);
 

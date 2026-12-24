@@ -1,6 +1,8 @@
 package com.qeapi.client.gui;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.qeapi.client.ConditionTexts;
+import com.qeapi.client.ConditionTooltip;
 import com.qeapi.QuestAPI;
 import com.qeapi.client.QuestKeybinds;
 import com.qeapi.client.RewardIcons;
@@ -129,6 +131,8 @@ public class QuestJournalScreen extends Screen {
             QuestAPI.MOD_ID, "textures/gui/marker/white_checkmark.png");
     private static final ResourceLocation GREEN_CHECKMARK = ResourceLocation.fromNamespaceAndPath(
             QuestAPI.MOD_ID, "textures/gui/marker/green_checkmark.png");
+    private static final ResourceLocation FAILED_CROSS = ResourceLocation.fromNamespaceAndPath(
+            QuestAPI.MOD_ID, "textures/gui/marker/failed_cross.png");
     private static final int COMPLETION_BADGE_SIZE = 8;
     private static final ResourceLocation COMPLETED_CHECKMARK_TEXTURE = ResourceLocation.fromNamespaceAndPath(
             QuestAPI.MOD_ID, "textures/gui/marker/completed_checkmark.png");
@@ -169,7 +173,8 @@ public class QuestJournalScreen extends Screen {
     private final FilterPanel<JournalEntry.Status> filterPanel = new FilterPanel<>(WIDGETS,
             CommonGuiTextures.JOURNAL_PANEL, List.of(
             new FilterPanel.Option<>(JournalEntry.Status.ACTIVE, Component.translatable("gui.quest_api.filter.accepted")),
-            new FilterPanel.Option<>(JournalEntry.Status.COMPLETED, Component.translatable("gui.quest_api.filter.completed"))), true,
+            new FilterPanel.Option<>(JournalEntry.Status.COMPLETED, Component.translatable("gui.quest_api.filter.completed")),
+            new FilterPanel.Option<>(JournalEntry.Status.FAILED, Component.translatable("gui.quest_api.filter.failed"))), true,
             this::refreshVisibleEntries);
     private int infoButtonPage = 0;
 
@@ -269,8 +274,11 @@ public class QuestJournalScreen extends Screen {
     );
 
     private final List<HoverArea> hoverAreas = new ArrayList<>();
+    private final ConditionTooltip conditionTooltip = new ConditionTooltip();
 
     private final Screen parent;
+
+    private long entriesReceivedAt;
 
     public QuestJournalScreen(List<JournalEntry> entries) {
         this(entries, null);
@@ -280,6 +288,7 @@ public class QuestJournalScreen extends Screen {
         super(Component.translatable("gui.quest_api.journal_screen.title"));
         this.parent = parent;
         this.allEntries = sortByFavorite(entries);
+        this.entriesReceivedAt = com.qeapi.client.ConditionTexts.gameTime();
         this.visibleEntries = this.allEntries;
     }
 
@@ -301,6 +310,7 @@ public class QuestJournalScreen extends Screen {
 
     public void updateEntries(List<JournalEntry> entries) {
         this.allEntries = sortByFavorite(entries);
+        this.entriesReceivedAt = com.qeapi.client.ConditionTexts.gameTime();
         refreshVisibleEntries();
         if (view == View.DESCRIPTION && selectedEntry() == null) {
             view = View.LIST;
@@ -358,7 +368,11 @@ public class QuestJournalScreen extends Screen {
         return switch (key) {
             case "mod_id" -> entry.quest().id().getNamespace();
             case "tier" -> String.valueOf(entry.quest().tier());
-            case "status" -> entry.status() == JournalEntry.Status.COMPLETED ? "completed" : "accepted";
+            case "status" -> switch (entry.status()) {
+                case ACTIVE -> "accepted";
+                case COMPLETED -> "completed";
+                case FAILED -> "failed";
+            };
             case "entity_id" -> normalizeId(entry.location().entityType().toString());
             case "quest_id" -> entry.quest().id().toString();
             default -> null;
@@ -418,6 +432,7 @@ public class QuestJournalScreen extends Screen {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         this.renderTransparentBackground(graphics);
         hoverAreas.clear();
+        conditionTooltip.clear();
 
         JournalEntry selected = view == View.DESCRIPTION ? selectedEntry() : null;
         if (view == View.DESCRIPTION && selected == null) {
@@ -437,6 +452,7 @@ public class QuestJournalScreen extends Screen {
 
         if (!filterPanel.isOpen()) {
             renderTooltips(graphics, mouseX, mouseY);
+            conditionTooltip.render(graphics, font, mouseX, mouseY, guiTop + INFO_TEXT_Y, guiTop + INFO_TEXT_Y + INFO_TEXT_HEIGHT);
         }
         filterPanel.render(graphics, font, mouseX, mouseY);
 
@@ -453,10 +469,13 @@ public class QuestJournalScreen extends Screen {
 
         List<QuestListView.Row> rows = new ArrayList<>();
         for (JournalEntry entry : visibleEntries) {
-            boolean completed = entry.status() == JournalEntry.Status.COMPLETED;
-            ResourceLocation icon = entry.favorited() ? FAVORITE_ENABLED : completed ? GREEN_CHECKMARK : WHITE_CHECKMARK;
+            ResourceLocation icon = entry.favorited() ? FAVORITE_ENABLED : switch (entry.status()) {
+                case ACTIVE -> WHITE_CHECKMARK;
+                case COMPLETED -> GREEN_CHECKMARK;
+                case FAILED -> FAILED_CROSS;
+            };
             rows.add(new QuestListView.Row(entry.quest().getDisplayName(displayName(entry)),
-                    completed ? NineSliceButton.State.DISABLED : NineSliceButton.State.ACTIVE,
+                    entry.status() == JournalEntry.Status.ACTIVE ? NineSliceButton.State.ACTIVE : NineSliceButton.State.DISABLED,
                     Optional.of(icon), List.of()));
         }
         if (rows.isEmpty()) {
@@ -537,6 +556,7 @@ public class QuestJournalScreen extends Screen {
             return entry.progress().orElseGet(() -> new QuestProgress(entry.quest().id()));
         }
         QuestProgress synthetic = new QuestProgress(entry.quest().id());
+        if (entry.status() == JournalEntry.Status.FAILED) return synthetic;
         List<QuestTask> tasks = entry.quest().tasks();
         for (int i = 0; i < tasks.size(); i++) {
             synthetic.setTaskProgress(i, tasks.get(i).getTargetAmount());
@@ -585,6 +605,13 @@ public class QuestJournalScreen extends Screen {
             }
             currentY = renderIconGrid(graphics, requirementIcons, infoX + GRID_LEFT_INSET, currentY, infoWidth - GRID_LEFT_INSET, infoY, infoHeight);
             currentY += 6;
+        }
+
+        if (!quest.conditions().isEmpty()) {
+            graphics.drawString(font, Component.translatable("gui.quest_api.conditions").withStyle(ChatFormatting.UNDERLINE),
+                    infoX, currentY, 0x000000, false);
+            currentY += 12;
+            currentY = ConditionTexts.render(graphics, font, conditionRows(entry), infoX, currentY, infoWidth, conditionTooltip) + 6;
         }
 
         graphics.drawString(font, Component.translatable("gui.quest_api.tasks").withStyle(ChatFormatting.UNDERLINE),
@@ -963,6 +990,12 @@ public class QuestJournalScreen extends Screen {
         return entry.status() == JournalEntry.Status.ACTIVE && entry.quest().stageCount() > 1;
     }
 
+    private List<ConditionTexts.Row> conditionRows(JournalEntry entry) {
+        Optional<QuestProgress> active = entry.status() == JournalEntry.Status.ACTIVE
+                ? Optional.of(resolvedProgress(entry)) : Optional.empty();
+        return ConditionTexts.rows(entry.quest(), active, entriesReceivedAt);
+    }
+
     private int calculateDetailHeight(JournalEntry entry, int infoWidth) {
         Quest quest = entry.quest();
 
@@ -975,6 +1008,10 @@ public class QuestJournalScreen extends Screen {
             height += 12;
             height += iconGridHeight(quest.requirements().size(), infoWidth - GRID_LEFT_INSET);
             height += 6;
+        }
+
+        if (!quest.conditions().isEmpty()) {
+            height += 12 + ConditionTexts.height(font, conditionRows(entry), infoWidth) + 6;
         }
 
         height += 12;

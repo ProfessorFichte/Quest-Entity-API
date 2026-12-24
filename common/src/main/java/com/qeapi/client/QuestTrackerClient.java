@@ -8,6 +8,7 @@ import com.qeapi.QuestAPI;
 import com.qeapi.network.packet.TrackedQuestPacket;
 import com.qeapi.quest.Quest;
 import com.qeapi.quest.QuestProgress;
+import com.qeapi.quest.condition.TimeLimitCondition;
 import com.qeapi.quest.task.QuestTask;
 import com.qeapi.quest.task.SkippedTask;
 import net.minecraft.network.chat.Component;
@@ -29,6 +30,9 @@ public final class QuestTrackerClient {
     }
 
     private static View view = View.EMPTY;
+    private static TrackedQuestPacket.Data lastData;
+    private static long receivedAt;
+    private static int shownTimeLeft;
     private static UUID giver;
     private static ResourceLocation questId;
     private static QuestProgress lastProgress;
@@ -47,10 +51,24 @@ public final class QuestTrackerClient {
             RpgHud.clearTracker(SOURCE, KEY);
             return;
         }
-        RpgHud.showTracker(build(data.get()));
+        lastData = data.get();
+        receivedAt = ConditionTexts.gameTime();
+        RpgHud.showTracker(build(lastData));
+    }
+
+    static void tick() {
+        if (lastData == null) return;
+        ConditionTexts.shortestTimeLeft(lastData.quest(), lastData.progress(), receivedAt, lastData.readyToClaim())
+                .filter(left -> left != shownTimeLeft)
+                .ifPresent(left -> RpgHud.showTracker(build(lastData)));
     }
 
     public static void reset() {
+        lastData = null;
+        resetQuest();
+    }
+
+    private static void resetQuest() {
         giver = null;
         questId = null;
         lastProgress = null;
@@ -61,7 +79,7 @@ public final class QuestTrackerClient {
 
     private static void updateRecentTasks(TrackedQuestPacket.Data data) {
         if (!data.giver().equals(giver) || !data.quest().id().equals(questId)) {
-            reset();
+            resetQuest();
             giver = data.giver();
             questId = data.quest().id();
         } else {
@@ -100,6 +118,14 @@ public final class QuestTrackerClient {
 
         Tracker.Builder builder = Tracker.builder(SOURCE, KEY).title(quest.getDisplayName(data.giverName()));
         String counter = done + "/" + total;
+        ConditionTexts.shortestTimeLeft(quest, progress, receivedAt, data.readyToClaim()).ifPresent(left -> {
+            shownTimeLeft = left;
+            builder.line(TrackerLine.of(BadgeIcon.none(), Component.translatable("hud.quest_api.tracker_time_left"))
+                    .withValue(Component.literal(TimeLimitCondition.formatTime(left))));
+        });
+        for (Component[] count : ConditionTexts.trackerCounts(quest, progress, data.readyToClaim())) {
+            builder.line(TrackerLine.of(BadgeIcon.none(), count[0]).withValue(count[1]));
+        }
         for (int i : open) {
             QuestTask task = quest.tasks().get(i);
             int target = task.getTargetAmount();

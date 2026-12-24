@@ -7,7 +7,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 
-final class EntityIconRenderer {
+public final class EntityIconRenderer {
 
     private static final int SIZE = 14;
     private static final int HALF_WIDTH = 9;
@@ -17,7 +17,7 @@ final class EntityIconRenderer {
 
     private EntityIconRenderer() {}
 
-    static void render(GuiGraphics graphics, int x, int y, Entity entity) {
+    public static void render(GuiGraphics graphics, int x, int y, Entity entity) {
         int left = x - HALF_WIDTH;
         int top = y - SIZE - 2;
         int right = x + HALF_WIDTH;

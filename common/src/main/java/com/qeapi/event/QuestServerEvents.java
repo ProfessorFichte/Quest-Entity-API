@@ -1,5 +1,6 @@
 package com.qeapi.event;
 
+import com.qeapi.quest.condition.ConditionEvent;
 import com.qeapi.QuestAPI;
 import com.qeapi.api.QuestEntity;
 import com.qeapi.api.QuestEntityAccess;
@@ -169,7 +170,9 @@ public final class QuestServerEvents {
             handleQuestEntityDeath(entity, questComponent);
         }
 
+        QuestConditionHandler.onEntityDied(entity);
         com.qeapi.event.QuestEventHandler.onDeliveryTargetDied(entity);
+        if (entity instanceof ServerPlayer deadPlayer) QuestConditionHandler.post(deadPlayer, new ConditionEvent.Died());
 
         Entity attacker = damageSource.getEntity();
         if (attacker == null) {
@@ -184,10 +187,11 @@ public final class QuestServerEvents {
             return;
         }
 
-        handleEntityKill(player, entity, damageSource);
+        if (entity != player) QuestConditionHandler.post(player, new ConditionEvent.EntityKilled(entity, damageSource));
+        QuestConditionHandler.countKill(player, entity, true, () -> handleEntityKill(player, entity, damageSource));
 
         for (ServerPlayer teammate : findNearbyTeammates(player, entity)) {
-            handleEntityKill(teammate, entity, damageSource);
+            QuestConditionHandler.countKill(teammate, entity, false, () -> handleEntityKill(teammate, entity, damageSource));
         }
     }
 
@@ -609,6 +613,7 @@ public final class QuestServerEvents {
         List<Updated> updated = new ArrayList<>();
 
         for (Map.Entry<UUID, QuestProgress> entry : new ArrayList<>(playerData.getAllProgress().entrySet())) {
+            if (entry.getValue().isPaused()) continue;
             UUID giverUuid = entry.getKey();
             QuestProgress progress = entry.getValue().copy();
 
@@ -831,9 +836,9 @@ public final class QuestServerEvents {
                         List<QuestPool> pools = component.getAllQuestPools();
                         if (!pools.isEmpty()) {
                             availableQuests = QuestServerNetworking.getAvailableQuestsForPlayer(pools, component, player, entity);
-                            Set<ResourceLocation> completed = component.getCompletedQuests(playerId);
+                            Set<ResourceLocation> settled = QuestEntityAccess.getSettledQuests(player, entity.getUUID(), component);
                             allQuestsCompleted = !availableQuests.isEmpty() && availableQuests.stream()
-                                    .allMatch(q -> completed.contains(q.id()));
+                                    .allMatch(q -> settled.contains(q.id()));
                         }
                     }
 

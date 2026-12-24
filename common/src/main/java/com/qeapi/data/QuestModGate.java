@@ -40,6 +40,10 @@ public final class QuestModGate {
             removeMissing(questId, requirements, "requirement");
         }
 
+        if (quest.get("conditions") instanceof JsonArray conditions) {
+            removeMissing(questId, conditions, "condition");
+        }
+
         if (quest.get("rewards") instanceof JsonArray rewards) {
             for (int i = rewards.size() - 1; i >= 0; i--) {
                 if (!(rewards.get(i) instanceof JsonObject entry)) continue;

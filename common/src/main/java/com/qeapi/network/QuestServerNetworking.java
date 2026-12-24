@@ -108,6 +108,12 @@ public final class QuestServerNetworking {
             return;
         }
 
+        if (QuestEntityAccess.getPlayerData(player).getFailedQuestIds(entityId).contains(requestedQuest)) {
+            player.sendSystemMessage(Component.translatable("message.quest_api.already_failed")
+                    .withStyle(ChatFormatting.RED));
+            return;
+        }
+
         if (com.qeapi.api.QuestEntityAccess.isLineRootQuest(quest)) {
             PlayerQuestData rootPlayerData = QuestEntityAccess.getPlayerData(player);
             PlayerQuestData.LineSelectionState lineState = rootPlayerData.getLineSelection(entityId);
@@ -221,42 +227,8 @@ public final class QuestServerNetworking {
                 player.getName().getString(), packet.entityId());
     }
 
-    // Resolved by UUID+dimension, the giver doesn't have to be loaded: PlayerQuestData is the source of truth.
     public static void handleDismissJournalQuest(ServerPlayer player, DismissJournalQuestPacket packet) {
-        PlayerQuestData playerData = QuestEntityAccess.getPlayerData(player);
-        if (playerData == null || !playerData.hasActiveQuestForEntity(packet.entityUuid())) {
-            return;
-        }
-
-        Optional<ResourceLocation> dismissedQuestId = playerData.getActiveQuestId(packet.entityUuid());
-
-        net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimKey =
-                net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION, packet.dimension());
-        net.minecraft.server.level.ServerLevel level = player.getServer().getLevel(dimKey);
-        Entity entity = level != null ? level.getEntity(packet.entityUuid()) : null;
-
-        if (entity != null) {
-            EntityQuestComponent component = QuestEntityAccess.getEntityQuestComponent(entity);
-            if (component != null) {
-                QuestEntityAccess.setEntityQuestComponent(entity, component.withoutActiveQuest(player.getUUID()));
-            }
-        } else {
-            com.qeapi.block.QuestBlockGiverRegistry.loadedGivers(player.getServer()).stream()
-                    .filter(block -> block.getGiverUuid().equals(packet.entityUuid()) && block.getQuestComponent() != null)
-                    .forEach(block -> block.setQuestComponent(block.getQuestComponent().withoutActiveQuest(player.getUUID())));
-            QuestAPI.LOGGER.debug("Journal cancel for entity {} - giver not loaded, clearing player-side progress only",
-                    packet.entityUuid());
-        }
-
-        com.qeapi.event.QuestEventHandler.endQuest(player, playerData, packet.entityUuid());
-
-        Optional<Quest> dismissedQuest = dismissedQuestId.flatMap(QuestManager::getQuest);
-        if (dismissedQuest.isPresent() && dismissedQuest.get().questLine().isPresent()) {
-            UUID entityUuid = packet.entityUuid();
-            playerData.setLineSelection(entityUuid, playerData.getLineSelection(entityUuid).withoutActiveLine());
-        }
-
-        QuestEntityAccess.setPlayerData(player, playerData);
+        if (!com.qeapi.event.QuestEventHandler.abandonQuest(player, packet.entityUuid())) return;
 
         handleRequestJournal(player);
 
@@ -528,6 +500,8 @@ public final class QuestServerNetworking {
         if (!validateLineRoot(player, entity, component, allPools, root, playerData.getLineSelection(entityUuid))) return;
         playerData.setLineSelection(entityUuid, playerData.getLineSelection(entityUuid).withActiveLine(packet.lineId()));
         QuestEntityAccess.setPlayerData(player, playerData);
+        // If the last open step failed for good, nothing is left to claim that would resolve the line.
+        QuestEntityAccess.resolveQuestLineIfDone(player, entity, component, packet.lineId());
 
         refreshQuestMenu(player, packet.entityId(), component, allPools, entity);
         QuestEntityAccess.forceResyncNearbyPlayers(entity);
@@ -906,6 +880,18 @@ public final class QuestServerNetworking {
                 entries.add(new JournalEntry(record.giverUuid(), location, questOpt.get(),
                         JournalEntry.Status.COMPLETED, Optional.empty(), record.completedAtMillis(), favorited, false, false));
             }
+
+            for (PlayerQuestData.CompletedQuestRecord record : playerData.getFailedQuests()) {
+                Optional<Quest> questOpt = QuestManager.getQuest(record.questId());
+                if (questOpt.isEmpty()) continue;
+
+                PlayerQuestData.QuestGiverLocation loc = record.giverLocation();
+                entries.add(new JournalEntry(record.giverUuid(),
+                        new JournalEntry.GiverLocation(loc.entityType(), loc.dimension(), loc.pos(), showCoords,
+                                loc.displayName(), loc.villagerProfession()),
+                        questOpt.get(), JournalEntry.Status.FAILED, Optional.empty(), record.completedAtMillis(),
+                        playerData.isFavoriteQuest(record.giverUuid(), record.questId()), false, false));
+            }
         }
 
         QuestServerNetworking.send(player, new JournalPacket(entries));
@@ -914,9 +900,8 @@ public final class QuestServerNetworking {
 
     private static void refreshQuestMenu(ServerPlayer player, int entityId, EntityQuestComponent component,
                                          List<QuestPool> pools, Entity entity) {
-        sendOpenQuestMenu(player, entityId, component, com.qeapi.event.QuestMenuTracker.isShowingAll(player, entityId)
-                ? QuestEntityAccess.getVisibleQuests(player, entity, component, pools)
-                : getAvailableQuestsForPlayer(pools, component, player, entity));
+        sendOpenQuestMenu(player, entityId, component,
+                getAvailableQuestsForPlayer(pools, component, player, entity));
     }
 
     public static void sendOpenQuestMenu(ServerPlayer player, int entityId,
@@ -934,7 +919,7 @@ public final class QuestServerNetworking {
                         Map<Integer, Integer> entityTaskProgress = activeQuestOpt.get().progress().getAllTaskProgress();
                         Map<Integer, Integer> playerTaskProgress = pp.getAllTaskProgress();
 
-                        boolean needsSync = false;
+                        boolean needsSync = !pp.hasSameConditionState(activeQuestOpt.get().progress());
                         for (Map.Entry<Integer, Integer> e : playerTaskProgress.entrySet()) {
                             int entityValue = entityTaskProgress.getOrDefault(e.getKey(), 0);
                             if (e.getValue() > entityValue) {
@@ -963,11 +948,12 @@ public final class QuestServerNetworking {
                 : PlayerQuestData.LineSelectionState.empty();
 
         if (entity != null) com.qeapi.event.QuestGiverFocus.start(player, entity);
-        int poolSize = component.getAllQuestPools().stream().mapToInt(pool -> pool.getAllQuests().size()).sum();
-        com.qeapi.event.QuestMenuTracker.start(player, entityId, player.hasPermissions(2) && quests.size() >= poolSize);
+        com.qeapi.event.QuestMenuTracker.start(player, entityId);
 
         List<ResourceLocation> lockedQuests = List.of();
         List<ResourceLocation> notOfferedQuests = List.of();
+        Set<ResourceLocation> failedQuests = entity != null
+                ? QuestEntityAccess.getPlayerData(player).getFailedQuestIds(entity.getUUID()) : Set.of();
         if (entity != null && component != null) {
             List<QuestPool> pools = component.getAllQuestPools();
             final EntityQuestComponent lockComponent = component;
@@ -982,7 +968,7 @@ public final class QuestServerNetworking {
             List<ResourceLocation> locked = lockedQuests;
             notOfferedQuests = quests.stream()
                     .map(Quest::id)
-                    .filter(id -> !offeredIds.contains(id) && !locked.contains(id))
+                    .filter(id -> !offeredIds.contains(id) && !locked.contains(id) && !failedQuests.contains(id))
                     .toList();
         }
 
@@ -999,7 +985,8 @@ public final class QuestServerNetworking {
         OpenQuestMenuPacket packet = new OpenQuestMenuPacket(entityId, component, quests,
                 lineState.activeLine().map(List::of).orElse(List.of()),
                 List.copyOf(lineState.resolvedLines()), List.copyOf(lineState.claimedRoots()),
-                List.copyOf(lineState.acceptedRoots()), lockedQuests, notOfferedQuests, metRequirements);
+                List.copyOf(lineState.acceptedRoots()), lockedQuests, notOfferedQuests, List.copyOf(failedQuests),
+                metRequirements);
         QuestServerNetworking.send(player, packet);
     }
 
@@ -1070,7 +1057,8 @@ public final class QuestServerNetworking {
     public static List<Quest> getAvailableQuestsForPlayer(List<QuestPool> pools, EntityQuestComponent component, ServerPlayer player, Entity entity) {
         UUID playerId = player.getUUID();
         UUID entityUuid = entity.getUUID();
-        java.util.Set<ResourceLocation> completedQuests = component.getCompletedQuests(playerId);
+        java.util.Set<ResourceLocation> completedQuests = com.qeapi.api.QuestEntityAccess.getSettledQuests(player, entityUuid, component);
+        java.util.Set<ResourceLocation> failedQuests = com.qeapi.api.QuestEntityAccess.getPlayerData(player).getFailedQuestIds(entityUuid);
         Optional<String> activeLine = com.qeapi.api.QuestEntityAccess.getPlayerData(player)
                 .getLineSelection(entityUuid).activeLine();
 
@@ -1150,7 +1138,7 @@ public final class QuestServerNetworking {
             Quest completedInTier = null;
             long completedInTierAt = -1;
             for (Quest q : tierQuests) {
-                if (completedQuests.contains(q.id())) {
+                if (completedQuests.contains(q.id()) && !failedQuests.contains(q.id())) {
                     long completedAt = component.getCompletionDayTime(playerId, q.id());
                     if (completedAt > completedInTierAt) {
                         completedInTier = q;
@@ -1159,8 +1147,14 @@ public final class QuestServerNetworking {
                 }
             }
             if (completedInTier != null) {
-                completedInTier = applyShuffleIfDue(completedInTier, completedInTierAt, tierQuests, entityUuid, player);
+                java.util.List<Quest> shuffleOptions = tierQuests.stream().filter(q -> !failedQuests.contains(q.id())).toList();
+                completedInTier = applyShuffleIfDue(completedInTier, completedInTierAt, shuffleOptions, entityUuid, player);
                 available.add(completedInTier);
+                continue;
+            }
+            Optional<Quest> failedInTier = tierQuests.stream().filter(q -> failedQuests.contains(q.id())).findFirst();
+            if (failedInTier.isPresent()) {
+                available.add(failedInTier.get());
                 continue;
             }
 
@@ -1181,7 +1175,8 @@ public final class QuestServerNetworking {
                                           Optional<String> chosenGroup, Optional<String> activeLine) {
         UUID playerId = player.getUUID();
         long dayTime = player.serverLevel().getDayTime();
-        Set<ResourceLocation> completed = component.getCompletedQuests(playerId);
+        Set<ResourceLocation> completed = com.qeapi.api.QuestEntityAccess.getSettledQuests(player, entity.getUUID(), component);
+        Set<ResourceLocation> failed = com.qeapi.api.QuestEntityAccess.getPlayerData(player).getFailedQuestIds(entity.getUUID());
         Optional<ResourceLocation> activeId = component.getActiveQuest(playerId).map(EntityQuestComponent.ActiveQuestData::questId);
         java.util.function.Predicate<Quest> isActive = q -> activeId.filter(q.id()::equals).isPresent();
 
@@ -1228,6 +1223,7 @@ public final class QuestServerNetworking {
                 .toList();
 
         unlocked.stream()
+                .filter(q -> !failed.contains(q.id()))
                 .filter(q -> !completedBefore.contains(q.id())
                         || q.isDueForRepeat(component.getCompletionDayTime(playerId, q.id()), referenceTime))
                 .filter(q -> isQuestGeographicallyEligible(q, entity))

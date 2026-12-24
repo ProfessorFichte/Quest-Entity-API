@@ -20,6 +20,7 @@ public final class QuestKeybinds {
 
     // Only fires while no screen is open, so closing the journal with the same key is handled in QuestJournalScreen.
     public static void tick() {
+        QuestTrackerClient.tick();
         Minecraft minecraft = Minecraft.getInstance();
         while (OPEN_ACTIVE_QUESTS.consumeClick()) {
             if (minecraft.player != null && minecraft.screen == null) {

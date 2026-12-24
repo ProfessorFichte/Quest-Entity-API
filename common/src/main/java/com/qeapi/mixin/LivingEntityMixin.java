@@ -1,6 +1,9 @@
 package com.qeapi.mixin;
 
+import com.qeapi.event.QuestConditionHandler;
 import com.qeapi.event.QuestEventHandler;
+import com.qeapi.quest.condition.ConditionEvent;
+import net.minecraft.world.item.UseAnim;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
@@ -23,6 +26,7 @@ public abstract class LivingEntityMixin {
         if (self instanceof ServerPlayer player) {
             ItemStack usingItem = getUseItem();
             if (!usingItem.isEmpty()) {
+                QuestConditionHandler.post(player, new ConditionEvent.ItemUsed(usingItem));
                 QuestEventHandler.onItemUsed(player, usingItem);
             }
         }
@@ -35,6 +39,9 @@ public abstract class LivingEntityMixin {
         if (self instanceof ServerPlayer player) {
             ItemStack usingItem = getUseItem();
             if (!usingItem.isEmpty()) {
+                UseAnim animation = usingItem.getUseAnimation();
+                boolean stoppedEating = animation == UseAnim.EAT || animation == UseAnim.DRINK;
+                if (!stoppedEating) QuestConditionHandler.post(player, new ConditionEvent.ItemUsed(usingItem));
                 QuestEventHandler.onItemUsed(player, usingItem);
             }
         }

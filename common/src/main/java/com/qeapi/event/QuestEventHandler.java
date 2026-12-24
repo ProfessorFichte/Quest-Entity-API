@@ -6,6 +6,7 @@ import com.qeapi.component.EntityQuestComponent;
 import com.qeapi.component.PlayerQuestData;
 import com.qeapi.config.QuestAPIFunctionalConfig;
 import com.qeapi.data.QuestManager;
+import com.qeapi.quest.condition.ConditionEvent;
 import com.qeapi.quest.Quest;
 import com.qeapi.quest.QuestProgress;
 import com.qeapi.quest.task.*;
@@ -321,6 +322,9 @@ public final class QuestEventHandler {
         }
         releaseDeliveryTargets(level, playerData, giverUuid);
         playerData.clearEntityProgress(giverUuid);
+        if (progressSyncHandler != null) {
+            progressSyncHandler.accept(player, giverUuid);
+        }
 
         for (Entity target : targets) {
             if (deliveryClearedHandler != null && !playerData.hasDeliveryTargetValue(target.getUUID())) {
@@ -330,6 +334,36 @@ public final class QuestEventHandler {
                 target.discard();
             }
         }
+    }
+
+    // Works without the giver being loaded, PlayerQuestData is the source of truth.
+    public static boolean abandonQuest(ServerPlayer player, UUID giverUuid) {
+        PlayerQuestData playerData = QuestEntityAccess.getPlayerData(player);
+        Optional<ResourceLocation> questId = playerData.getActiveQuestId(giverUuid);
+        if (questId.isEmpty()) return false;
+
+        Entity giver = null;
+        for (ServerLevel level : player.server.getAllLevels()) {
+            giver = level.getEntity(giverUuid);
+            if (giver != null) break;
+        }
+        if (giver != null) {
+            EntityQuestComponent component = QuestEntityAccess.getEntityQuestComponent(giver);
+            if (component != null) {
+                QuestEntityAccess.setEntityQuestComponent(giver, component.withoutActiveQuest(player.getUUID()));
+            }
+        } else {
+            com.qeapi.block.QuestBlockGiverRegistry.loadedGivers(player.server).stream()
+                    .filter(block -> block.getGiverUuid().equals(giverUuid) && block.getQuestComponent() != null)
+                    .forEach(block -> block.setQuestComponent(block.getQuestComponent().withoutActiveQuest(player.getUUID())));
+        }
+
+        endQuest(player, playerData, giverUuid);
+        if (questId.flatMap(QuestManager::getQuest).flatMap(Quest::questLine).isPresent()) {
+            playerData.setLineSelection(giverUuid, playerData.getLineSelection(giverUuid).withoutActiveLine());
+        }
+        QuestEntityAccess.setPlayerData(player, playerData);
+        return true;
     }
 
     private static void releaseQuestEntity(Entity entity) {
@@ -590,6 +624,7 @@ public static void onPlayerMove(ServerPlayer player, Vec3 from, Vec3 to, double 
     }
 
     public static void onSpellCast(ServerPlayer player, ResourceLocation spellId) {
+        QuestConditionHandler.post(player, new ConditionEvent.SpellCast(spellId));
         PlayerQuestData playerData = QuestEntityAccess.getPlayerData(player);
 
         for (Map.Entry<UUID, QuestProgress> entry : playerData.getAllProgress().entrySet()) {
@@ -707,6 +742,32 @@ public static void onPlayerMove(ServerPlayer player, Vec3 from, Vec3 to, double 
                 updateEntityComponent(player, entityUuid, progress);
                 syncProgressToClient(player, entityUuid, progress);
                 checkQuestCompletion(player, entityUuid, quest, progress);
+            }
+        }
+    }
+
+    public static void onBlockPlaced(ServerPlayer player, BlockState placed, BlockPos pos) {
+        PlayerQuestData playerData = QuestEntityAccess.getPlayerData(player);
+
+        for (Map.Entry<UUID, QuestProgress> entry : playerData.getAllProgress().entrySet()) {
+            QuestProgress progress = entry.getValue();
+            Quest quest = QuestManager.getQuest(progress.getQuestId()).orElse(null);
+            if (quest == null) continue;
+
+            boolean updated = false;
+            for (int i = 0; i < quest.tasks().size(); i++) {
+                if (quest.tasks().get(i) instanceof com.qeapi.quest.task.PlantCropsTask plantTask
+                        && plantTask.matches(placed, player.serverLevel(), pos) && quest.isTaskUnlocked(progress, i)) {
+                    progress.incrementTaskProgress(i);
+                    updated = true;
+                }
+            }
+
+            if (updated) {
+                QuestEntityAccess.setPlayerData(player, playerData);
+                updateEntityComponent(player, entry.getKey(), progress);
+                syncProgressToClient(player, entry.getKey(), progress);
+                checkQuestCompletion(player, entry.getKey(), quest, progress);
             }
         }
     }
@@ -1046,6 +1107,9 @@ public static void onPlayerMove(ServerPlayer player, Vec3 from, Vec3 to, double 
 
     public static void onEffectApplied(LivingEntity target, MobEffectInstance instance, Entity source) {
         if (target.level().isClientSide) return;
+        if (target instanceof ServerPlayer receiver) {
+            QuestConditionHandler.post(receiver, new ConditionEvent.EffectReceived(instance, source));
+        }
         if (!(source instanceof ServerPlayer player)) return;
 
         boolean isSelf = target == source;
@@ -1097,6 +1161,8 @@ public static void onPlayerMove(ServerPlayer player, Vec3 from, Vec3 to, double 
         if (player == null) return;
 
         QuestServerEvents.applyHitCooldown(player, target);
+        QuestConditionHandler.recordAttacker(target, player);
+        QuestConditionHandler.post(player, new ConditionEvent.DamageDealt(target, amount));
 
         PlayerQuestData playerData = QuestEntityAccess.getPlayerData(player);
         Level level = target.level();
@@ -1381,9 +1447,9 @@ public static void onPlayerMove(ServerPlayer player, Vec3 from, Vec3 to, double 
 
     public static boolean isTierLocked(List<com.qeapi.quest.QuestPool> pools, com.qeapi.component.EntityQuestComponent component,
                                        net.minecraft.server.level.ServerPlayer player, java.util.UUID giverUuid, Quest quest) {
-        java.util.UUID playerId = player.getUUID();
-        return component.poolBehavior().isLocked(pools, quest, component.getCompletedQuests(playerId),
-                component.getChosenQuestGroup(playerId),
+        return component.poolBehavior().isLocked(pools, quest,
+                com.qeapi.api.QuestEntityAccess.getSettledQuests(player, giverUuid, component),
+                component.getChosenQuestGroup(player.getUUID()),
                 com.qeapi.api.QuestEntityAccess.getPlayerData(player).getLineSelection(giverUuid).activeLine());
     }
 

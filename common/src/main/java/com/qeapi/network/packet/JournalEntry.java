@@ -24,7 +24,7 @@ public record JournalEntry(
         boolean tracked
 ) {
     public enum Status {
-        ACTIVE, COMPLETED
+        ACTIVE, COMPLETED, FAILED
     }
 
     public record GiverLocation(
@@ -61,8 +61,7 @@ public record JournalEntry(
             UUIDUtil.STREAM_CODEC, JournalEntry::entityUuid,
             GiverLocation.STREAM_CODEC, JournalEntry::location,
             Quest.STREAM_CODEC, JournalEntry::quest,
-            ByteBufCodecs.BOOL.map(completed -> completed ? Status.COMPLETED : Status.ACTIVE, status -> status == Status.COMPLETED),
-            JournalEntry::status,
+            ByteBufCodecs.idMapper(id -> Status.values()[id], Status::ordinal), JournalEntry::status,
             ByteBufCodecs.optional(QuestProgress.STREAM_CODEC), JournalEntry::progress,
             Extra.STREAM_CODEC,
             entry -> new Extra(entry.completedAtMillis(), entry.favorited(), entry.teleportAvailable(), entry.tracked()),

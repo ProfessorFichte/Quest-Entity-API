@@ -1,5 +1,7 @@
 package com.qeapi.client.gui;
 
+import com.qeapi.client.ConditionTexts;
+import com.qeapi.client.ConditionTooltip;
 import com.qeapi.QuestAPI;
 import com.qeapi.client.ClientQuestCache;
 import com.qeapi.client.RewardIcons;
@@ -70,7 +72,10 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.FormattedText;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.effect.MobEffect;
@@ -94,7 +99,7 @@ public class QuestScreen extends Screen {
 
     private enum View { LIST, DIALOGUE }
 
-    private enum ListStatus { OPEN, ACCEPTED, COMPLETED, LOCKED }
+    private enum ListStatus { OPEN, ACCEPTED, COMPLETED, FAILED, LOCKED }
 
     private static final ResourceLocation WIDGETS = CommonGuiTextures.QUEST_SCREEN_WIDGETS;
     private static final int TEXTURE_SIZE = QuestScreenLayout.TEXTURE_SIZE;
@@ -108,6 +113,8 @@ public class QuestScreen extends Screen {
             QuestAPI.MOD_ID, "textures/gui/marker/green_checkmark.png");
     private static final ResourceLocation COMPLETED_CHECKMARK_TEXTURE = ResourceLocation.fromNamespaceAndPath(
             QuestAPI.MOD_ID, "textures/gui/marker/completed_checkmark.png");
+    private static final ResourceLocation FAILED_CROSS_TEXTURE = ResourceLocation.fromNamespaceAndPath(
+            QuestAPI.MOD_ID, "textures/gui/marker/failed_cross.png");
     private static final ResourceLocation QUEST_LOCKED_TEXTURE = ResourceLocation.fromNamespaceAndPath(
             QuestAPI.MOD_ID, "textures/gui/marker/quest_locked.png");
     private static final int COMPLETION_BADGE_SIZE = 8;
@@ -139,6 +146,7 @@ public class QuestScreen extends Screen {
     private final List<Quest> availableQuests;
     private final Set<ResourceLocation> lockedQuests;
     private final Set<ResourceLocation> notOfferedQuests;
+    private final Set<ResourceLocation> failedQuests;
     private final Set<String> metRequirements;
     private final EntityQuestComponent questComponent;
     private final UUID playerId;
@@ -166,6 +174,7 @@ public class QuestScreen extends Screen {
             new FilterPanel.Option<>(ListStatus.OPEN, Component.translatable("gui.quest_api.filter.open")),
             new FilterPanel.Option<>(ListStatus.ACCEPTED, Component.translatable("gui.quest_api.filter.accepted")),
             new FilterPanel.Option<>(ListStatus.COMPLETED, Component.translatable("gui.quest_api.filter.completed")),
+            new FilterPanel.Option<>(ListStatus.FAILED, Component.translatable("gui.quest_api.filter.failed")),
             new FilterPanel.Option<>(ListStatus.LOCKED, Component.translatable("gui.quest_api.filter.locked"))), false,
             () -> listView.setScrollOffset(0));
     private EditBox searchBox;
@@ -179,6 +188,7 @@ public class QuestScreen extends Screen {
     private int selectedQuestIndex = -1;
     private Quest selectedQuest = null;
     private QuestProgress currentProgress;
+    private final long progressReceivedAt = com.qeapi.client.ConditionTexts.gameTime();
 
     // Static so an in-progress reveal survives the screen being recreated.
     private static final Set<ResourceLocation> shownDescriptions = new HashSet<>();
@@ -187,6 +197,7 @@ public class QuestScreen extends Screen {
     private int lastSelectedIndex = -1;
 
     private final List<HoverArea> hoverAreas = new ArrayList<>();
+    private final ConditionTooltip conditionTooltip = new ConditionTooltip();
 
     private final Map<Integer, List<Integer>> selectedPoolChoices = new HashMap<>();
     private final List<LineOptionArea> lineOptionAreas = new ArrayList<>();
@@ -283,11 +294,13 @@ public class QuestScreen extends Screen {
     public QuestScreen(int entityId, List<Quest> quests, EntityQuestComponent component, UUID playerId,
                         List<String> activeLine, List<String> resolvedLines, List<ResourceLocation> claimedRoots,
                         List<ResourceLocation> acceptedRoots, List<ResourceLocation> lockedQuests,
-                        List<ResourceLocation> notOfferedQuests, List<String> metRequirements, Component questGiverName) {
+                        List<ResourceLocation> notOfferedQuests, List<ResourceLocation> failedQuests,
+                        List<String> metRequirements, Component questGiverName) {
         super(Component.translatable("gui.quest_api.quest_screen.title", questGiverName));
         this.entityId = entityId;
         this.lockedQuests = Set.copyOf(lockedQuests);
         this.notOfferedQuests = Set.copyOf(notOfferedQuests);
+        this.failedQuests = Set.copyOf(failedQuests);
         this.metRequirements = Set.copyOf(metRequirements);
         this.availableQuests = quests;
         this.questComponent = component;
@@ -488,6 +501,7 @@ public class QuestScreen extends Screen {
 
     private ListStatus listStatus(Quest quest) {
         if (isQuestActive(quest)) return ListStatus.ACCEPTED;
+        if (failedQuests.contains(quest.id())) return ListStatus.FAILED;
         if (isFinished(quest)) return ListStatus.COMPLETED;
         if (isQuestLocked(quest) || isQuestNotOffered(quest)) return ListStatus.LOCKED;
         return ListStatus.OPEN;
@@ -529,6 +543,10 @@ public class QuestScreen extends Screen {
                     icon = Optional.of(WHITE_CHECKMARK_TEXTURE);
                 }
                 case COMPLETED -> icon = Optional.of(GREEN_CHECKMARK_TEXTURE);
+                case FAILED -> {
+                    icon = Optional.of(FAILED_CROSS_TEXTURE);
+                    iconTooltip = List.of(Component.translatable("gui.quest_api.quest_failed"));
+                }
                 case LOCKED -> {
                     if (isQuestLocked(quest)) {
                         icon = Optional.of(QUEST_LOCKED_TEXTURE);
@@ -636,6 +654,7 @@ public class QuestScreen extends Screen {
         this.lastMouseY = mouseY;
 
         hoverAreas.clear();
+        conditionTooltip.clear();
         pickerOpenAreas.clear();
         lineOptionAreas.clear();
 
@@ -666,6 +685,7 @@ public class QuestScreen extends Screen {
 
         if (pickerOpen && selectedQuest != null) {
             hoverAreas.clear();
+            conditionTooltip.clear();
             renderItemPicker(graphics, mouseX, mouseY);
         }
 
@@ -674,6 +694,7 @@ public class QuestScreen extends Screen {
             graphics.pose().pushPose();
             graphics.pose().translate(0, 0, pickerOpen ? 400 : 0);
             renderTooltips(graphics, mouseX, mouseY);
+            conditionTooltip.render(graphics, font, mouseX, mouseY, guiTop + INFO_BOX_Y, guiTop + INFO_BOX_Y + INFO_BOX_HEIGHT);
             graphics.pose().popPose();
         }
         filterPanel.render(graphics, font, mouseX, mouseY);
@@ -722,6 +743,7 @@ public class QuestScreen extends Screen {
     private Optional<Component> acceptBlockedReason() {
         Quest quest = selectedQuest;
         if (quest == null) return Optional.of(Component.empty());
+        if (failedQuests.contains(quest.id())) return Optional.of(Component.translatable("gui.quest_api.quest_failed"));
         if (isFinished(quest)) return Optional.of(Component.translatable("gui.quest_api.quest_already_completed"));
         if (isQuestLocked(quest)) return Optional.of(Component.translatable("gui.quest_api.quest_locked"));
         if (isQuestNotOffered(quest)) return Optional.of(Component.translatable("gui.quest_api.quest_screen.not_offered"));
@@ -832,7 +854,7 @@ public class QuestScreen extends Screen {
     }
 
     private String getRefreshTimerText() {
-        if (selectedQuest == null || selectedQuest.repeatAfterDays().isEmpty()) return null;
+        if (selectedQuest == null || selectedQuest.repeatAfterDays().isEmpty() || failedQuests.contains(selectedQuest.id())) return null;
         if (!questComponent.hasCompletedQuest(playerId, selectedQuest.id())) return null;
         if (minecraft.level == null) return null;
 
@@ -863,9 +885,14 @@ public class QuestScreen extends Screen {
 
         int currentY = infoY - infoScrollOffset;
 
-        List<FormattedCharSequence> descLines = font.split(getAnimatedDescription(), infoWidth);
-        for (var line : descLines) {
-            graphics.drawString(font, line, infoX, currentY, 0x606060, false);
+        Component description = selectedQuest.getDescription(getGivingEntity());
+        int remainingChars = getRevealedCharacters(description.getString());
+        for (FormattedText line : font.getSplitter().splitLines(description, infoWidth, Style.EMPTY)) {
+            int length = line.getString().length();
+            FormattedText shown = remainingChars >= length ? line
+                    : FormattedText.of(line.getString().substring(0, Math.max(0, remainingChars)));
+            graphics.drawString(font, Language.getInstance().getVisualOrder(shown), infoX, currentY, 0x606060, false);
+            remainingChars -= length + 1;
             currentY += 10;
         }
         currentY += 6;
@@ -947,6 +974,13 @@ public class QuestScreen extends Screen {
                 }
             }
             currentY += 6;
+        }
+
+        if (!selectedQuest.conditions().isEmpty()) {
+            graphics.drawString(font, Component.translatable("gui.quest_api.conditions")
+                    .withStyle(ChatFormatting.UNDERLINE), infoX, currentY, 0x000000, false);
+            currentY += 11;
+            currentY = ConditionTexts.render(graphics, font, conditionRows(), infoX, currentY, infoBoxWidth - 8, conditionTooltip) + 6;
         }
 
         Optional<Quest.TaskChoiceInfo> fullTaskChoice = selectedQuest.singleChoiceGroupCoveringAllTasks();
@@ -1506,32 +1540,22 @@ public class QuestScreen extends Screen {
         return minecraft.level != null ? minecraft.level.getEntity(entityId) : null;
     }
 
-    private Component getAnimatedDescription() {
-        Component fullDescription = selectedQuest.getDescription(getGivingEntity());
-
-        if (!QuestAPIVisualConfig.get().text_typewriter_enabled) {
-            return fullDescription;
-        }
-
+    private int getRevealedCharacters(String text) {
         ResourceLocation questId = selectedQuest.id();
-        if (shownDescriptions.contains(questId)) {
-            return fullDescription;
-        }
+        if (!QuestAPIVisualConfig.get().text_typewriter_enabled || shownDescriptions.contains(questId)) return text.length();
 
         long startMs = typewriterStartTimes.computeIfAbsent(questId, id -> System.currentTimeMillis());
-
-        String fullText = fullDescription.getString();
-        int speedMs = Math.max(1, QuestAPIVisualConfig.get().text_typewriter_speed_ms);
-        long elapsedMs = System.currentTimeMillis() - startMs;
-        int charsToShow = (int) (elapsedMs / speedMs);
-
-        if (charsToShow >= fullText.length()) {
+        int revealed = (int) ((System.currentTimeMillis() - startMs) / Math.max(1, QuestAPIVisualConfig.get().text_typewriter_speed_ms));
+        if (revealed >= text.length()) {
             shownDescriptions.add(questId);
             typewriterStartTimes.remove(questId);
-            return fullDescription;
         }
+        return Math.min(revealed, text.length());
+    }
 
-        return Component.literal(fullText.substring(0, Math.max(0, charsToShow)));
+    private List<ConditionTexts.Row> conditionRows() {
+        Optional<QuestProgress> active = isSelectedQuestActive() ? Optional.of(getProgressForQuest(selectedQuest)) : Optional.empty();
+        return ConditionTexts.rows(selectedQuest, active, progressReceivedAt);
     }
 
     private int calculateInfoContentHeight() {
@@ -1539,7 +1563,7 @@ public class QuestScreen extends Screen {
 
         int height = 0;
 
-        List<FormattedCharSequence> descLines = font.split(getAnimatedDescription(), infoBoxWidth - 8);
+        List<FormattedCharSequence> descLines = font.split(selectedQuest.getDescription(getGivingEntity()), infoBoxWidth - 8);
         height += descLines.size() * 10 + 6;
 
         if (getRefreshTimerText() != null) {
@@ -1560,6 +1584,10 @@ public class QuestScreen extends Screen {
                 height += hasIcon ? Math.max(reqLines.size() * 10, 18) : reqLines.size() * 10;
             }
             height += 6;
+        }
+
+        if (!selectedQuest.conditions().isEmpty()) {
+            height += 11 + ConditionTexts.height(font, conditionRows(), infoBoxWidth - 8) + 6;
         }
 
         height += 14;
