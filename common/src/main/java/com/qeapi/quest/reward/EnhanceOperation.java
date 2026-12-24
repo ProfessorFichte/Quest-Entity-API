@@ -11,6 +11,7 @@ import java.util.Map;
 public sealed interface EnhanceOperation extends TargetItemReward permits
         EnchantRandomlyReward,
         EnchantSpecificReward,
+        UpgradeEnchantmentReward,
         RepairItemReward,
         SpellBindReward,
         IncreasePowerLevelReward,
@@ -23,6 +24,7 @@ public sealed interface EnhanceOperation extends TargetItemReward permits
     Map<ResourceLocation, MapCodec<? extends EnhanceOperation>> OPERATION_TYPES = Map.of(
             QuestAPI.id("enchant_randomly"), EnchantRandomlyReward.CODEC,
             QuestAPI.id("enchant_specific"), EnchantSpecificReward.CODEC,
+            UpgradeEnchantmentReward.TYPE_ID, UpgradeEnchantmentReward.CODEC,
             QuestAPI.id("repair_item"), RepairItemReward.CODEC,
             ResourceLocation.fromNamespaceAndPath("spell_engine", "spell_bind"), SpellBindReward.CODEC,
             ResourceLocation.fromNamespaceAndPath("dungeon_difficulty", "increase_power_level"), IncreasePowerLevelReward.CODEC,

@@ -75,6 +75,7 @@ public interface QuestReward {
         registerType(ResourceLocation.fromNamespaceAndPath("spell_engine", "spell_scroll"), SpellScrollReward.CODEC);
         registerType(QuestAPI.id("enchant_randomly"), EnchantRandomlyReward.CODEC);
         registerType(QuestAPI.id("enchant_specific"), EnchantSpecificReward.CODEC);
+        registerType(UpgradeEnchantmentReward.TYPE_ID, UpgradeEnchantmentReward.CODEC);
         registerType(QuestAPI.id("repair_item"), RepairItemReward.CODEC);
         registerType(ResourceLocation.fromNamespaceAndPath("spell_engine", "spell_bind"), SpellBindReward.CODEC);
         registerType(ResourceLocation.fromNamespaceAndPath("dungeon_difficulty", "increase_power_level"), IncreasePowerLevelReward.CODEC);

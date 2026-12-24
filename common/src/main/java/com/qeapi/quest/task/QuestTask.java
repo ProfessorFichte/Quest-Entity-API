@@ -83,6 +83,8 @@ public interface QuestTask {
         registerType(QuestAPI.id("mine_block"), MineBlockTask.CODEC);
         registerType(QuestAPI.id("fishing"), FishingTask.CODEC);
         registerType(QuestAPI.id("harvest_crops"), HarvestCropsTask.CODEC);
+        registerType(PlantCropsTask.TYPE_ID, PlantCropsTask.CODEC);
+        registerType(TradeWithVillagerTask.TYPE_ID, TradeWithVillagerTask.CODEC);
         registerType(QuestAPI.id("anvil_repair"), AnvilTask.CODEC);
         registerType(QuestAPI.id("smithing"), SmithingTask.CODEC);
         registerType(QuestAPI.id("crafting"), CraftingTask.CODEC);

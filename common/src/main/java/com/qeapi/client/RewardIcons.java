@@ -6,6 +6,7 @@ import com.qeapi.compat.LevelZCompat;
 import com.qeapi.compat.ModCompatUtil;
 import com.qeapi.quest.reward.EnchantRandomlyReward;
 import com.qeapi.quest.reward.EnchantSpecificReward;
+import com.qeapi.quest.reward.UpgradeEnchantmentReward;
 import com.qeapi.quest.reward.IncreaseEnchantSlotsReward;
 import com.qeapi.quest.reward.IncreasePowerLevelReward;
 import com.qeapi.quest.reward.LevelZSkillLevelReward;
@@ -76,7 +77,8 @@ public final class RewardIcons {
         } else if (reward instanceof IncreasePowerLevelReward && ModCompatUtil.isModLoaded("dungeon_difficulty")) {
             blit(graphics, POWER_LEVEL_ICON, x, y);
             return;
-        } else if (reward instanceof EnchantRandomlyReward || reward instanceof EnchantSpecificReward) {
+        } else if (reward instanceof EnchantRandomlyReward || reward instanceof EnchantSpecificReward
+                || reward instanceof UpgradeEnchantmentReward) {
             graphics.renderItem(new ItemStack(Items.ENCHANTED_BOOK), x, y);
             return;
         } else if (reward instanceof SpellBindReward spellBind && SpellEngineClientCompat.isLoaded() && minecraft.player != null) {
