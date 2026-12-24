@@ -40,6 +40,11 @@ public class QuestLoader extends SimpleJsonResourceReloadListener {
             ResourceLocation id = entry.getKey();
             JsonElement json = entry.getValue();
 
+            if (isDisabled(json)) {
+                QuestAPI.LOGGER.debug("Quest {} is disabled by an empty file", id);
+                continue;
+            }
+
             try {
                 if (json.isJsonObject()) {
                     loadSingleQuest(id, json.getAsJsonObject());
@@ -56,6 +61,11 @@ public class QuestLoader extends SimpleJsonResourceReloadListener {
 
         QuestAPI.LOGGER.debug("Loaded {} quest files ({} failed)", successCount, failCount);
         QuestManager.logSummary();
+    }
+
+    /** An empty {} turns off the quest or assignment that a lower data pack defines at the same path. */
+    static boolean isDisabled(JsonElement json) {
+        return json instanceof JsonObject object && object.isEmpty();
     }
 
     private void loadSingleQuest(ResourceLocation fileId, JsonObject json) {

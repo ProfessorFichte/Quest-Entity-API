@@ -34,11 +34,21 @@ public class BlockQuestAssignmentLoader extends SimpleJsonResourceReloadListener
             ResourceLocation id = entry.getKey();
             JsonElement json = entry.getValue();
 
+            if (QuestLoader.isDisabled(json)) {
+                QuestAPI.LOGGER.debug("[BlockAssignmentLoader] {} is disabled by an empty file", id);
+                continue;
+            }
+
             try {
                 var result = BlockQuestAssignment.CODEC.parse(JsonOps.INSTANCE, json);
 
                 if (result.result().isPresent()) {
                     BlockQuestAssignment assignment = result.result().get();
+
+                    if (assignment.questPools().isEmpty()) {
+                        QuestAPI.LOGGER.debug("[BlockAssignmentLoader] {} is disabled by an empty quest_pool", id);
+                        continue;
+                    }
 
                     for (String questPoolRef : assignment.questPools()) {
                         if (questPoolRef == null || questPoolRef.isEmpty()) {

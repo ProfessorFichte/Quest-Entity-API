@@ -38,6 +38,11 @@ public class EntityQuestAssignmentLoader extends SimpleJsonResourceReloadListene
             QuestAPI.LOGGER.debug("[AssignmentLoader] Processing: {}", id);
             QuestAPI.LOGGER.debug("[AssignmentLoader]   JSON: {}", json);
 
+            if (QuestLoader.isDisabled(json)) {
+                QuestAPI.LOGGER.debug("[AssignmentLoader] {} is disabled by an empty file", id);
+                continue;
+            }
+
             try {
                 var result = EntityQuestAssignment.CODEC.parse(JsonOps.INSTANCE, json);
 
@@ -46,6 +51,11 @@ public class EntityQuestAssignmentLoader extends SimpleJsonResourceReloadListene
 
                     QuestAPI.LOGGER.debug("[AssignmentLoader]   Parsed: entity={}, pool={}, chance={}, villagerData={}",
                             assignment.entityId(), assignment.questPools(), assignment.questChance(), assignment.villagerData());
+
+                    if (assignment.questPools().isEmpty()) {
+                        QuestAPI.LOGGER.debug("[AssignmentLoader] {} is disabled by an empty quest_pool", id);
+                        continue;
+                    }
 
                     for (String questPoolRef : assignment.questPools()) {
                         if (questPoolRef == null || questPoolRef.isEmpty()) {
