@@ -1,0 +1,40 @@
+{
+  "conditions": [
+    {
+      "condition": "quest_api:no_container_open",
+      "in_structures": [
+        "minecraft:desert_pyramid"
+      ]
+    },
+    {
+      "condition": "quest_api:stay_in_area",
+      "in_structures": [
+        "minecraft:desert_pyramid"
+      ]
+    },
+    {
+      "condition": "quest_api:keep_item",
+      "item_ids": [
+        "minecraft:torch"
+      ]
+    }
+  ],
+  "id": "quest_api:example_conditions/tomb_oath",
+  "repeat_after_days": 1,
+  "rewards": [
+    {
+      "amount": 350,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "amount": 5,
+      "entity_ids": [
+        "minecraft:husk"
+      ],
+      "task": "quest_api:entity_kill"
+    }
+  ],
+  "tier": 7
+}

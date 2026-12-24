@@ -35,7 +35,23 @@
     },
     {
       "amount": 10,
+      "crop_id": "minecraft:wheat",
+      "task": "quest_api:plant_crops"
+    },
+    {
+      "amount": 10,
       "task": "quest_api:harvest_crops"
+    },
+    {
+      "amount": 5,
+      "task": "quest_api:trade_with_villager",
+      "villager_filter_data": {
+        "profession_ids": [
+          "minecraft:farmer",
+          "minecraft:shepherd",
+          "minecraft:fisherman"
+        ]
+      }
     },
     {
       "amount": 3,

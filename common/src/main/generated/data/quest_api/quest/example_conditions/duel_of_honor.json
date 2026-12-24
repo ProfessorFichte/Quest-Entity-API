@@ -1,0 +1,32 @@
+{
+  "conditions": [
+    {
+      "condition": "quest_api:max_armor"
+    },
+    {
+      "condition": "quest_api:solo"
+    },
+    {
+      "condition": "quest_api:min_food",
+      "level": 6
+    }
+  ],
+  "id": "quest_api:example_conditions/duel_of_honor",
+  "repeat_after_days": 1,
+  "rewards": [
+    {
+      "amount": 300,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "amount": 5,
+      "entity_ids": [
+        "minecraft:skeleton"
+      ],
+      "task": "quest_api:entity_kill"
+    }
+  ],
+  "tier": 6
+}

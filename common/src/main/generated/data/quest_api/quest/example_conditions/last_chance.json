@@ -1,0 +1,27 @@
+{
+  "conditions": [
+    {
+      "condition": "quest_api:time_limit",
+      "seconds": 300,
+      "stop_when_tasks_done": false
+    }
+  ],
+  "id": "quest_api:example_conditions/last_chance",
+  "retry_after_fail": false,
+  "rewards": [
+    {
+      "amount": 300,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "amount": 3,
+      "entity_ids": [
+        "minecraft:skeleton"
+      ],
+      "task": "quest_api:entity_kill"
+    }
+  ],
+  "tier": 2
+}

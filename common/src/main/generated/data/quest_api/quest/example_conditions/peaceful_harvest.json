@@ -1,0 +1,22 @@
+{
+  "conditions": [
+    {
+      "condition": "quest_api:no_damage_dealt"
+    }
+  ],
+  "id": "quest_api:example_conditions/peaceful_harvest",
+  "repeat_after_days": 1,
+  "rewards": [
+    {
+      "amount": 150,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "amount": 20,
+      "task": "quest_api:plant_crops"
+    }
+  ],
+  "tier": 4
+}

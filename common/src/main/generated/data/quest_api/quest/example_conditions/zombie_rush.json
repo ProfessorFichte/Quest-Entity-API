@@ -1,0 +1,29 @@
+{
+  "conditions": [
+    {
+      "condition": "quest_api:time_limit",
+      "seconds": 600
+    },
+    {
+      "condition": "quest_api:no_death"
+    }
+  ],
+  "id": "quest_api:example_conditions/zombie_rush",
+  "repeat_after_days": 1,
+  "rewards": [
+    {
+      "amount": 200,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "amount": 20,
+      "entity_ids": [
+        "minecraft:zombie"
+      ],
+      "task": "quest_api:entity_kill"
+    }
+  ],
+  "tier": 1
+}

@@ -1,0 +1,18 @@
+{
+  "replace": false,
+  "values": [
+    "quest_api:example_conditions/zombie_rush",
+    "quest_api:example_conditions/last_chance",
+    "quest_api:example_conditions/spider_nest",
+    "quest_api:example_conditions/peaceful_harvest",
+    "quest_api:example_conditions/honest_raid",
+    "quest_api:example_conditions/iron_will",
+    "quest_api:example_conditions/clean_blood",
+    "quest_api:example_conditions/no_prayers",
+    "quest_api:example_conditions/night_hunter",
+    "quest_api:example_conditions/duel_of_honor",
+    "quest_api:example_conditions/silent_miner",
+    "quest_api:example_conditions/night_watch",
+    "quest_api:example_conditions/tomb_oath"
+  ]
+}

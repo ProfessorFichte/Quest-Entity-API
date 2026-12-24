@@ -82,6 +82,13 @@
         },
         {
           "reward": {
+            "cap": 5,
+            "enchantment_id": "minecraft:protection",
+            "reward": "quest_api:upgrade_enchantment"
+          }
+        },
+        {
+          "reward": {
             "amplifier": 1,
             "duration": 60,
             "effect_id": "minecraft:strength",

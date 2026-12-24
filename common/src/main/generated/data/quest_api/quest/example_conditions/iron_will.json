@@ -1,0 +1,41 @@
+{
+  "conditions": [
+    {
+      "amount": 40.0,
+      "condition": "quest_api:max_damage"
+    },
+    {
+      "condition": "quest_api:min_health",
+      "percent": 10.0
+    },
+    {
+      "condition": "quest_api:max_healing"
+    },
+    {
+      "condition": "quest_api:no_item_use",
+      "item_ids": [
+        "minecraft:enchanted_golden_apple",
+        "minecraft:golden_apple",
+        "minecraft:potion"
+      ]
+    }
+  ],
+  "id": "quest_api:example_conditions/iron_will",
+  "repeat_after_days": 1,
+  "rewards": [
+    {
+      "amount": 400,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "amount": 10,
+      "entity_ids": [
+        "minecraft:skeleton"
+      ],
+      "task": "quest_api:entity_kill"
+    }
+  ],
+  "tier": 5
+}

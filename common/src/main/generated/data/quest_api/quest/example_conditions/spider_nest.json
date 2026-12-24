@@ -1,0 +1,31 @@
+{
+  "conditions": [
+    {
+      "condition": "quest_api:time_limit",
+      "seconds": 180,
+      "start_on_accept": false
+    },
+    {
+      "condition": "quest_api:no_death",
+      "start_on_accept": false
+    }
+  ],
+  "id": "quest_api:example_conditions/spider_nest",
+  "repeat_after_days": 1,
+  "rewards": [
+    {
+      "amount": 250,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "amount": 10,
+      "entity_ids": [
+        "minecraft:spider"
+      ],
+      "task": "quest_api:entity_kill"
+    }
+  ],
+  "tier": 3
+}

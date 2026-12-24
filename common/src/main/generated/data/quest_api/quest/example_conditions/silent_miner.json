@@ -1,0 +1,31 @@
+{
+  "conditions": [
+    {
+      "condition": "quest_api:stay_undetected",
+      "grace_seconds": 3
+    },
+    {
+      "condition": "quest_api:no_movement",
+      "movements": [
+        "sprint",
+        "jump"
+      ]
+    }
+  ],
+  "id": "quest_api:example_conditions/silent_miner",
+  "repeat_after_days": 1,
+  "rewards": [
+    {
+      "amount": 300,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "amount": 10,
+      "block_id": "minecraft:redstone_ore",
+      "task": "quest_api:mine_block"
+    }
+  ],
+  "tier": 6
+}

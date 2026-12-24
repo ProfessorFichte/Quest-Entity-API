@@ -1,0 +1,39 @@
+{
+  "conditions": [
+    {
+      "condition": "quest_api:time_of_day",
+      "time": "night"
+    },
+    {
+      "condition": "quest_api:kill_only_with",
+      "item_tags": [
+        "minecraft:swords"
+      ]
+    },
+    {
+      "condition": "quest_api:kill_streak",
+      "seconds": 60
+    },
+    {
+      "condition": "quest_api:no_sleep"
+    }
+  ],
+  "id": "quest_api:example_conditions/night_hunter",
+  "repeat_after_days": 1,
+  "rewards": [
+    {
+      "amount": 400,
+      "reward": "quest_api:experience"
+    }
+  ],
+  "tasks": [
+    {
+      "amount": 15,
+      "entity_ids": [
+        "minecraft:zombie"
+      ],
+      "task": "quest_api:entity_kill"
+    }
+  ],
+  "tier": 6
+}
