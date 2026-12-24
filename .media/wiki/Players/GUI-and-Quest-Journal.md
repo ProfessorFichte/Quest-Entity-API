@@ -9,9 +9,10 @@ The row shows the state of a quest:
 - No icon: open, you can accept it.
 - White checkmark: accepted.
 - Green checkmark: completed.
+- Red cross: failed, you can't take it again.
 - Lock: you can't accept it yet.
 
-An open quest shows its description, requirements and tasks at the top and the rewards below. **Accept** turns into **Abandon** once you have the quest, abandoning asks you to confirm. **Claim Rewards** lights up when every task is done and all rewards are chosen. **Quest List** or Escape takes you back to the list.
+An open quest shows its description, requirements, conditions and tasks at the top and the rewards below. Conditions are rules to keep, breaking one fails the quest. Hover a condition about certain entities, items, blocks, effects or spells to see them as icons. **Accept** turns into **Abandon** once you have the quest, abandoning asks you to confirm. **Claim Rewards** lights up when every task is done and all rewards are chosen. **Quest List** or Escape takes you back to the list.
 
 Some rewards let you pick:
 
@@ -51,7 +52,7 @@ Buttons that don't apply right now are left out, so the row never has gaps.
 
 ### Quest tracker
 
-The tracked quest is shown as a panel on the right side of the screen. It lists up to three open tasks, the one you made progress on last comes first and its icon is shown in the frame on the left. A `+N` tells you how many more tasks are open, finished tasks disappear from the list.
+The tracked quest is shown as a panel on the right side of the screen. It lists up to three open tasks, the one you made progress on last comes first and its icon is shown in the frame on the left. A `+N` tells you how many more tasks are open, finished tasks disappear from the list. A quest with a time limit also shows how much time is left.
 
 The bar at the bottom shows the progress of the whole quest and the box next to it counts the finished tasks. A quest with only one task shows its own count there, for example 3/8. Names that are too long scroll sideways.
 
@@ -79,7 +80,7 @@ mod_id:[quest_api,test];tier:[1,2,3];status:[completed,accepted];entity_id:[mine
 |---|---|
 | `mod_id` | The namespace of the quest id |
 | `tier` | The quest's tier |
-| `status` | `accepted` (in progress) or `completed`. The quest screen also knows `open` and `locked` |
+| `status` | `accepted` (in progress), `completed` or `failed`. The quest screen also knows `open` and `locked` |
 | `entity_id` | The giver's entity type. Journal only. Defaults to `minecraft:` if no namespace is given |
 | `quest_id` | The full quest id |
 

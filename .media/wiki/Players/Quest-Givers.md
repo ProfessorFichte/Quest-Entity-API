@@ -6,7 +6,7 @@ Quest givers are the entities or blocks that offer quests. A villager can be one
 
 - Right-click a quest giver to open its quest screen. Villagers and wandering traders get a Quests tab above their trade screen instead.
 - You have to be within 8 blocks to open the menu, accept, claim or dismiss quests. This is `interaction_range` in the config.
-- Only the quests the giver offers you are shown. Operators see every quest of the giver's pools, but accepting a locked quest is still refused by the server.
+- Only the quests the giver offers you are shown.
 
 ## Markers
 

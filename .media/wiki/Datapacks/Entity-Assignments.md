@@ -29,7 +29,7 @@ An assignment attaches a quest pool to entities you didn't write code for, for e
 
 ## Pool behavior
 
-By default a giver works like before: one quest per tier, and a tier only opens once you finished a quest from every tier below it. With `tier_gating` and `selection` you can change that per assignment, so the same pool can work differently on a villager and on a notice board.
+By default an entity offers one quest per tier, and a tier only opens once you finished a quest from every tier below it. With `tier_gating` and `selection` you can change that per assignment, so the same pool can work differently on a villager and on a notice board. [Quest blocks](Quest-Blocks) have other defaults: `free` and `all`.
 
 `tier_gating`:
 
@@ -67,6 +67,8 @@ The behavior is stored on the entity when it gets its quests. If you change the 
 If several assignments match one entity, the most specific one wins. Biome and profession beats either one, and either beats neither. Then `quest_chance` is rolled.
 
 Villagers are checked again when their profession changes. Existing progress is kept.
+
+To turn off an assignment from another mod or datapack, see [Disabling Content](Disabling-Content).
 
 ## Sound priority
 

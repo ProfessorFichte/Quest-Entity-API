@@ -30,6 +30,8 @@ Fields that can match more than one value (`entity_ids`, `entity_tags`, spell ID
 | `quest_api:brew_potion` | `potion_id`, `amount` (1). Credited to any player within 8 blocks of the brewing stand |
 | `quest_api:mine_block` | `amount` (1). One of `block_id` or `block_tag` |
 | `quest_api:harvest_crops` | `amount` (1). Optional `crop_id` or `crop_tag` (default `#minecraft:crops`). Only fully grown crops count. Optional `in_biome` or `in_biome_tag` |
+| `quest_api:plant_crops` | `amount` (1). Optional `crop_id` or `crop_tag` (default `#minecraft:crops`), both are block ids, so wheat seeds are `minecraft:wheat`. Counts every crop the player plants, also on a spot that was harvested before. Optional `in_biome` or `in_biome_tag` |
+| `quest_api:trade_with_villager` | `amount` (1). Optional `villager_filter_data` with a list of `profession_ids`, biomes or a minimum `trading_level`, see [Task Filters and Quest Items](Task-Filters-and-Quest-Items). Every single trade counts, so buying five times in one go is five trades. Wandering traders don't count |
 | `quest_api:fishing` | `amount` (1). Optional `fish_id` or `fish_tag` (default `#minecraft:fishes`). Optional `in_biome` or `in_biome_tag`, checked at the bobber's position |
 | `quest_api:anvil_repair` | `amount` (1). Optional `result_item_id` or `result_item_tag`. Only counts an anvil use that actually repaired damage |
 | `quest_api:smithing` | `amount` (1). Optional `result_item_id` or `result_item_tag` |

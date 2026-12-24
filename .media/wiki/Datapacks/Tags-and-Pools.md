@@ -1,10 +1,14 @@
 # Tags and Pools
 
-Quests are grouped into pools with standard vanilla tags. A tag is a list of quest IDs under `data/<namespace>/tags/quests/<name>.json`. It is the only way to group quests into a pool.
+Quests are grouped into pools with tags. A tag is a list of quest IDs under `data/<namespace>/tags/quests/<name>.json`. It is the only way to group quests into a pool.
 
 ```json
-{ "replace": false, "values": [ "mymod:villager/gather_wheat", "mymod:villager/kill_zombies" ] }
+{ "values": [ "mymod:villager/gather_wheat", "mymod:villager/kill_zombies" ] }
 ```
+
+An entry with `#` includes another pool, for example `"#mymod:farmer"`.
+
+Unlike vanilla tags, files with the same ID from several datapacks are not merged. The last one replaces the whole list, and `replace` has no effect. To add quests to a pool from another mod, repeat its quests in your file, or make your own pool and [assignment](Entity-Assignments). To empty a pool, see [Disabling Content](Disabling-Content).
 
 ## Tiers
 

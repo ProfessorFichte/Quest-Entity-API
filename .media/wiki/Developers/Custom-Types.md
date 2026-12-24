@@ -12,6 +12,7 @@ Register your types with `QuestTypes` in your common init. Quests are synced to 
 QuestTypes.registerTask(ResourceLocation id, MapCodec<T> codec);
 QuestTypes.registerReward(ResourceLocation id, MapCodec<T> codec);
 QuestTypes.registerRequirement(ResourceLocation id, MapCodec<T> codec);
+QuestTypes.registerCondition(ResourceLocation id, MapCodec<T> codec);
 ```
 
 If an ID is registered twice, Quest API logs a warning and the later registration wins.
@@ -28,6 +29,23 @@ Quest API looks up the display text with these keys:
 - `reward.<namespace>.<id>`
 - `requirement.<namespace>.<id>`
 - `requirement.<namespace>.<id>.failure` for the message shown when a requirement is not met
+
+## Custom conditions
+
+Implement `QuestCondition` for a rule that fails the quest when it is broken, see [Conditions](Conditions).
+
+- `settings()` holds the shared fields (`start_on_accept`, `stop_when_tasks_done`, `texture_override_id`). Add `ConditionSettings.MAP_CODEC` to your codec and return the value here, `withSettings(...)` returns a copy with other settings.
+- `measure(player, event)` returns how much a `ConditionEvent` counts, for example the damage taken, or 1 for something forbidden. The totals are saved with the quest progress.
+- `limit(player)` is the total that is still allowed, 0 by default. The quest fails when the total goes above it.
+- `update(context, event, total)` returns the new total. Override it instead of `measure` if the total can also go down.
+- For rules without an event react to `ConditionEvent.Second`, it is posted once per second.
+- `pausesProgress(player)` stops all task progress while it returns `true`, instead of failing the quest.
+- `remainingSeconds(elapsedSeconds, total)` is only needed for conditions with a timer. The quest fails at 0, the GUI and the tracker show the time left.
+- `getDisplayText()` is the line in the quest window. The reason in the "Quest failed" message comes from the language key `condition.<namespace>.<id>.failure`.
+- The icon is `textures/gui/icons/conditions/<id>.png` in your namespace, 16x16. Override `getDisplayTexture()` for another path.
+- `getPreview()` returns the entities, items, effects or spells shown as icons in the tooltip, see `ConditionPreview`. Without any there is no tooltip.
+
+The built-in events are the records in `ConditionEvent`. For your own event implement the interface and call `QuestConditionHandler.post(player, event)` on the server.
 
 ## Icons for rewards and requirements
 

@@ -18,7 +18,7 @@ Used on `bring_item` and `deliver_item`. It narrows which stacks count, on top o
 
 ## villager_filter_data
 
-Used on `deliver_item`, `entity_kill` and the `mob_drop_filters` of `conditional_drop`. It only matches villagers that pass every field that is set.
+Used on `deliver_item`, `entity_kill`, `trade_with_villager` and the `mob_drop_filters` of `conditional_drop`. It only matches villagers that pass every field that is set.
 
 ```json
 "villager_filter_data": {

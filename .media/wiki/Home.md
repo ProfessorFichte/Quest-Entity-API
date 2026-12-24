@@ -24,6 +24,7 @@ I made Quest API so you can give any entity quests, all defined in JSON. This wi
 - [Tags and Pools](Tags-and-Pools): tags, tiers and how a giver picks a quest
 - [Entity Assignments](Entity-Assignments): attaching quest pools to existing entities
 - [Quest Blocks](Quest-Blocks): giving quests from a block
+- [Disabling Content](Disabling-Content): turning off quests, pools and assignments with a datapack
 - [Tasks](Tasks): all task types
 - [Task Filters and Quest Items](Task-Filters-and-Quest-Items): narrowing tasks and inline quest items
 - [Structures, Spawning and Delivery](Structures-Spawning-and-Delivery): placed structures, spawned mobs and delivering items

@@ -26,6 +26,8 @@ A quest is a JSON file under `data/<namespace>/quest/<path>.json`. One file defi
 | `task_choice_groups` | no (`[]`) | Explicit alternative to `type: "decision"`. See [Task Completion Modes](Task-Completion-Modes) |
 | `required_mod` | no | The quest is only offered if this mod ID is loaded. Single tasks, rewards and requirements can be optional too, see [Optional elements](#optional-elements) |
 | `requirements` | no (`[]`) | All must be met to accept. See [Requirements](Requirements) |
+| `conditions` | no (`[]`) | Rules to keep while the quest is active, like a time limit. Breaking one fails the quest. See [Conditions](Conditions) |
+| `retry_after_fail` | no (`true`) | Set to `false` if a failed quest can't be accepted again from the same giver. See [Conditions](Conditions#one-try-only) |
 | `tasks` | **yes** | What the player must do. See [Tasks](Tasks) |
 | `rewards` | **yes** | What the player gets on completion. See [Rewards](Rewards) |
 | `weight` | no (`100`) | Relative pick weight against other quests in the same tier |
@@ -43,11 +45,11 @@ A quest is a JSON file under `data/<namespace>/quest/<path>.json`. One file defi
 
 ## Optional elements
 
-A single task, reward, requirement or `enhance_item` / `enhance_equipment` operation can depend on a mod. When that mod is missing, only this element is left out and the rest of the quest still works.
+A single task, reward, requirement, condition or `enhance_item` / `enhance_equipment` operation can depend on a mod. When that mod is missing, only this element is left out and the rest of the quest still works.
 
 - An element depends on a mod when its type comes from that mod (the type's namespace, e.g. `dungeon_difficulty:increase_power_level`), or when it has its own `"required_mod": "<mod id>"`. Use the field for elements whose type is from Quest API but whose content needs a mod, e.g. an item reward with a modded item.
 - A left-out task stays in the list as an invisible, always complete placeholder (`quest_api:skipped`). Task indices, saved progress and `task_order` stay the same. `{amount_<n>}` of a left-out task shows 0, so descriptions should not rely on it.
-- Left-out rewards, requirements, operations and choice-pool options are removed. A choice pool's `pick` shrinks to the options left; an enhance reward with no operation left is removed.
+- Left-out rewards, requirements, conditions, operations and choice-pool options are removed. A choice pool's `pick` shrinks to the options left; an enhance reward with no operation left is removed.
 - If every task of a quest is left out, the quest is hidden, as with a quest-level `required_mod`.
 - A type that is still unknown while its mod is loaded (e.g. a typo) is an error and the quest file is skipped.
 
@@ -90,6 +92,7 @@ The mod ships a small set of example quests that cover every task, reward and re
 | `quest_api:example_quest_items` | Quest items that drop from mobs, chests and blocks |
 | `quest_api:example_rewards` | Item functions, loot tables, commands, choice rewards, gear upgrades, maps and teleports |
 | `quest_api:example_task_order` | Ordered stages and task choice groups |
+| `quest_api:example_conditions` | Time limits, limited damage, forbidden items, blocks, spells and kills, and a quest that can only be tried once |
 | `quest_api:example_requirements` | Every requirement type, parts that need another mod |
 | `quest_api:example_daily` | Repeatable quests that change |
 | `quest_api:example_quest_path` | A quest path |

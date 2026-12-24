@@ -6,11 +6,12 @@ Target-item rewards change an item the player already owns, instead of giving a 
 |---|---|
 | `quest_api:enchant_randomly` | `level_cap` (1). A random valid enchantment that isn't already on the item |
 | `quest_api:enchant_specific` | `enchantment_id`, `level` (1) |
+| `quest_api:upgrade_enchantment` | `enchantment_id`, `amount` (1), `cap` (the enchantment's normal maximum). Raises an enchantment the item already has. See [Upgrade enchantment](#upgrade-enchantment) |
 | `quest_api:repair_item` | None. Fully repairs durability |
 | `spell_engine:spell_bind` | (Spell Engine) one of `spell_id` or `spell_pool`. Optional `clear_existing` (false), `restriction_item_tag`, `max_spell_cap`. See [Spell bind](#spell-bind) |
 | `dungeon_difficulty:increase_power_level` | (Dungeon Difficulty) `amount` (1), `cap` (uncapped). Items at or above `cap` are skipped and never lowered |
 | `enchant_limiter:increase_enchant_slots` | (Enchant Limiter) `amount` (1), `cap` (uncapped). Items at or above `cap` are skipped and never lowered |
-| `quest_api:enhance_item` | `operations`. Bundles any of the six above onto one picked item. Optional `restriction_item_tag` |
+| `quest_api:enhance_item` | `operations`. Bundles any of the seven above onto one picked item. Optional `restriction_item_tag` |
 | `quest_api:enhance_equipment` | `operations`, optional `slots` and `restriction_item_tag`. Applies to worn and held gear. Only a spell bind asks for a pick. See [Equipment rewards](#equipment-rewards) |
 
 ## enhance_item
@@ -29,6 +30,18 @@ Target-item rewards change an item the player already owns, instead of giving a 
 - Each operation uses the fields of its standalone reward, with `type` in place of `reward`.
 - An operation that doesn't fit the chosen item is skipped with a warning.
 - `restriction_item_tag` limits the picker to stacks in that tag, on top of what each operation accepts. The example above only offers swords, even though `repair_item` alone would accept any damageable item.
+
+## Upgrade enchantment
+
+`quest_api:upgrade_enchantment` raises an enchantment that is already on the item. Only items that have it and are below `cap` are offered.
+
+```json
+{ "reward": "quest_api:upgrade_enchantment", "enchantment_id": "minecraft:protection", "amount": 1, "cap": 5 }
+```
+
+- Without `cap` the enchantment stops at its normal maximum. A higher `cap` goes past it, the example turns Protection IV into Protection V.
+- `cap` can be at most 255.
+- Enchanted books are not offered, only items that carry the enchantment themselves.
 
 ## Spell bind
 
